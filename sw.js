@@ -95,6 +95,7 @@ self.addEventListener("message", (event) => {
 const PUSH_TEXT = {
   tx: "Nouvelle transmission dans ton cabinet",
   msg: "Nouveau message dans ton cabinet",
+  fait: "Passage fait dans ton cabinet",
   /* 1.99.8 : envoyé par le serveur des essais deux jours avant la fin de l’essai de 14 jours */
   essai2: "Attention, il vous reste deux jours pour utiliser Vydel. Notez qu'à la fin de ces deux jours, l'application sera bloquée et vous avez 30 jours pour récupérer vos données."
 };
@@ -105,7 +106,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil((async () => {
     const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     clients.forEach((c) => {
-      try { c.postMessage({ type: k === "essai2" ? "ESSAI_J2" : (k === "msg" ? "REMOTE_MSG" : "REMOTE_TX") }); } catch (e) {}
+      try { c.postMessage({ type: k === "essai2" ? "ESSAI_J2" : (k === "msg" ? "REMOTE_MSG" : (k === "fait" ? "REMOTE_FAIT" : "REMOTE_TX")) }); } catch (e) {}
     });
     await self.registration.showNotification("Vydel", {
       body: body,
@@ -115,7 +116,7 @@ self.addEventListener("push", (event) => {
       renotify: true,
       data: { k: k }
     });
-    if (k !== "essai2") await bumpAppBadge();
+    if (k !== "essai2" && k !== "fait") await bumpAppBadge();
   })());
 });
 

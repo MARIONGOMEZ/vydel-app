@@ -4523,6 +4523,7 @@
     } else {
       state.done[id] = { d: day, t: Date.now() };
       rememberFait(id, true);
+      pushPing("fait"); /* push-fond : prévenir les autres téléphones même appli fermée (type seul, aucun nom) */
     }
     lastFait = faitTodayIds();
     render();
@@ -7874,8 +7875,9 @@
     if (!st.on || Notification.permission !== "granted") return;
     pushChecked = true;
     try {
-      var g = await pushGroupId();
-      if (g && g !== st.g) await pushSubscribe();
+      /* push-fond : même cabinet, mais abonnement perdu (mise à jour, navigateur) ou adresse changée → on le recrée
+         et on le renvoie au serveur. pushSubscribe() réutilise l’abonnement existant s’il est encore là. */
+      await pushSubscribe();
     } catch (e) { pushChecked = false; }
   }
   /* Prévenir les autres téléphones du cabinet. Contenu générique uniquement : "tx" ou "msg". */
@@ -13153,8 +13155,12 @@
     var p = Promise.resolve();
     try {
       if (navigator.serviceWorker) {
-        p = navigator.serviceWorker.getRegistrations().then(function (regs) {
-          return Promise.all((regs || []).map(function (r) { return r.unregister(); }));
+        /* push-fond : plus de unregister() (il supprimait l’abonnement push de ce téléphone, et sur
+           mariongomez.github.io ceux des autres applis de l’origine). Mise à jour du SW de cette appli seulement. */
+        p = navigator.serviceWorker.getRegistration().then(function (r) {
+          if (!r) return;
+          if (r.waiting) { try { r.waiting.postMessage({ type: "SKIP_WAIT" }); } catch (e) {} }
+          return r.update().catch(function () {});
         });
       }
     } catch (e) {}

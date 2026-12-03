@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.29-app";
+  var APP_VER = "1.99.31-app";
   var CGU_VER = "11"; /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -793,6 +793,7 @@
     $("pin-error").hidden = true;
     $("pin-back").hidden = mode === "unlock";
     if ($("btn-pin-forgot")) $("btn-pin-forgot").hidden = !(mode === "unlock" && loadMeta2());
+    if ($("pin-join")) $("pin-join").hidden = mode !== "unlock";
     setPinDots();
     showScreen("screen-pin");
   }
@@ -1006,6 +1007,55 @@
   });
   $("btn-join-go").addEventListener("click", joinCabinet);
   $("join-pin").addEventListener("input", syncJoinRole);
+
+  /* —— « Rejoindre avec une invitation » : accueil, cabinets, PIN, menu. Lien collé ou code court, puis PIN. —— */
+  function openJoinInvitation() {
+    if ($("modal-menu")) $("modal-menu").hidden = true;
+    if (unlocked) lockNow();
+    var m0 = loadMeta();
+    joinAsExtra = !!(loadMeta2() || (m0 && m0.pinHash));
+    pendingInvite = null;
+    Array.prototype.forEach.call(document.querySelectorAll('input[name="join-role"]'), function (x) { x.checked = false; });
+    if ($("join-error")) $("join-error").hidden = true;
+    if ($("join-pin")) $("join-pin").value = "";
+    if ($("join-invite")) $("join-invite").value = "";
+    showScreen("screen-join");
+  }
+  ["btn-join-menu", "pin-join", "btn-cabs-join"].forEach(function (id) {
+    if ($(id)) $(id).addEventListener("click", openJoinInvitation);
+  });
+  /* « Coller » : le presse-papiers n’est lu qu’au toucher de ce bouton. Sinon (refus, navigateur) : collage à la main. */
+  if ($("btn-join-paste")) $("btn-join-paste").addEventListener("click", function () {
+    var f = $("join-invite"), er = $("join-error");
+    function manual() {
+      er.textContent = "Collage automatique impossible : touchez longuement le champ « Invitation », puis « Coller ». Vous pouvez aussi taper le code.";
+      er.hidden = false;
+      try { f.focus(); } catch (eF) {}
+    }
+    if (!(navigator.clipboard && navigator.clipboard.readText)) { manual(); return; }
+    navigator.clipboard.readText().then(function (t) {
+      t = String(t || "").trim();
+      if (!t) { er.textContent = "Le presse-papiers est vide. Copiez d’abord le message d’invitation."; er.hidden = false; return; }
+      f.value = t.slice(0, 2000);
+      pendingInvite = (pendingInvite && pendingInvite.sc) ? null : pendingInvite;
+      er.hidden = true;
+    }).catch(manual);
+  });
+  /* Lien d’invitation de la même origine reçu pendant que l’appli est déjà ouverte (capture de lien Android) : même chemin que l’ouverture. */
+  window.addEventListener("hashchange", function () {
+    try {
+      var h = String(location.hash || "");
+      if (h.indexOf("vj=") === -1 && h.indexOf("vi=") === -1) return;
+      var inv = parseInvite(h);
+      if (!inv) return;
+      if (!inv.vi) inv.raw = h.slice(h.indexOf("vj=") + 3);
+      pendingInvite = inv;
+      history.replaceState(null, "", location.pathname + location.search);
+      if (!cguAccepted()) return;
+      if (unlocked) lockNow();
+      continueAfterCgu();
+    } catch (eH) {}
+  });
 
 
   function newShareId() {
@@ -2150,13 +2200,98 @@
       var blob = await sealBytes(new TextEncoder().encode(JSON.stringify({ t: secu.topic, k: b64(secu.ckRaw), c: normInviteCode(code) })), ip.k);
       var res = await invPost("/inv/new", { h: hexOf(await crypto.subtle.digest("SHA-256", id)), v: ip.v, b: JSON.stringify(blob) });
       if (!res.ok) throw joinErr("net");
-      return appBaseUrl() + "#vi=" + b64url(id) + "." + b64url(a);
+      var linkVi = appBaseUrl() + "#vi=" + b64url(id) + "." + b64url(a);
+      var scNew = "";
+      try { scNew = await shortCodeRegister(id, a); } catch (eSc) { scNew = ""; }
+      invShortByLink[linkVi] = scNew;
+      return linkVi;
     }
     var w = await wrapWithPin(secu.ckRaw, sessionPin);
     var parts = [secu.topic, b64url(unb64(w.s)), b64url(unb64(w.i)), b64url(unb64(w.c))];
     var c = normInviteCode(code);
     if (c) parts.push(c);
     return appBaseUrl() + "#vj=" + parts.join(".");
+  }
+
+  /* —— Code court d’invitation (1.99.20 / 1.99.31) ——
+     Même invitation que le lien, sous une forme qu’on tape : 8 caractères sans ambiguïté (pas de I, O, 0, 1), 48 h, usage unique
+     (l’usage unique et les 5 essais de PIN restent ceux de /inv/claim). Le relais ne voit jamais le code : il garde
+     « identifiant + sel du lien » chiffrés avec une clé tirée du code (PBKDF2 600 000 tours), rangés sous l’empreinte de ce même code. */
+  var SC_ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  var invShortByLink = {};
+  function normShortCode(c) {
+    c = String(c || "").toUpperCase().replace(/[\s\-_.]/g, "");
+    return /^[A-HJ-NP-Z2-9]{8}$/.test(c) ? c : "";
+  }
+  function fmtShortCode(c) { return c.slice(0, 4) + "-" + c.slice(4); }
+  function randomShortCode() {
+    var b = crypto.getRandomValues(new Uint8Array(8)), s = "";
+    for (var i = 0; i < 8; i++) s += SC_ALPHA.charAt(b[i] & 31);
+    return s;
+  }
+  async function scParts(code) {
+    var te = new TextEncoder();
+    var mat = await crypto.subtle.importKey("raw", te.encode(code), "PBKDF2", false, ["deriveBits"]);
+    var bits = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", salt: te.encode("vydel-sc-v1"), iterations: INV_ITERS, hash: "SHA-256" }, mat, 256));
+    var s = hexOf(await crypto.subtle.digest("SHA-256", concat(te.encode("vydel-sc-v1|s|"), bits)));
+    var kraw = new Uint8Array(await crypto.subtle.digest("SHA-256", concat(te.encode("vydel-sc-v1|k|"), bits)));
+    return { s: s, k: await importAes(kraw) };
+  }
+  /* Dépose le code court d’une invitation. Rend le code, ou "" si le relais ne sait pas (ancien relais) : le lien seul reste valable. */
+  async function shortCodeRegister(id, a) {
+    if (!RELAIS_HTTP) return "";
+    var code = randomShortCode();
+    var sp = await scParts(code);
+    var w = await sealBytes(concat(id, a), sp.k);
+    var res = await invPost("/inv/sc/new", { s: sp.s, w: JSON.stringify(w) });
+    return res.ok ? code : "";
+  }
+  async function scResolve(codeNorm) {
+    if (!RELAIS_HTTP) throw joinErr("net");
+    var sp = await scParts(codeNorm), r, j = null, eg;
+    try {
+      r = await invPost("/inv/sc/get", { s: sp.s });
+      try { j = await r.json(); } catch (eJ) { j = null; }
+    } catch (eN) { throw joinErr("net"); }
+    if (r.status === 410) { eg = new Error("scgone"); eg.code = "scgone"; throw eg; }
+    if (r.status === 429) { eg = new Error("sclimit"); eg.code = "sclimit"; throw eg; }
+    if (!r.ok || !j || !j.w) throw joinErr("net");
+    var o;
+    try { o = await openBytes(JSON.parse(j.w), sp.k); } catch (eD) { eg = new Error("scgone"); eg.code = "scgone"; throw eg; }
+    if (!o || o.length !== 48) { eg = new Error("scgone"); eg.code = "scgone"; throw eg; }
+    var id = o.slice(0, 16), a = o.slice(16);
+    return { vi: true, id: id, a: a, code: "", raw: b64url(id) + "." + b64url(a), sc: codeNorm };
+  }
+  /* Ce que Marion colle ou tape : le message d’invitation entier, le lien seul, ou le code seul. */
+  function extractShortCode(raw) {
+    var s = String(raw || "");
+    var m = s.match(/code\s*:?\s*([A-Za-z0-9]{4})[\s\-–]*([A-Za-z0-9]{4})/i);
+    if (m) { var c1 = normShortCode(m[1] + m[2]); if (c1) return c1; }
+    return normShortCode(s);
+  }
+  async function resolveJoinInvite(raw) {
+    raw = String(raw || "");
+    var inv = parseInvite(raw);
+    if (inv) return inv;
+    var cd = extractShortCode(raw);
+    if (cd) {
+      if (pendingInvite && pendingInvite.sc === cd) return pendingInvite;
+      var er = $("join-error");
+      if (er) { er.textContent = "Vérification du code…"; er.hidden = false; }
+      inv = await scResolve(cd);
+      pendingInvite = inv;
+      return inv;
+    }
+    if (raw.trim()) throw joinErr("badinv");
+    if (pendingInvite && pendingInvite.sc) return null;
+    return pendingInvite;
+  }
+  function joinInviteErrMsg(e) {
+    var c = e && e.code;
+    if (c === "scgone") return "Ce code n’est plus valable : 48 h dépassées ou déjà utilisé. Demandez-en un nouveau à la personne qui vous a invité(e).";
+    if (c === "sclimit") return "Trop d’essais de code depuis ce réseau aujourd’hui. Collez plutôt le lien d’invitation, ou réessayez demain.";
+    if (c === "badinv") return "Invitation non reconnue. Collez le lien complet, ou tapez le code à 8 caractères (lettres et chiffres) du message d’invitation.";
+    return JOIN_MSG[c] || JOIN_MSG.other;
   }
 
   /* Code d’invitation (6 caractères, alphabet de randomInvite) ou "" si invalide. */
@@ -2167,7 +2302,7 @@
 
   function parseInvite(text) {
     var s = String(text || "");
-    var mv = s.match(/vi=([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])/);
+    var mv = s.match(/vi=([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})/);
     if (mv) {
       try { return { vi: true, id: unb64url(mv[1]), a: unb64url(mv[2]), code: "", raw: mv[1] + "." + mv[2] }; } catch (eV) { return null; }
     }
@@ -3324,7 +3459,19 @@
   async function joinCabinet() {
     var pin = ($("join-pin").value || "").replace(/\D/g, "");
     var err = $("join-error");
+    /* Invitation d’abord (lien collé, message entier ou code court) : reconnue même sans PIN, puis on passe au PIN. */
+    var inv0 = null;
+    var invRaw0 = $("join-invite") ? $("join-invite").value : "";
+    if (invRaw0.trim() || pendingInvite) {
+      try { inv0 = await resolveJoinInvite(invRaw0); } catch (eR) { err.textContent = joinInviteErrMsg(eR); err.hidden = false; return; }
+    }
     if (pin.length < 4 || pin.length > 6) {
+      if (inv0 && pin.length === 0) {
+        err.textContent = "Invitation reconnue ✓ Tapez maintenant le PIN du cabinet, puis Rejoindre.";
+        err.hidden = false;
+        try { $("join-pin").focus(); } catch (eFo) {}
+        return;
+      }
       err.textContent = "PIN : 4 à 6 chiffres.";
       err.hidden = false;
       return;
@@ -3339,8 +3486,7 @@
     err.hidden = true;
     err.textContent = "Connexion…";
     err.hidden = false;
-    var invRaw = $("join-invite") ? $("join-invite").value : "";
-    var inv = parseInvite(invRaw) || pendingInvite;
+    var inv = inv0 || pendingInvite;
     try { if (inv && inv.code) sessionStorage.setItem(SS_JOIN_INV, String(inv.code)); else sessionStorage.removeItem(SS_JOIN_INV); } catch (eJI) {}
     if (inv) {
       try {
@@ -5643,11 +5789,13 @@
     persist(false);
   }
 
-  function inviteText(code, link) {
+  function inviteText(code, link, sc) {
+    var pin = "Puis tape le PIN du cabinet. Le PIN se donne en personne, pas par message.";
     if (link) {
-      return "Vydel — invitation\n\nOuvre ce lien dans Safari ou Chrome (pas dans l’icône Vydel de l’écran d’accueil) :\n" + link + (link.indexOf("#vi=") !== -1 ? "\n(Lien valable 48 h, une seule fois.)" : "") + "\n\nPuis tape le PIN du cabinet. Le PIN se donne en personne, pas par message.\nInvitation : " + code;
+      var vi = link.indexOf("#vi=") !== -1;
+      return "Vydel — invitation\n\nOuvre ton appli Vydel, touche « Rejoindre avec une invitation », puis colle ce lien" + (sc ? " ou tape ce code" : "") + " :\n" + link + (sc ? "\nCode : " + fmtShortCode(sc) : "") + (vi ? "\nInvitation valable 48 h, une seule fois." : "") + "\n\nTu n’as pas encore l’appli ? Touche le lien pour l’ouvrir.\n" + pin + (sc ? "" : "\nInvitation : " + code);
     }
-    return "Vydel — invitation\n\nOuvre ce lien dans Safari ou Chrome (pas dans l’icône Vydel de l’écran d’accueil) :\n" + inviteAppUrl() + "\n\nPuis Rejoindre le cabinet. Le PIN se donne en personne, pas par message.\nInvitation : " + code;
+    return "Vydel — invitation\n\nOuvre ton appli Vydel, touche « Rejoindre avec une invitation », puis tape le PIN du cabinet. Le PIN se donne en personne, pas par message.\nAppli : " + inviteAppUrl() + "\nInvitation : " + code;
   }
 
   var lastInviteCode = "";
@@ -5675,7 +5823,7 @@
     if (!secu) return Promise.resolve(true);
     return makeInviteLink(code).then(function (link) {
       if (seq !== inviteDraftSeq) return false;
-      if (link) lastInviteText = inviteText(code, link);
+      if (link) lastInviteText = inviteText(code, link, invShortByLink[link] || "");
       inviteLinkReady = true;
       if (link && link.indexOf("#vi=") !== -1) markInviteLinkAt(code);
       paint();
@@ -8934,7 +9082,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.29-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.31-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 

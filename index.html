@@ -9,15 +9,15 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Vydel">
   <meta name="description" content="Checklist Vydel pour IDEL. Pas un dossier médical.">
-  <meta name="tournee-version" content="1.99.29-app">
+  <meta name="tournee-version" content="1.99.31-app">
   <!-- Vydel v1 -->
   <title>Vydel</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="manifest" href="./manifest.json">
-  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png?v=1.99.29-app">
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=1.99.29-app">
-  <link rel="stylesheet" href="./css/leaflet.css?v=1.99.29-app">
-  <link rel="stylesheet" href="./css/app.css?v=1.99.29-app">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png?v=1.99.31-app">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=1.99.31-app">
+  <link rel="stylesheet" href="./css/leaflet.css?v=1.99.31-app">
+  <link rel="stylesheet" href="./css/app.css?v=1.99.31-app">
 </head>
 <body>
   <div id="app">
@@ -25,7 +25,7 @@
     <!-- CGU -->
     <section id="screen-cgu" class="screen" hidden>
       <div class="form-screen cgu-screen">
-        <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.29-app" alt="">
+        <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.31-app" alt="">
         <h1>Conditions d’utilisation</h1>
         <div class="cgu-body">
           <p>Vydel est une <strong>checklist de passages</strong> pour IDEL. Ce n’est <strong>pas un dossier médical</strong> : pas de diagnostic, pas de pathologie, pas de notes cliniques. Uniquement le passage du jour.</p>
@@ -87,7 +87,7 @@
          comme pour « Démarrer l’essai de 14 jours » sur l’accueil -->
     <section id="screen-essai" class="screen" hidden>
       <div class="splash">
-        <img class="splash-icon" src="./icons/icon-192.png?v=1.99.29-app" alt="">
+        <img class="splash-icon" src="./icons/icon-192.png?v=1.99.31-app" alt="">
         <h1>Essai gratuit de 14 jours</h1>
         <p class="lede">Voici la nouvelle application Vydel : la checklist du jour pour IDEL. Essayez-la pendant 14 jours ; si elle vous plaît, vous pourrez souscrire à l’abonnement (14,99 € par mois).</p>
         <p class="hint">Vous allez créer votre propre cabinet, protégé par un PIN de 6 chiffres.</p>
@@ -100,11 +100,11 @@
     <!-- Accueil -->
     <section id="screen-welcome" class="screen" hidden>
       <div class="splash">
-        <img class="splash-icon" src="./icons/icon-192.png?v=1.99.29-app" alt="">
+        <img class="splash-icon" src="./icons/icon-192.png?v=1.99.31-app" alt="">
         <h1 id="welcome-title">Vydel</h1>
         <p class="lede">Checklist du jour pour IDEL. Pas un dossier médical — uniquement le passage.</p>
         <button type="button" class="btn btn-primary" id="btn-create">Démarrer l’essai de 14 jours</button>
-        <button type="button" class="btn btn-ghost" id="btn-join">Rejoindre un cabinet</button>
+        <button type="button" class="btn btn-ghost" id="btn-join">Rejoindre avec une invitation</button>
         <button type="button" class="btn btn-ghost" id="btn-install" hidden>Installer l’appli</button>
         <p class="hint">iPhone : dans Safari, bouton Partager (carré avec une flèche) → Sur l’écran d’accueil → Ajouter. Android : Chrome → Installer.</p>
         <p class="hint copy" id="welcome-copy">© 2026 Orva Labs</p>
@@ -114,10 +114,11 @@
     <!-- Vos cabinets (plusieurs cabinets sur ce téléphone, avant le PIN) -->
     <section id="screen-cabs" class="screen" hidden>
       <div class="choix-wrap">
-        <img class="splash-icon" src="./icons/icon-192.png?v=1.99.29-app" alt="">
+        <img class="splash-icon" src="./icons/icon-192.png?v=1.99.31-app" alt="">
         <h1>Vos cabinets</h1>
         <p class="lede">Touchez le cabinet à ouvrir.</p>
         <div class="choix-list" id="cabs-list"></div>
+        <button type="button" class="btn btn-ghost choix-create" id="btn-cabs-join">Rejoindre avec une invitation</button>
         <button type="button" class="btn btn-ghost choix-create" id="btn-cabs-create">Créer un nouveau cabinet</button>
         <p class="hint copy">© 2026 Orva Labs</p>
       </div>
@@ -126,7 +127,7 @@
     <!-- Code PIN (création / confirmation / déverrouillage) -->
     <section id="screen-pin" class="screen" hidden>
       <div class="pin-wrap">
-        <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.29-app" alt="">
+        <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.31-app" alt="">
         <h1 id="pin-cab-name">Vydel</h1>
         <p id="pin-title" class="lede">Code PIN</p>
         <p id="pin-hint" class="hint">4 à 6 chiffres, partagé entre associées.</p>
@@ -149,18 +150,20 @@
         <button type="button" class="linkish" id="pin-back" hidden>Retour</button>
         <button type="button" class="linkish" id="btn-pin-forgot" hidden>PIN oublié ?</button>
         <button type="button" class="linkish" id="pin-switch" hidden>Changer de cabinet</button>
+        <button type="button" class="linkish" id="pin-join" hidden>Rejoindre avec une invitation</button>
       </div>
     </section>
 
     <!-- Rejoindre -->
     <section id="screen-join" class="screen" hidden>
       <div class="form-screen">
-        <h1>Rejoindre</h1>
-        <p class="lede">Le même PIN que le cabinet. Et le lien d’invitation si on vous en a envoyé un.</p>
+        <h1>Rejoindre avec une invitation</h1>
+        <p class="lede">Collez le lien d’invitation reçu, ou tapez son code. Puis le PIN du cabinet, donné en personne.</p>
+        <label for="join-invite">Invitation (lien ou code)</label>
+        <input id="join-invite" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Collez le lien ou tapez le code">
+        <button type="button" class="btn btn-ghost" id="btn-join-paste">Coller</button>
         <label for="join-pin">PIN (4 à 6 chiffres)</label>
         <input id="join-pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" enterkeyhint="go">
-        <label for="join-invite">Invitation (si reçue)</label>
-        <input id="join-invite" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Collez le lien reçu">
         <fieldset id="join-role" class="join-role">
           <legend>Vous êtes</legend>
           <label class="join-role-opt"><input type="radio" name="join-role" value="assoc"><span><strong>Associé(e) du cabinet</strong><small>14,99 € par mois, avec votre propre abonnement, en plus de celui du cabinet.</small></span></label>
@@ -191,7 +194,7 @@
       <div class="app-head">
         <header class="topbar">
           <button type="button" class="icon-btn" id="btn-menu" aria-label="Menu">
-            <img class="topbar-logo" src="./icons/icon-192.png?v=1.99.29-app" alt="">
+            <img class="topbar-logo" src="./icons/icon-192.png?v=1.99.31-app" alt="">
           </button>
           <div class="topbar-title">
             <div class="topbar-brand">
@@ -559,6 +562,7 @@
       <button type="button" class="btn btn-ghost" id="btn-retry-share" hidden>Réessayer le partage</button>
       <button type="button" class="btn btn-ghost" id="btn-change-pin" hidden>Changer le PIN</button>
       <button type="button" class="btn btn-ghost" id="btn-mon-prenom">Mon prénom</button>
+      <button type="button" class="btn btn-ghost" id="btn-join-menu">Rejoindre avec une invitation</button>
       <button type="button" class="btn btn-ghost" id="btn-invite-menu" hidden>Inviter un remplaçant</button>
       <button type="button" class="btn btn-ghost" id="btn-staff" hidden>Personnes du cabinet</button>
       <button type="button" class="btn btn-ghost" id="btn-secu" hidden>Sécuriser le cabinet</button>
@@ -616,7 +620,7 @@
   <!-- Fin d’essai (1.99.8) : appli bloquée, export des données 30 jours, abonnement -->
   <div id="modal-essai-fin" class="modal modal-center modal-essai" hidden>
     <div class="sheet" role="dialog" aria-labelledby="essai-fin-title">
-      <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.29-app" alt="">
+      <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.31-app" alt="">
       <h2 id="essai-fin-title">Votre essai de 14 jours est terminé</h2>
       <p id="essai-fin-text" class="hint"></p>
       <button type="button" class="btn btn-primary" id="btn-essai-fin-sub">Souscrire — 14,99 € par mois</button>
@@ -703,7 +707,7 @@
   <!-- 1.99.12 : arrivée dans un cabinet — remplaçant en attente de validation, associé en attente de paiement -->
   <div id="modal-role" class="modal modal-center modal-essai" hidden>
     <div class="sheet" role="dialog" aria-labelledby="role-title">
-      <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.29-app" alt="">
+      <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.31-app" alt="">
       <h2 id="role-title">En attente de validation</h2>
       <p id="role-text" class="hint"></p>
       <p id="role-error" class="error" hidden></p>
@@ -1106,10 +1110,10 @@
 
 <div id="toast" class="toast" hidden role="status"></div>
 
-  <script src="./js/leaflet.js?v=1.99.29-app"></script>
-  <script src="./js/mqtt.min.js?v=1.99.29-app"></script>
-  <script src="./js/mqtt-lite.js?v=1.99.29-app"></script>
-  <script src="./js/import.js?v=1.99.29-app"></script>
-  <script src="./js/app.js?v=1.99.29-app" defer></script>
+  <script src="./js/leaflet.js?v=1.99.31-app"></script>
+  <script src="./js/mqtt.min.js?v=1.99.31-app"></script>
+  <script src="./js/mqtt-lite.js?v=1.99.31-app"></script>
+  <script src="./js/import.js?v=1.99.31-app"></script>
+  <script src="./js/app.js?v=1.99.31-app" defer></script>
 </body>
 </html>

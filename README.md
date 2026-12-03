@@ -6,6 +6,7 @@ Copie publique de l’appli Vydel pour l’essai gratuit de 14 jours, servie sur
 - « Rejoindre le cabinet » : collègue d’un cabinet existant, avec le PIN (et le lien d’invitation si reçu).
 - Notifications (1.99.4) : menu → « Activer les notifications » ; « Nouvelle transmission dans ton cabinet » / « Nouveau message dans ton cabinet », sans nom ni texte. Serveur d’envoi : https://vydel-push.vydel-push.workers.dev (Cloudflare Worker). iPhone : iOS 16.4+, appli ajoutée à l’écran d’accueil.
 - Photos de documents (1.99.6) : une copie chiffrée sur le téléphone (clé du cabinet) est gardée en ligne (Cloudflare Worker https://vydel-photos.vydel-push.workers.dev, KV) ; le serveur ne reçoit que des blocs illisibles sous un nom HMAC non devinable, effacés à la suppression ou à leur date d’effacement.
+- 1.99.31 : « Rejoindre avec une invitation » dans l’appli (accueil, verrouillage, « Vos cabinets », menu) : coller le lien (bouton « Coller ») ou taper le code court à 8 caractères (48 h, une seule fois, déposé chiffré sur le relais) ; plus besoin de Safari. Un lien reçu pendant que l’appli est ouverte ouvre l’écran Rejoindre. Accueil : « Rejoindre un cabinet » devient « Rejoindre avec une invitation » ; le choix du rôle apparaît toujours après le PIN.
 - 1.99.29 : Relevés de constantes. Dans « Transmission rapide » (carte du patient), une icône « Relevé » ouvre un formulaire sur le patient : liste déroulante (tension, pouls, glycémie, poids, fréquence respiratoire, saturation), valeur brute, enregistrement. Les relevés s’affichent dans un espace dédié de l’onglet Transmissions (par patient, avec l’heure et l’auteur) et se synchronisent chiffrés avec le cabinet comme les transmissions ; seul l’auteur peut supprimer le sien ; 30 relevés par jour au plus. Pas de courbe, pas de PDF, pas de notification (type de donnée de santé). Valeurs brutes, sans interprétation : Vydel n’est pas un dossier médical.
 - 1.99.27 : en enregistrant une alerte, une transmission exceptionnelle rouge apparaît dans Transmissions, synchronisée au cabinet ; notification « Nouvelle alerte dans ton cabinet » (type seul, aucun nom). L’alerte reste tous les jours jusqu’au retrait, par n’importe quel membre.
 - 1.99.22 : invitations — le texte dit d’ouvrir le lien dans Safari ou Chrome (pas dans l’icône Vydel) ; une invitation en attente de plus de 48 h ne compte plus dans la limite de 2 remplaçants et s’affiche « Expirée, à renvoyer ».
@@ -25,4 +26,4 @@ Copie publique de l’appli Vydel pour l’essai gratuit de 14 jours, servie sur
 
 Contact : contact@vydel.fr
 
-Version : 1.99.29-app. © 2026 Orva Labs.
+Version : 1.99.31-app. © 2026 Orva Labs.

@@ -2301,3 +2301,21 @@ textarea.tx-area.onb-paste { box-sizing: border-box; }
 .role-row .staff-meta.is-wait { color: #a15c00; }
 .role-row .row-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .role-row { flex-direction: column; align-items: stretch; }
+
+/* 1.99.22 — essai en 5 étapes et simplifications du quotidien (audit UX du 3 décembre 2026) */
+.cgu-actions {
+  position: sticky;
+  bottom: calc(-24px - var(--safe-b)); /* le conteneur a un padding bas : le bouton va jusqu’au bord de l’écran */
+  z-index: 3;
+  margin: 0 -20px calc(-24px - var(--safe-b));
+  padding: 14px 20px calc(24px + var(--safe-b));
+  background: linear-gradient(to bottom, rgba(216, 239, 232, 0), var(--paper) 22%);
+}
+.cgu-actions .btn { margin-top: 8px; }
+.cgu-actions .btn:first-child { margin-top: 0; }
+/* un seul bandeau à la fois : le premier ouvert (essai, hors ligne, ordonnance, code de récupération, partage) */
+#screen-app .banner:not([hidden]) ~ .banner:not([hidden]) { display: none !important; }
+.banner-rec-todo { flex-wrap: wrap; align-items: center; }
+.banner-rec-todo p { flex: 1 1 200px; }
+/* « Inviter un remplaçant » : une seule porte d’entrée, Menu → Personnes du cabinet */
+#btn-invite-menu { display: none !important; }

@@ -131,6 +131,7 @@
   var planMonth = new Date().getMonth();
   var planEditingIso = "";
   var cguFromMenu = false;
+  var cguNext = ""; /* 1.99.22 : suite à donner après « J’accepte » depuis l’accueil : "essai" ou "join" */
   var prenomThenSend = false;
   var prenomRequired = false;
   var MONTHS_FR = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
@@ -749,10 +750,17 @@
 
   function showScreen(id) {
     /* 1.99.8 : arrivée par le lien d’essai → écran unique /essai au lieu de l’accueil ; l’ancien écran « J’ai reçu un essai » aussi */
-    if ((id === "screen-welcome" && essaiOpenedByLink) || id === "screen-beta") { essaiOpenedByLink = false; id = "screen-essai"; }
+    if (id === "screen-welcome" && essaiOpenedByLink) { essaiOpenedByLink = false; essaiGo(); return; }
+    if (id === "screen-beta") { essaiOpenedByLink = false; id = "screen-essai"; }
     ["screen-welcome", "screen-essai", "screen-pin", "screen-join", "screen-beta", "screen-app", "screen-cgu", "screen-cabs"].forEach(function (s) {
       if ($(s)) $(s).hidden = s !== id;
     });
+    if (id === "screen-join") syncJoinRole();
+  }
+  /* 1.99.22 : « Rejoindre » en deux temps : d’abord le PIN (et le lien), le choix du rôle apparaît ensuite */
+  function syncJoinRole() {
+    var f = $("join-role"), p = $("join-pin");
+    if (f && p) f.hidden = String(p.value || "").replace(/\D/g, "").length < 4;
   }
 
   function toast(msg) {
@@ -906,11 +914,14 @@
       showScreen("screen-app");
       return;
     }
-    if (pinMode === "setup" || pinMode === "confirm") { showScreen("screen-essai"); return; }
     showScreen("screen-welcome");
   });
 
-  $("btn-create").addEventListener("click", function () { essaiShowScreen(); });
+  /* 1.99.22 : « Démarrer l’essai de 14 jours » (accueil, lien /essai, site) : CGU (si pas encore acceptées) puis PIN, sans écran intermédiaire. */
+  $("btn-create").addEventListener("click", function () {
+    if (!cguAccepted()) { cguNext = "essai"; openCgu(false); return; }
+    essaiGo();
+  });
   function essaiShowScreen() {
     if ($("essai-error")) $("essai-error").hidden = true;
     showScreen("screen-essai");
@@ -920,15 +931,16 @@
     try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
     $("screen-essai").hidden = true; $("screen-welcome").hidden = false;
   });
-  if ($("btn-essai-go")) $("btn-essai-go").addEventListener("click", function () {
+  function essaiGo() {
     if (!canCreateCabinet()) {
       toast("Pour créer un cabinet, il faut un essai offert par une IDEL qui utilise Vydel.");
       showScreen("screen-beta");
       return;
     }
     pinFirst = "";
-    openPin("setup", "Choisissez un PIN", "6 chiffres — ce sera ton cabinet. Essai gratuit de 14 jours.");
-  });
+    openPin("setup", "Choisissez un PIN à 6 chiffres", "6 chiffres, à partager seulement avec les personnes de votre cabinet. Essai gratuit de 14 jours.");
+  }
+  if ($("btn-essai-go")) $("btn-essai-go").addEventListener("click", essaiGo);
 
   function holdToReveal(el, btn, msg) {
     if (!el || !btn) return;
@@ -981,6 +993,7 @@
   holdToReveal($("btn-menu"), $("btn-change-pin"), "Mode urgence : le menu a une option de plus.");
 
   $("btn-join").addEventListener("click", function () {
+    if (!cguAccepted()) { cguNext = "join"; openCgu(false); return; }
     Array.prototype.forEach.call(document.querySelectorAll('input[name="join-role"]'), function (x) { x.checked = false; });
     $("join-error").hidden = true;
     $("join-pin").value = "";
@@ -992,6 +1005,7 @@
     showScreen("screen-welcome");
   });
   $("btn-join-go").addEventListener("click", joinCabinet);
+  $("join-pin").addEventListener("input", syncJoinRole);
 
 
   function newShareId() {
@@ -2892,6 +2906,25 @@
     $("rec-banner").hidden = true;
   });
 
+  /* 1.99.22 : bandeau « Notez votre code de récupération » (nouveau cabinet), à la place de la fenêtre imposée avant le prénom. */
+  var LS_REC_TODO = "tournee.recTodo";
+  var recTodoHidden = false;
+  function renderRecTodo() {
+    var b = $("rec-todo-banner");
+    if (!b) return;
+    var t = (meta && meta.blobId) || "";
+    var on = !!t && lsGet(LS_REC_TODO) === t && unlocked && !!secu && !!(state && !(state.rec && state.rec.id)) && !recTodoHidden && !isKicked();
+    b.hidden = !on;
+  }
+  if ($("btn-rec-todo")) $("btn-rec-todo").addEventListener("click", function () {
+    $("rec-todo-banner").hidden = true;
+    createRecoveryCode(true);
+  });
+  if ($("rec-todo-x")) $("rec-todo-x").addEventListener("click", function () {
+    recTodoHidden = true;
+    $("rec-todo-banner").hidden = true;
+  });
+
   if ($("btn-pin-forgot")) $("btn-pin-forgot").addEventListener("click", openRecUse);
   if ($("btn-rec-use-go")) $("btn-rec-use-go").addEventListener("click", function () { submitRecUse(); });
   if ($("btn-rec-use-cancel")) $("btn-rec-use-cancel").addEventListener("click", function () { $("modal-rec-use").hidden = true; });
@@ -3127,11 +3160,15 @@
     if (trialRes && trialRes.id) markBetaUsed(trialRes.id);
     clearBetaSession();
     emergencyCreate = false;
-    markNewCabinetOnboarding(); /* 1.99 : tutoriel d’ouverture, nouveaux cabinets seulement */
+    markNewCabinetOnboarding(); /* 1.99.22 : carte « Ajouter un patient » ; plus de tutoriel ni de code affiché à l’arrivée */
     ensureCabRegistry();
+    try { $("toast").hidden = true; } catch (eT2) {}
+    skipNotifOnce = true;
     enterApp(true);
     startShare();
-    createRecoveryCode(true);
+    /* 1.99.22 : le code de récupération n’est plus imposé avant le prénom : bandeau « Notez votre code de récupération » ; le code se crée au toucher (ou Menu → Sécurité). */
+    lsSet(LS_REC_TODO, cabTopic());
+    renderRecTodo();
     setTimeout(function () { essaiSync(true); }, 1500);
   }
 
@@ -4399,7 +4436,7 @@
       var rapide = document.createElement("button");
       rapide.type = "button";
       rapide.className = "card-tx-rapide";
-      rapide.textContent = "Trans. rapide";
+      rapide.textContent = "Transmission";
       rapide.addEventListener("click", function (e) {
         e.stopPropagation();
         openTxRapide(p.id);
@@ -5088,7 +5125,7 @@
         go.type = "button";
         go.className = "linkish";
         go.textContent = "Régler";
-        go.addEventListener("click", function () { setFicheTab("imp", true); });
+        go.addEventListener("click", function () { var ib = $("imp-box"); if (ib && ib.scrollIntoView) ib.scrollIntoView({ block: "center" }); });
         il.appendChild(go);
       }
     }
@@ -5205,7 +5242,7 @@
 
 
   /* —— Fiche patient à intercalaires verticaux (1.91) —— */
-  var FICHE_TABS = ["infos", "creneau", "ordo", "imp", "tx", "photos", "alertes"];
+  var FICHE_TABS = ["infos", "creneau", "ordo", "tx", "photos", "alertes"]; /* 1.99.22 : « Impératif » regroupé dans « Créneau » */
   var ficheTab = "infos";
   var ficheTabSession = "infos";
   var fillingFiche = false;
@@ -5314,6 +5351,7 @@
     if ($("ft-dot-alerte")) $("ft-dot-alerte").hidden = !alerteActive({ t: al, d: aj }, todayISO());
     if ($("ft-dot-ordo")) $("ft-dot-ordo").hidden = !(ordoInAlertWindow(od) || ordoInAlertWindow(od2));
     if ($("f-alerte-count")) $("f-alerte-count").textContent = String(al.length);
+    if ($("btn-alerte-del")) $("btn-alerte-del").hidden = !(al || aj); /* 1.99.22 : « Supprimer l’alerte » seulement s’il y a une alerte */
     fillOrdoStates(od, od2);
   }
   ["f-alerte", "f-alerte-jour", "f-ordo", "f-ordo2"].forEach(function (id) {
@@ -7856,6 +7894,8 @@
     if (!b) return;
     b.hidden = !pushSupported() || !secu || isKicked();
     b.textContent = pushLoad().on ? "Désactiver les notifications" : "Activer les notifications";
+    /* 1.99.22 : une seule entrée « Notifications » dans le menu : « Activer / Désactiver » quand c’est possible, sinon l’ancienne fenêtre (même texte) */
+    if ($("btn-ask-notif")) $("btn-ask-notif").hidden = !b.hidden || pushSupported();
   }
   async function pushSubscribe() {
     var g = await pushGroupId();
@@ -7953,6 +7993,8 @@
   function pushAskEligible() {
     if (pushAskShown) return false;
     if (!pushSupported() || !unlocked || !secu || isKicked()) return false;
+    /* 1.99.22 : nouveau cabinet, tournée encore vide (carte « Ajouter un patient ») : pas de fenêtre par-dessus ; elle viendra à une ouverture suivante */
+    try { if (localStorage.getItem(LS_ONB_CARD) && localStorage.getItem(LS_ONB_CARD) === ((meta && meta.blobId) || "")) return false; } catch (eOc) {}
     if (Notification.permission === "denied") return false;
     if (pushIsIos() && !pushIsStandalone()) return false; /* iPhone hors écran d’accueil : impossible, on ne propose pas */
     var c = pushAskChoice();
@@ -8608,7 +8650,7 @@
   });
 
   var TUTO_STEPS = [
-    { tab: "tournee", sel: "#tab-tournee", title: "Vydel", text: "C’est la liste du jour : seulement les patients à voir aujourd’hui." },
+    { tab: "tournee", sel: "#tab-tournee", title: "Tournée", text: "C’est la liste du jour : seulement les patients à voir aujourd’hui." },
     { tab: "tournee", sel: "#scope-row", title: "Le jour, Tous, Inactifs", text: "Le jour (ex. Jeudi) = la tournée du jour. Tous = tout le cabinet. Inactifs = mis de côté." },
     { tab: "tournee", sel: "#search", title: "Rechercher", text: "Tapez un nom pour retrouver une fiche, même si ce n’est pas son jour." },
     { tab: "tournee", sel: "#list .card-name", title: "Le nom du patient", text: "Prénom et nom. Touchez la fiche pour l’ouvrir (jours, n°, médecin, famille)." },
@@ -8700,8 +8742,10 @@
     showTutoStep();
   }
 
+  var skipNotifOnce = false; /* 1.99.22 : nouveau cabinet : pas de fenêtre de notifications par-dessus la tournée vide ; elle viendra à l’ouverture suivante */
   function maybeAskTuto() {
     if (!unlocked) return;
+    if (skipNotifOnce) { skipNotifOnce = false; return; }
     if (maybeStartOnboarding()) return;
     try {
       if (localStorage.getItem(LS_TUTO)) {
@@ -9003,10 +9047,10 @@
   function setPrenomModalRequired(on) {
     prenomRequired = !!on;
     if ($("btn-cancel-prenom")) $("btn-cancel-prenom").hidden = prenomRequired;
-    if ($("prenom-title")) $("prenom-title").textContent = prenomRequired ? "Ton prénom" : "Mon prénom";
+    if ($("prenom-title")) $("prenom-title").textContent = prenomRequired ? "Votre prénom" : "Mon prénom";
     if ($("prenom-hint")) {
       $("prenom-hint").textContent = prenomRequired
-        ? "Une fois, sur ce téléphone. Ensuite l’appli dira Bonjour avec ce prénom."
+        ? "Une fois, sur ce téléphone. Ensuite l’appli vous dira bonjour avec ce prénom."
         : "Affiché dans le fil du cabinet, sur ce téléphone.";
     }
   }
@@ -13247,6 +13291,7 @@
     meta = loadMeta();
     ensureCabRegistry(); /* multi-cabinets (étape 1) : inscrit le cabinet présent, sans toucher à ses clés */
     if (loadMeta2() || (meta && meta.pinHash)) {
+      essaiOpenedByLink = false; /* 1.99.22 : un téléphone qui a déjà son cabinet n’est pas renvoyé vers la création par le lien d’essai */
       /* Multi-cabinets : une invitation vers un AUTRE cabinet s’ajoute à ce téléphone (rien n’est écrasé). */
       if (pendingInvite && loadMeta2() && !cabIdByTopic(pendingInvite.topic)) {
         joinAsExtra = true;
@@ -13278,8 +13323,12 @@
 
   function openCgu(fromMenu) {
     cguFromMenu = !!fromMenu;
-    if ($("btn-cgu-close")) $("btn-cgu-close").hidden = !cguAccepted();
+    if ($("btn-cgu-close")) {
+      $("btn-cgu-close").hidden = !cguAccepted() && !cguNext;
+      $("btn-cgu-close").textContent = cguAccepted() ? "Fermer" : "Retour";
+    }
     showScreen("screen-cgu");
+    try { var cb = document.querySelector("#screen-cgu .cgu-screen"); if (cb) cb.scrollTop = 0; } catch (eS) {}
   }
 
   function acceptCgu() {
@@ -13290,11 +13339,16 @@
       return;
     }
     cguFromMenu = false;
+    var nx = cguNext;
+    cguNext = "";
+    if (nx === "essai") { essaiGo(); return; }
+    if (nx === "join") { $("btn-join").click(); return; }
     continueAfterCgu();
   }
 
   if ($("btn-cgu-accept")) $("btn-cgu-accept").addEventListener("click", acceptCgu);
   if ($("btn-cgu-close")) $("btn-cgu-close").addEventListener("click", function () {
+    cguNext = "";
     if (unlocked) {
       cguFromMenu = false;
       showScreen("screen-app");
@@ -13589,7 +13643,11 @@
     var t = cabTopic();
     if (!t) return;
     lsSet(LS_ONB_CARD, t);
-    if (!lsGet(LS_ONB_SEEN)) lsSet(LS_ONB_PENDING, t);
+    /* 1.99.22 : essai en 5 étapes : ni parcours d’ouverture automatique, ni second tuto de 17 pastilles à la première ouverture.
+       « Mode d’emploi » (menu) et « Importer mes patients » (Menu → Aide) restent. */
+    lsSet(LS_ONB_SEEN, "1");
+    lsSet(LS_ONB_PENDING, "");
+    lsSet(LS_TUTO, "1");
   }
 
   function maybeStartOnboarding() {
@@ -13662,7 +13720,7 @@
 
   $("btn-onb-skip").addEventListener("click", function () {
     if (onb.mode === "tuto") {
-      askConfirm("Passer le tutoriel ?", "Vous pourrez le reprendre dans Menu → Aide → Revoir le tutoriel. Les patients déjà enregistrés sont gardés.", finishOnboarding);
+      askConfirm("Passer le tutoriel ?", "Vous pourrez le reprendre dans Menu → Aide → Importer mes patients. Les patients déjà enregistrés sont gardés.", finishOnboarding);
       return;
     }
     if ((onb.step === "b4" || onb.step === "b5") && onb.rows.length) {
@@ -13684,7 +13742,7 @@
     else closeImportModal();
   });
   $("btn-onb-end").addEventListener("click", finishOnboarding);
-  if ($("btn-onb-card")) $("btn-onb-card").addEventListener("click", function () { openOnboarding("import"); });
+  if ($("btn-onb-card")) $("btn-onb-card").addEventListener("click", function () { openPatient(null); });
   if ($("btn-onb-replay")) $("btn-onb-replay").addEventListener("click", function () { openOnboarding("tuto"); });
   if ($("btn-import-open")) $("btn-import-open").addEventListener("click", function () { openOnboarding("import"); });
 
@@ -14354,10 +14412,16 @@
     var t = cabTopic();
     var on = !!t && lsGet(LS_ONB_CARD) === t && unlocked && !isKicked();
     if (on && livingPatients().length) { lsSet(LS_ONB_CARD, ""); on = false; }
+    renderRecTodo();
     el.hidden = !(on && currentTab === "tournee");
   }
 
-  if (!cguAccepted()) {
+  /* 1.99.22 : sur un téléphone sans cabinet, ni invitation, ni lien d’essai : l’accueil d’abord (« Démarrer l’essai de 14 jours »),
+     les CGU s’affichent au toucher du bouton. Dans tous les autres cas, comme avant. */
+  var bootMeta = loadMeta();
+  if (!cguAccepted() && !loadMeta2() && !(bootMeta && bootMeta.pinHash) && !pendingInvite && !pendingTrialLink && !essaiOpenedByLink) {
+    showScreen("screen-welcome");
+  } else if (!cguAccepted()) {
     openCgu(false);
   } else {
     continueAfterCgu();

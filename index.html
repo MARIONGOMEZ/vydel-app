@@ -76,8 +76,10 @@
           <p>En continuant, vous acceptez ces conditions.</p>
           <p>© 2026 Orva Labs. Tous droits réservés.</p>
         </div>
-        <button type="button" class="btn btn-primary" id="btn-cgu-accept">J’accepte</button>
-        <button type="button" class="btn btn-ghost" id="btn-cgu-close" hidden>Fermer</button>
+        <div class="cgu-actions">
+          <button type="button" class="btn btn-primary" id="btn-cgu-accept">J’accepte</button>
+          <button type="button" class="btn btn-ghost" id="btn-cgu-close" hidden>Fermer</button>
+        </div>
       </div>
     </section>
 
@@ -90,7 +92,7 @@
         <p class="lede">Voici la nouvelle application Vydel : la checklist du jour pour IDEL. Essayez-la pendant 14 jours ; si elle vous plaît, vous pourrez souscrire à l’abonnement (14,99 € par mois).</p>
         <p class="hint">Vous allez créer votre propre cabinet, protégé par un PIN de 6 chiffres.</p>
         <p id="essai-error" class="error" hidden></p>
-        <button type="button" class="btn btn-primary" id="btn-essai-go">Commencer mon essai</button>
+        <button type="button" class="btn btn-primary" id="btn-essai-go">Démarrer l’essai de 14 jours</button>
         <button type="button" class="btn btn-ghost" id="btn-essai-back">Retour</button>
       </div>
     </section>
@@ -101,8 +103,8 @@
         <img class="splash-icon" src="./icons/icon-192.png?v=1.99.22-app" alt="">
         <h1 id="welcome-title">Vydel</h1>
         <p class="lede">Checklist du jour pour IDEL. Pas un dossier médical — uniquement le passage.</p>
-        <button type="button" class="btn btn-primary" id="btn-join">Rejoindre le cabinet</button>
-        <button type="button" class="btn btn-ghost" id="btn-create" hidden>Créer un cabinet</button>
+        <button type="button" class="btn btn-primary" id="btn-create">Démarrer l’essai de 14 jours</button>
+        <button type="button" class="btn btn-ghost" id="btn-join">Rejoindre un cabinet</button>
         <button type="button" class="btn btn-ghost" id="btn-install" hidden>Installer l’appli</button>
         <p class="hint">iPhone : dans Safari, bouton Partager (carré avec une flèche) → Sur l’écran d’accueil → Ajouter. Android : Chrome → Installer.</p>
         <p class="hint copy" id="welcome-copy">© 2026 Orva Labs</p>
@@ -268,6 +270,11 @@
         <p id="install-text"></p>
         <button type="button" class="banner-x" id="install-dismiss" aria-label="Fermer">×</button>
       </div>
+      <div id="rec-todo-banner" class="banner banner-rec banner-rec-todo" hidden>
+        <p id="rec-todo-text">Notez votre code de récupération (Menu → Sécurité)</p>
+        <button type="button" class="btn btn-primary btn-essai-sub" id="btn-rec-todo">Noter mon code</button>
+        <button type="button" class="banner-x" id="rec-todo-x" aria-label="Fermer">×</button>
+      </div>
       <div id="offline-banner" class="banner" hidden>
         <p id="offline-text">Hors ligne : tout reste lisible et modifiable sur ce téléphone.</p>
       </div>
@@ -285,8 +292,8 @@
       </div>
       <div id="pane-tournee" class="pane">
         <div id="onb-card" class="onb-card" hidden>
-          <p><strong>Ajoutez vos patients</strong><br>Un par un, ou en collant votre note.</p>
-          <button type="button" class="btn btn-primary" id="btn-onb-card">Ajouter mes patients</button>
+          <p><strong>Votre tournée est vide</strong><br>Ajoutez votre premier patient : prénom, nom, jours de passage.</p>
+          <button type="button" class="btn btn-primary" id="btn-onb-card">Ajouter un patient</button>
         </div>
         <section id="tx-resume" class="tx-resume" hidden></section>
 
@@ -337,7 +344,7 @@
       </div>
 
       <nav id="tabbar" class="tabbar" aria-label="Onglets">
-        <button type="button" id="tab-tournee" class="active" aria-selected="true"><span class="tab-ico" aria-hidden="true">📋</span><span class="tab-lab">Vydel</span></button>
+        <button type="button" id="tab-tournee" class="active" aria-selected="true"><span class="tab-ico" aria-hidden="true">📋</span><span class="tab-lab">Tournée</span></button>
         <button type="button" id="tab-transmissions" aria-selected="false"><span class="tab-ico" aria-hidden="true">📝</span><span class="tab-lab">Transmissions</span><span class="tab-badge" id="badge-tx" hidden></span></button>
         <button type="button" id="tab-planning" aria-selected="false"><span class="tab-ico" aria-hidden="true">📅</span><span class="tab-lab">Planning</span></button>
         <button type="button" id="tab-messages" aria-selected="false"><span class="tab-ico" aria-hidden="true">💬</span><span class="tab-lab">Messages</span><span class="tab-badge" id="badge-messages" hidden></span></button>
@@ -354,8 +361,7 @@
           <button type="button" role="tab" class="fiche-tab" id="ft-infos" data-tab="infos" aria-controls="fp-infos" aria-selected="true"><span class="ft-ico" aria-hidden="true">👤</span><span class="ft-lab">Infos</span></button>
           <button type="button" role="tab" class="fiche-tab" id="ft-creneau" data-tab="creneau" aria-controls="fp-creneau" aria-selected="false" tabindex="-1"><span class="ft-ico" aria-hidden="true">🕒</span><span class="ft-lab">Créneau</span></button>
           <button type="button" role="tab" class="fiche-tab" id="ft-ordo" data-tab="ordo" aria-controls="fp-ordo" aria-selected="false" tabindex="-1"><span class="ft-ico" aria-hidden="true">📄</span><span class="ft-lab">Ordo</span><span class="ft-dot" id="ft-dot-ordo" hidden></span></button>
-          <button type="button" role="tab" class="fiche-tab" id="ft-imp" data-tab="imp" aria-controls="fp-imp" aria-selected="false" tabindex="-1"><span class="ft-ico" aria-hidden="true">🔒</span><span class="ft-lab">Impératif</span></button>
-          <button type="button" role="tab" class="fiche-tab" id="ft-tx" data-tab="tx" aria-controls="fp-tx" aria-selected="false" tabindex="-1"><span class="ft-ico" aria-hidden="true">📝</span><span class="ft-lab">Transm.</span></button>
+          <button type="button" role="tab" class="fiche-tab" id="ft-tx" data-tab="tx" aria-controls="fp-tx" aria-selected="false" tabindex="-1"><span class="ft-ico" aria-hidden="true">📝</span><span class="ft-lab">Transmissions</span></button>
           <button type="button" role="tab" class="fiche-tab" id="ft-photos" data-tab="photos" aria-controls="fp-photos" aria-selected="false" tabindex="-1"><span class="ft-ico" aria-hidden="true">📷</span><span class="ft-lab">Photos</span></button>
           <button type="button" role="tab" class="fiche-tab" id="ft-alertes" data-tab="alertes" aria-controls="fp-alertes" aria-selected="false" tabindex="-1"><span class="ft-ico" aria-hidden="true">❗</span><span class="ft-lab">Alertes</span><span class="ft-dot" id="ft-dot-alerte" hidden></span></button>
         </div>
@@ -422,6 +428,11 @@
         </div>
         <p class="cr-imp-line" id="cr-imp-line"></p>
       </div>
+                <div class="fiche-block" id="imp-box">
+        <h3 class="fiche-h">Impératif</h3>
+        <p class="hint">Un créneau impératif est prioritaire : il reste en place si vous réordonnez la tournée. Il se règle par demi-journée, sur le créneau choisi.</p>
+        <div id="imp-list" class="imp-list"></div>
+      </div>
           </section>
           <section class="fiche-pane" role="tabpanel" id="fp-ordo" aria-labelledby="ft-ordo" tabindex="0" hidden>
             <h3 class="fiche-h">Ordonnance</h3>
@@ -441,11 +452,6 @@
               <button type="button" class="btn btn-primary" data-ph-src="camera">Prendre une photo</button>
               <button type="button" class="btn btn-ghost" data-ph-src="gallery">Choisir dans la galerie</button>
             </div>
-          </section>
-          <section class="fiche-pane" role="tabpanel" id="fp-imp" aria-labelledby="ft-imp" tabindex="0" hidden>
-            <h3 class="fiche-h">Impératif</h3>
-            <p class="hint">Un créneau impératif est prioritaire : il reste en place si vous réordonnez la tournée. Il se règle par demi-journée, sur le créneau choisi.</p>
-            <div id="imp-list" class="imp-list"></div>
           </section>
           <section class="fiche-pane" role="tabpanel" id="fp-tx" aria-labelledby="ft-tx" tabindex="0" hidden>
             <h3 class="fiche-h">Transmissions</h3>
@@ -478,8 +484,8 @@
             <label for="f-alerte">Texte</label>
             <input id="f-alerte" maxlength="60" autocomplete="off" placeholder="Ex. Prise de sang à jeun">
             <p class="al-count"><span id="f-alerte-count">0</span> / 60</p>
-            <label for="f-alerte-jour">À partir du</label>
-            <input id="f-alerte-jour" type="date">
+            <label for="f-alerte-jour">À partir du (jour / mois / année)</label>
+            <input id="f-alerte-jour" type="date" lang="fr-FR">
             <button type="button" class="btn btn-danger" id="btn-alerte-del">Supprimer l’alerte</button>
           </section>
         </div>
@@ -556,12 +562,11 @@
       <button type="button" class="btn btn-ghost" id="btn-invite-menu" hidden>Inviter un remplaçant</button>
       <button type="button" class="btn btn-ghost" id="btn-staff" hidden>Personnes du cabinet</button>
       <button type="button" class="btn btn-ghost" id="btn-secu" hidden>Sécuriser le cabinet</button>
-      <button type="button" class="btn btn-ghost" id="btn-beta-mint" hidden>Proposer l’essai 14 jours</button>
+      <button type="button" class="btn btn-ghost" id="btn-beta-mint" hidden>Proposer l’essai de 14 jours</button>
       <button type="button" class="btn btn-ghost" id="btn-feedback">Question SAV</button>
-      <button type="button" class="btn btn-ghost" id="btn-tuto">Revoir le tuto</button>
+      <button type="button" class="btn btn-ghost" id="btn-tuto">Mode d’emploi</button>
       <details id="menu-aide" class="menu-archives">
         <summary>Aide</summary>
-        <button type="button" class="btn btn-ghost" id="btn-onb-replay">Revoir le tutoriel</button>
         <button type="button" class="btn btn-ghost" id="btn-import-open">Importer mes patients</button>
       </details>
       <button type="button" class="btn btn-primary" id="btn-menu-update">Mettre à jour</button>
@@ -641,7 +646,7 @@
   <!-- Démarrer l’essai de 14 jours (administrateurs) : lien unique app.vydel.fr/essai -->
   <div id="modal-beta" class="modal" hidden>
     <div class="sheet" role="dialog" aria-labelledby="beta-title">
-      <h2 id="beta-title">Proposer l’essai 14 jours</h2>
+      <h2 id="beta-title">Proposer l’essai de 14 jours</h2>
       <p class="hint" id="essai-link-hint">Votre lien d’essai, à envoyer par SMS, WhatsApp ou e-mail. Chaque personne qui l’ouvre démarre son propre essai de 14 jours.</p>
       <p class="mono" id="essai-link">https://app.vydel.fr/essai</p>
       <div class="row-btns" id="essai-link-actions">
@@ -799,7 +804,7 @@
       <h2 id="onb-title">Bienvenue dans votre cabinet</h2>
 
       <section class="onb-step" data-step="welcome">
-        <p class="lede">Ajoutons vos patients. Quelques minutes suffisent, et tout reste chiffré sur vos téléphones.</p>
+        <p class="lede">Ajoutons vos patients. Quelques minutes suffisent. Les fiches sont chiffrées sur votre téléphone avant tout envoi.</p>
         <button type="button" class="btn btn-primary" id="btn-onb-start">Commencer</button>
       </section>
 
@@ -1003,7 +1008,7 @@
   <div id="modal-notif" class="modal" hidden>
     <div class="sheet" role="dialog" aria-labelledby="notif-title">
       <h2 id="notif-title">Notifications</h2>
-      <p>Autoriser les alertes pour savoir quand une associée coche « Fait ». Aucun nom n’est envoyé à un service tiers — tout reste dans le partage chiffré.</p>
+      <p>Vydel vous prévient quand il y a une nouvelle transmission ou un nouveau message dans votre cabinet, même appli fermée. Aucun nom ni contenu dans la notification.</p>
       <p class="hint">Sur iPhone, les notifications ne fonctionnent qu’après « Sur l’écran d’accueil ».</p>
       <div class="row-btns">
         <button type="button" class="btn btn-primary" id="notif-allow">Autoriser</button>
@@ -1015,7 +1020,7 @@
   <div id="modal-push-ask" class="modal" hidden>
     <div class="sheet" role="dialog" aria-labelledby="push-ask-title">
       <h2 id="push-ask-title">Autoriser les notifications</h2>
-      <p>Vydel te prévient quand il y a une nouvelle transmission ou un nouveau message dans ton cabinet, même appli fermée. Aucun nom ni contenu dans la notification.</p>
+      <p>Vydel vous prévient quand il y a une nouvelle transmission ou un nouveau message dans votre cabinet, même appli fermée. Aucun nom ni contenu dans la notification.</p>
       <div class="row-btns">
         <button type="button" class="btn btn-primary" id="push-ask-allow">Autoriser</button>
         <button type="button" class="btn btn-ghost" id="push-ask-deny">Refuser</button>

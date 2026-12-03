@@ -2339,3 +2339,34 @@ textarea.tx-area.onb-paste { box-sizing: border-box; }
   text-transform: uppercase;
   margin: 0 0 2px;
 }
+
+/* Relevés de constantes (lot C) : icône dans la transmission rapide, formulaire, espace dédié dans Transmissions. */
+.btn-releve-ico {
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: var(--tap); padding: 8px 14px; margin: 0 0 12px;
+  border: 1px solid var(--line); border-radius: 14px; background: #fff;
+  color: var(--teal-d); font-weight: 650;
+}
+.btn-releve-ico svg { flex: none; }
+.releve-select {
+  width: 100%; min-height: var(--tap); padding: 10px 12px; margin: 0 0 12px;
+  border: 1px solid var(--line); border-radius: 16px; background: #fff;
+  font: inherit; color: inherit;
+}
+.releve-vals { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; }
+.releve-vals input { margin: 0; flex: 1 1 0; min-width: 0; }
+.releve-sep { font-weight: 700; color: var(--muted); }
+.releve-unit { font-weight: 650; color: var(--muted); min-width: 44px; }
+.releve-last { list-style: none; margin: 4px 0 0; padding: 0; font-size: 13px; color: var(--muted); }
+.releve-last li { padding: 4px 0; border-top: 1px solid var(--line); }
+.tx-releves .tx-releves-box { background: #eef6f5; border: 1px solid #b9d8d4; }
+.tx-releves-title {
+  display: block; font-weight: 800; font-size: 12.5px; letter-spacing: 0.02em;
+  text-transform: uppercase; color: var(--teal-d); margin: 0 0 4px;
+}
+.tx-releves-list { list-style: none; margin: 2px 0 8px; padding: 0; }
+.tx-releve { display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; column-gap: 10px; padding: 6px 0; border-top: 1px solid #cfe3e0; }
+.tx-rel-type { grid-column: 1; grid-row: 1; font-weight: 600; }
+.tx-rel-val { grid-column: 2; grid-row: 1; white-space: nowrap; font-weight: 800; color: var(--teal-d); font-size: 17px; }
+.tx-rel-meta { grid-column: 1 / span 2; grid-row: 2; font-size: 12px; color: var(--muted); }
+.tx-rel-del { grid-column: 3; grid-row: 1 / span 2; align-self: center; min-width: 40px; min-height: 40px; border: 0; background: transparent; color: var(--danger); font-size: 22px; line-height: 1; }

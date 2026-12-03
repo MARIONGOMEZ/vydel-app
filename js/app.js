@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.27-app";
+  var APP_VER = "1.99.29-app";
   var CGU_VER = "11"; /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -7771,10 +7771,13 @@
         if (it.patientName) rec.patientName = String(it.patientName).slice(0, 80);
         if (it.voiceId) rec.voiceId = String(it.voiceId).slice(0, 64);
         if (it.replyTo) rec.replyTo = String(it.replyTo).slice(0, 64);
+        if (it.releveType) rec.releveType = String(it.releveType).slice(0, 16);
+        if (it.releveVal) rec.releveVal = String(it.releveVal).slice(0, 24);
         if (it.deletedAt) {
           rec.deletedAt = it.deletedAt;
           rec.text = "";
           delete rec.patientName;
+          delete rec.releveVal;
         }
         var prev = map[rec.id];
         if (!prev) { map[rec.id] = rec; return; }
@@ -8931,7 +8934,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.27-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.29-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -12367,6 +12370,255 @@
     reader.readAsDataURL(file);
   }
 
+  /* 1.99.29 : relevés de constantes (tension, pouls, glycémie, poids, fréquence respiratoire, saturation).
+     Saisie depuis la transmission rapide, sur le patient. Chaque relevé est un élément de transmission (kind "releve"),
+     donc chiffré et synchronisé avec le cabinet comme les autres. Ni courbe, ni PDF, ni notification (données de santé). */
+  var RELEVE_TYPES = {
+    tension:  { label: "Tension", unit: "mmHg", two: true, min: [50, 20], max: [300, 200] },
+    pouls:    { label: "Pouls", unit: "/min", min: [20], max: [250] },
+    glycemie: { label: "Glycémie", unit: "g/L", dec: 2, min: [0.1], max: [9.99] },
+    poids:    { label: "Poids", unit: "kg", dec: 1, min: [1], max: [400] },
+    freq:     { label: "Fréquence respiratoire", unit: "/min", min: [3], max: [90] },
+    sat:      { label: "Saturation", unit: "%", min: [30], max: [100] }
+  };
+  var RELEVE_ORDER = ["tension", "pouls", "glycemie", "poids", "freq", "sat"];
+  var RELEVE_MAX_DAY = 30;
+  var relevePid = "";
+
+  function releveNum(raw, def, idx) {
+    var s = String(raw == null ? "" : raw).trim().replace(",", ".");
+    if (!s || !/^\d{1,3}(\.\d{1,2})?$/.test(s)) return null;
+    var n = Number(s);
+    if (!isFinite(n)) return null;
+    if (!def.dec && s.indexOf(".") >= 0) return null;
+    if (n < def.min[idx] || n > def.max[idx]) return null;
+    return def.dec ? String(Number(n.toFixed(def.dec))) : String(Math.round(n));
+  }
+  function releveParse(type, v1, v2) {
+    var def = RELEVE_TYPES[type];
+    if (!def) return { err: "Choisis une constante." };
+    var a = releveNum(v1, def, 0);
+    if (a === null) return { err: def.two ? "Systolique : valeur impossible." : (def.label + " : valeur impossible.") };
+    if (def.two) {
+      var b = releveNum(v2, def, 1);
+      if (b === null) return { err: "Diastolique : valeur impossible." };
+      if (Number(b) >= Number(a)) return { err: "La diastolique doit être plus basse que la systolique." };
+      return { val: a + "/" + b };
+    }
+    return { val: a };
+  }
+  function releveShort(it) {
+    var def = RELEVE_TYPES[it && it.releveType];
+    if (!def || !it.releveVal) return String((it && it.text) || "");
+    return def.label + " " + it.releveVal + " " + def.unit;
+  }
+  function releveValText(it) {
+    var def = RELEVE_TYPES[it && it.releveType];
+    return def ? (it.releveVal + " " + def.unit) : String((it && it.text) || "");
+  }
+  function releveCountDay(rec) {
+    var n = 0;
+    liveTxItems(rec).forEach(function (it) { if (it.kind === "releve") n++; });
+    return n;
+  }
+  function releveHistoryOf(pid, max) {
+    var out = [];
+    var tx = (state && state.transmissions) || {};
+    Object.keys(tx).sort().reverse().forEach(function (day) {
+      liveTxItems(tx[day]).forEach(function (it) {
+        if (it.kind === "releve" && String(it.patientId || "") === String(pid)) out.push({ day: day, it: it });
+      });
+    });
+    out.sort(function (a, b) { return (b.it.t || 0) - (a.it.t || 0); });
+    return out.slice(0, max || 8);
+  }
+  function releveDayShort(day) {
+    var m = /^\d{4}-(\d{2})-(\d{2})$/.exec(String(day || ""));
+    return m ? (m[2] + "/" + m[1]) : String(day || "");
+  }
+  function releveFillTypes() {
+    var sel = $("releve-type");
+    if (!sel || sel.options.length) return;
+    RELEVE_ORDER.forEach(function (k) {
+      var o = document.createElement("option");
+      o.value = k;
+      o.textContent = RELEVE_TYPES[k].label;
+      sel.appendChild(o);
+    });
+  }
+  function releveSyncForm() {
+    var def = RELEVE_TYPES[($("releve-type") || {}).value];
+    if (!def) return;
+    if ($("releve-unit")) $("releve-unit").textContent = def.unit;
+    if ($("releve-v1-label")) $("releve-v1-label").textContent = def.two ? "Systolique / diastolique" : "Valeur";
+    if ($("releve-sep")) $("releve-sep").hidden = !def.two;
+    if ($("releve-v2")) $("releve-v2").hidden = !def.two;
+    if ($("releve-v1")) $("releve-v1").setAttribute("inputmode", def.dec ? "decimal" : "numeric");
+    if ($("releve-v2")) $("releve-v2").setAttribute("inputmode", "numeric");
+  }
+  function releveRenderLast() {
+    var ul = $("releve-last");
+    var title = $("releve-last-title");
+    if (!ul) return;
+    ul.innerHTML = "";
+    var hist = releveHistoryOf(relevePid, 6);
+    if (title) title.hidden = !hist.length;
+    hist.forEach(function (h) {
+      var li = document.createElement("li");
+      li.textContent = releveDayShort(h.day) + " " + formatTimeHm(h.it.t) + " · " + releveShort(h.it) + (h.it.from ? " · " + h.it.from : "");
+      ul.appendChild(li);
+    });
+  }
+  function openReleve(pid) {
+    if (!unlocked) return;
+    if (!localDisplayName()) {
+      openPrenomModal(false);
+      toast("Indiquez un prénom.");
+      return;
+    }
+    var p = patientById(pid);
+    if (!p || !$("modal-releve")) return;
+    releveFillTypes();
+    relevePid = pid;
+    if ($("releve-patient")) $("releve-patient").textContent = displayName(p);
+    if ($("releve-type")) $("releve-type").value = "tension";
+    if ($("releve-v1")) $("releve-v1").value = "";
+    if ($("releve-v2")) $("releve-v2").value = "";
+    if ($("releve-err")) { $("releve-err").hidden = true; $("releve-err").textContent = ""; }
+    releveSyncForm();
+    releveRenderLast();
+    $("modal-releve").hidden = false;
+    setTimeout(function () { if ($("releve-v1")) $("releve-v1").focus(); }, 80);
+  }
+  function closeReleve() {
+    relevePid = "";
+    if ($("modal-releve")) $("modal-releve").hidden = true;
+  }
+  function releveError(msg) {
+    var e = $("releve-err");
+    if (e) { e.textContent = msg; e.hidden = false; }
+    else toast(msg);
+  }
+  function saveReleve() {
+    var name = localDisplayName();
+    if (!name) {
+      openPrenomModal(false);
+      toast("Indiquez un prénom.");
+      return;
+    }
+    if (!unlocked || !relevePid) return;
+    var p = patientById(relevePid);
+    if (!p) { closeReleve(); return; }
+    var type = $("releve-type") ? $("releve-type").value : "";
+    var r = releveParse(type, $("releve-v1") ? $("releve-v1").value : "", $("releve-v2") ? $("releve-v2").value : "");
+    if (r.err) { releveError(r.err); return; }
+    var day = todayISO();
+    var rec = ensureDayTx(day);
+    if (releveCountDay(rec) >= RELEVE_MAX_DAY) {
+      releveError("Limite de " + RELEVE_MAX_DAY + " relevés par jour atteinte.");
+      return;
+    }
+    var now = Date.now();
+    var item = {
+      id: uid(),
+      from: name.slice(0, 24),
+      text: "",
+      t: now,
+      updatedAt: now,
+      kind: "releve",
+      patientId: String(p.id),
+      patientName: displayName(p).slice(0, 80),
+      releveType: type,
+      releveVal: r.val
+    };
+    item.text = releveShort(item);
+    rec.items.push(item);
+    if (rec.items.length > 80) rec.items = rec.items.slice(rec.items.length - 80);
+    bumpDayTx(day);
+    persist(true);
+    syncWatchToIdb();
+    renderTransmissions();
+    if (currentTab !== "transmissions") updateTxBadge();
+    closeReleve();
+    /* la transmission rapide reste ouverte seulement si un mémo y est en cours de rédaction */
+    if ($("modal-tx-rapide") && !$("modal-tx-rapide").hidden && !String(($("tx-rapide-text") || {}).value || "").trim()) closeTxRapide();
+    toast(navigator.onLine === false
+      ? "Relevé enregistré hors ligne. Il partira au retour du réseau."
+      : "Relevé enregistré.");
+  }
+  function renderReleves(box, day, posts) {
+    if (!posts || !posts.length) return;
+    var me = localDisplayName();
+    var byPat = {};
+    var order = [];
+    posts.forEach(function (it) {
+      var key = String(it.patientId || "") || ("n:" + String(it.patientName || "").toLowerCase());
+      if (!byPat[key]) { byPat[key] = { name: String(it.patientName || "Patient").trim() || "Patient", items: [] }; order.push(key); }
+      byPat[key].items.push(it);
+    });
+    order.sort(function (a, b) { return String(byPat[a].name).localeCompare(String(byPat[b].name), "fr", { sensitivity: "base" }); });
+    var card = document.createElement("article");
+    card.className = "msg-row other tx-post tx-releves";
+    card.setAttribute("data-releves", day);
+    var wrap = document.createElement("div");
+    wrap.className = "msg-bubble-wrap";
+    var bubble = document.createElement("div");
+    bubble.className = "msg-bubble tx-releves-box";
+    var title = document.createElement("strong");
+    title.className = "tx-releves-title";
+    title.textContent = "Relevés";
+    bubble.appendChild(title);
+    order.forEach(function (key) {
+      var g = byPat[key];
+      var pat = document.createElement("strong");
+      pat.className = "tx-patient-name";
+      pat.textContent = "Patient · " + g.name;
+      bubble.appendChild(pat);
+      var ul = document.createElement("ul");
+      ul.className = "tx-releves-list";
+      g.items.sort(function (a, b) { return (a.t || 0) - (b.t || 0); });
+      g.items.forEach(function (it) {
+        var li = document.createElement("li");
+        li.className = "tx-releve";
+        li.setAttribute("data-releve-id", it.id);
+        var def = RELEVE_TYPES[it.releveType];
+        var ty = document.createElement("span");
+        ty.className = "tx-rel-type";
+        ty.textContent = def ? def.label : "Relevé";
+        var va = document.createElement("span");
+        va.className = "tx-rel-val";
+        va.textContent = releveValText(it);
+        var me2 = document.createElement("span");
+        me2.className = "tx-rel-meta";
+        me2.textContent = (it.t ? formatTimeHm(it.t) : "") + (it.from ? " · " + it.from : "");
+        li.appendChild(ty);
+        li.appendChild(va);
+        li.appendChild(me2);
+        if (me && it.from && samePerson(it.from, me)) {
+          var del = document.createElement("button");
+          del.type = "button";
+          del.className = "tx-rel-del";
+          del.setAttribute("aria-label", "Supprimer ce relevé");
+          del.textContent = "×";
+          del.addEventListener("click", function () {
+            if (!confirm("Supprimer ce relevé ?")) return;
+            if (deleteTxItem(day, it.id)) {
+              renderTransmissions();
+              if (typeof updateTxBadge === "function") updateTxBadge();
+              toast("Relevé supprimé.");
+            }
+          });
+          li.appendChild(del);
+        }
+        ul.appendChild(li);
+      });
+      bubble.appendChild(ul);
+    });
+    wrap.appendChild(bubble);
+    card.appendChild(wrap);
+    box.appendChild(card);
+  }
+
   function openTxRapide(pid) {
     if (!unlocked) return;
     if (!localDisplayName()) {
@@ -12741,6 +12993,7 @@
     target.updatedAt = now;
     target.text = "";
     delete target.patientName;
+    delete target.releveVal;
     deleteLinkedVoiceOnly(rec, target);
     // Si on retire le message parent, on retire aussi SES réponses (pas les autres vocaux).
     if (target.kind !== "reply" && !target.replyTo) {
@@ -12802,7 +13055,7 @@
   }
 
   function isTxRapide(post) {
-    if (!post || post.kind === "reply" || post.replyTo || post.kind === "alerte") return false;
+    if (!post || post.kind === "reply" || post.replyTo || post.kind === "alerte" || post.kind === "releve") return false;
     return !!(post.kind === "rapide" || post.patientId || post.patientName);
   }
 
@@ -12969,11 +13222,14 @@
   function renderTxPosts(box, day, posts) {
     var rapides = [];
     var autres = [];
+    var releves = [];
     (posts || []).forEach(function (post) {
-      if (isTxRapide(post)) rapides.push(post);
+      if (post && post.kind === "releve") releves.push(post);
+      else if (isTxRapide(post)) rapides.push(post);
       else autres.push(post);
     });
     renderTxRapideRecap(box, day, rapides);
+    renderReleves(box, day, releves);
     autres.forEach(function (post) { renderTxPost(box, day, post); });
   }
 
@@ -13201,6 +13457,12 @@
   if ($("btn-msg-voix")) $("btn-msg-voix").addEventListener("click", function () { toggleVoixRec("msg"); });
   if ($("btn-tx-send")) $("btn-tx-send").addEventListener("click", sendTx);
   if ($("btn-tx-rapide-send")) $("btn-tx-rapide-send").addEventListener("click", sendTxRapide);
+  if ($("btn-tx-rapide-releve")) $("btn-tx-rapide-releve").addEventListener("click", function () { if (txRapidePid) openReleve(txRapidePid); });
+  if ($("btn-releve-save")) $("btn-releve-save").addEventListener("click", saveReleve);
+  if ($("btn-releve-cancel")) $("btn-releve-cancel").addEventListener("click", closeReleve);
+  if ($("releve-type")) $("releve-type").addEventListener("change", function () { releveSyncForm(); if ($("releve-err")) $("releve-err").hidden = true; });
+  ["releve-v1", "releve-v2"].forEach(function (id) { if ($(id)) $(id).addEventListener("input", function () { if ($("releve-err")) $("releve-err").hidden = true; }); });
+  if ($("modal-releve")) $("modal-releve").addEventListener("click", function (e) { if (e.target === $("modal-releve")) closeReleve(); });
   function setTourSlot(slot) {
     if (!splitToursOn()) return;
     tourSlot = slot === "pm" ? "pm" : "am";

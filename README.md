@@ -6,6 +6,7 @@ Copie publique de l’appli Vydel pour l’essai gratuit de 14 jours, servie sur
 - « Rejoindre le cabinet » : collègue d’un cabinet existant, avec le PIN (et le lien d’invitation si reçu).
 - Notifications (1.99.4) : menu → « Activer les notifications » ; « Nouvelle transmission dans ton cabinet » / « Nouveau message dans ton cabinet », sans nom ni texte. Serveur d’envoi : https://vydel-push.vydel-push.workers.dev (Cloudflare Worker). iPhone : iOS 16.4+, appli ajoutée à l’écran d’accueil.
 - Photos de documents (1.99.6) : une copie chiffrée sur le téléphone (clé du cabinet) est gardée en ligne (Cloudflare Worker https://vydel-photos.vydel-push.workers.dev, KV) ; le serveur ne reçoit que des blocs illisibles sous un nom HMAC non devinable, effacés à la suppression ou à leur date d’effacement.
+- 1.99.21 : abonnement offert. Un cabinet offert reste débloqué à vie, sans « Souscrire » ni « Gérer / résilier », sans bandeau des deux jours ni blocage à la fin de l’essai. Le statut du menu indique « Abonnement Vydel offert. ».
 - 1.99.20 : notifications en arrière-plan. Cocher un passage prévient les autres téléphones même appli fermée (« Passage fait dans ton cabinet », sans nom) ; l’abonnement push est recréé et renvoyé au serveur à chaque ouverture ; « Actualiser » ne désinscrit plus le service worker (il supprimait l’abonnement push).
 - 1.99.19 : « Question SAV » envoyée par notre serveur (Worker vydel-relais, 5 retours par téléphone et par jour), plus par FormSubmit.
 - 1.99.18 : photos de documents sans attente. La copie chiffrée en ligne est téléchargée tout de suite (fiche ouverte, retour au premier plan, réseau revenu, annonce d’un autre téléphone), nouvel essai au plus toutes les 3 minutes ; téléphone à téléphone gardé en secours. Plus de « En attente » ni « arrive quand … est en ligne » ; textes des photos mis à jour.
@@ -20,4 +21,4 @@ Copie publique de l’appli Vydel pour l’essai gratuit de 14 jours, servie sur
 
 Contact : contact@vydel.fr
 
-Version : 1.99.20-app. © 2026 Orva Labs.
+Version : 1.99.21-app. © 2026 Orva Labs.

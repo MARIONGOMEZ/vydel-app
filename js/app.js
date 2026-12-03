@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.20-app";
+  var APP_VER = "1.99.21-app";
   var CGU_VER = "11"; /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -170,7 +170,7 @@
     var ok = function (t) { return t && typeof t === "object" && t.start > 0 && t.end > 0; };
     var cp = function (t) {
       var o = { start: t.start, end: t.end, days: t.days || FREE_TRIAL_DAYS };
-      if (t.tid) { o.tid = String(t.tid); o.tok = String(t.tok || ""); o.bill = t.bill ? 1 : 0; o.paidUntil = Number(t.paidUntil) || 0; o.sub = String(t.sub || ""); o.su = Number(t.su) || 0; if (t.lk) o.lk = 1; }
+      if (t.tid) { o.tid = String(t.tid); o.tok = String(t.tok || ""); o.bill = t.bill ? 1 : 0; o.paidUntil = Number(t.paidUntil) || 0; o.sub = String(t.sub || ""); o.offert = t.offert ? 1 : 0; o.su = Number(t.su) || 0; if (t.lk) o.lk = 1; }
       return o;
     };
     if (!ok(a)) return ok(b) ? cp(b) : undefined;
@@ -181,7 +181,7 @@
     var o = w === a ? b : a;
     var r = cp(w);
     if (r.tid && o.tid === r.tid) {
-      if ((Number(o.su) || 0) > r.su) { r.end = o.end; r.bill = o.bill ? 1 : 0; r.paidUntil = Number(o.paidUntil) || 0; r.sub = String(o.sub || ""); r.su = Number(o.su) || 0; }
+      if ((Number(o.su) || 0) > r.su) { r.end = o.end; r.bill = o.bill ? 1 : 0; r.paidUntil = Number(o.paidUntil) || 0; r.sub = String(o.sub || ""); r.offert = o.offert ? 1 : 0; r.su = Number(o.su) || 0; }
       if (o.lk) r.lk = 1;
     }
     return r;
@@ -189,6 +189,7 @@
   function trialStatusText() {
     var t = state && state.trial;
     if (!t || !(t.end > 0)) return "";
+    if (t.tid && t.offert) return "Abonnement Vydel offert.";
     if (t.tid && (Number(t.paidUntil) || 0) > Date.now()) return "Abonnement Vydel actif (" + ESSAI_PRICE + ")" + (t.sub === "canceled" ? " jusqu’au " + formatDateFr(toISODate(new Date(t.paidUntil))) : "") + ".";
     var endLbl = formatDateFr(toISODate(new Date(t.end)));
     var left = Math.ceil((t.end - Date.now()) / 86400000);
@@ -5662,7 +5663,7 @@
   }
   function essaiTrialFromServer(j) {
     return { start: Number(j.start), end: Number(j.end), days: Number(j.days) || FREE_TRIAL_DAYS, tid: String(j.tid), tok: String(j.tok || ""),
-      bill: j.billing ? 1 : 0, paidUntil: Number(j.paidUntil) || 0, sub: String(j.sub || ""), su: Date.now() };
+      bill: j.billing ? 1 : 0, paidUntil: Number(j.paidUntil) || 0, sub: String(j.sub || ""), offert: j.offert ? 1 : 0, su: Date.now() };
   }
   /* Démarre l’essai sur le serveur (au moment de créer le cabinet). */
   async function essaiStart() {
@@ -5696,7 +5697,7 @@
       if (now >= te) return "blocked";
       return te - now <= ESSAI_WARN_DAYS * 86400000 ? "warn" : "ok";
     }
-    if ((Number(t.paidUntil) || 0) > now) return "ok";
+    if (t.offert || (Number(t.paidUntil) || 0) > now) return "ok";
     var end = essaiAccessEnd(t);
     if (now >= end) return "blocked";
     if (end - now <= ESSAI_WARN_DAYS * 86400000 && !(t.paidUntil > 0)) return "warn";
@@ -5709,7 +5710,7 @@
   function essaiApplyStatus(j) {
     if (!j || !j.ok || !state || !state.trial || String(j.tid) !== state.trial.tid) return false;
     var t = state.trial, changed = false;
-    var nv = { end: Number(j.end) || t.end, start: Number(j.start) || t.start, bill: j.billing ? 1 : 0, paidUntil: Number(j.paidUntil) || 0, sub: String(j.sub || "") };
+    var nv = { end: Number(j.end) || t.end, start: Number(j.start) || t.start, bill: j.billing ? 1 : 0, paidUntil: Number(j.paidUntil) || 0, sub: String(j.sub || ""), offert: j.offert ? 1 : 0 };
     Object.keys(nv).forEach(function (k) { if (t[k] !== nv[k]) { t[k] = nv[k]; changed = true; } });
     if (changed) { t.su = Date.now(); persist(true); }
     return changed;
@@ -5738,9 +5739,13 @@
       renderTrialStatus();
     }
   }
+  function essaiOffert() {
+    var t = state && state.trial;
+    return !!(t && t.offert);
+  }
   function essaiPaid() {
     var t = state && state.trial;
-    return !!(t && (Number(t.paidUntil) || 0) > Date.now());
+    return !!(t && (t.offert || (Number(t.paidUntil) || 0) > Date.now()));
   }
   function renderEssai() {
     var mode = unlocked && state ? essaiMode() : "ok";
@@ -5778,7 +5783,11 @@
     }
     /* abonné : gérer / résilier en libre-service (portail Stripe, depuis vydel.fr/resilier.html) */
     var mg = $("btn-abo-gerer");
-    if (mg) mg.hidden = !(essaiActive() && (meAssoc ? mySeatPaid() : essaiPaid()));
+    /* cabinet offert : pas de « Gérer / résilier » pour l’abonnement du cabinet (pas de Stripe). Un associé qui a payé SA place garde le sien. */
+    if (mg) {
+      if (meAssoc) mg.hidden = !(essaiActive() && mySeatPaid());
+      else mg.hidden = essaiOffert() || !(essaiActive() && essaiPaid());
+    }
   }
   function openAbo() {
     if (!essaiActive()) { toast("Abonnement indisponible pour ce cabinet."); return; }
@@ -5909,7 +5918,8 @@
   function adminSubLabel() {
     if (!essaiActive() || !state.trial.bill) return "Administrateur";
     var t = state.trial, now = Date.now(), pu = Number(t.paidUntil) || 0;
-    var st = pu > now ? "abonnement du cabinet actif jusqu’au " + formatDateFr(toISODate(new Date(pu)))
+    var st = t.offert ? "abonnement du cabinet offert"
+      : pu > now ? "abonnement du cabinet actif jusqu’au " + formatDateFr(toISODate(new Date(pu)))
       : now < (Number(t.end) || 0) ? "essai du cabinet jusqu’au " + formatDateFr(toISODate(new Date(t.end))) + ", puis 14,99 € par mois"
       : "abonnement du cabinet non payé";
     return "Administrateur · associé(e) qui a créé le cabinet · " + st;
@@ -8812,7 +8822,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.20-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.21-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 

@@ -6,6 +6,7 @@ Copie publique de l’appli Vydel pour l’essai gratuit de 14 jours, servie sur
 - « Rejoindre le cabinet » : collègue d’un cabinet existant, avec le PIN (et le lien d’invitation si reçu).
 - Notifications (1.99.4) : menu → « Activer les notifications » ; « Nouvelle transmission dans ton cabinet » / « Nouveau message dans ton cabinet », sans nom ni texte. Serveur d’envoi : https://vydel-push.vydel-push.workers.dev (Cloudflare Worker). iPhone : iOS 16.4+, appli ajoutée à l’écran d’accueil.
 - Photos de documents (1.99.6) : une copie chiffrée sur le téléphone (clé du cabinet) est gardée en ligne (Cloudflare Worker https://vydel-photos.vydel-push.workers.dev, KV) ; le serveur ne reçoit que des blocs illisibles sous un nom HMAC non devinable, effacés à la suppression ou à leur date d’effacement.
+- 1.99.27 : en enregistrant une alerte, une transmission exceptionnelle rouge apparaît dans Transmissions, synchronisée au cabinet ; notification « Nouvelle alerte dans ton cabinet » (type seul, aucun nom). L’alerte reste tous les jours jusqu’au retrait, par n’importe quel membre.
 - 1.99.22 : invitations — le texte dit d’ouvrir le lien dans Safari ou Chrome (pas dans l’icône Vydel) ; une invitation en attente de plus de 48 h ne compte plus dans la limite de 2 remplaçants et s’affiche « Expirée, à renvoyer ».
 - 1.99.21 : abonnement offert. Un cabinet offert reste débloqué à vie, sans « Souscrire » ni « Gérer / résilier », sans bandeau des deux jours ni blocage à la fin de l’essai. Le statut du menu indique « Abonnement Vydel offert. ».
 - 1.99.25 : essai en 5 étapes (audit UX du 3 décembre 2026). Accueil : « Démarrer l’essai de 14 jours » (et « Rejoindre un cabinet »), lien /essai et site arrivent au même endroit ; CGU avec « J’accepte » toujours visible en bas ; PIN à 6 chiffres ; prénom ; tournée tout de suite, avec la carte « Ajouter un patient » et le bandeau « Notez votre code de récupération » (le code se crée au toucher, plus de fenêtre imposée avant le prénom) ; plus de second tutoriel à la première ouverture (menu → « Mode d’emploi »). Quotidien : onglet « Tournée », « Transmission » (carte patient), un seul bandeau à la fois, une seule entrée Notifications, invitation seulement dans « Personnes du cabinet », « Rejoindre » en deux temps (PIN puis rôle), « Supprimer l’alerte » seulement s’il y a une alerte.
@@ -23,4 +24,4 @@ Copie publique de l’appli Vydel pour l’essai gratuit de 14 jours, servie sur
 
 Contact : contact@vydel.fr
 
-Version : 1.99.25-app. © 2026 Orva Labs.
+Version : 1.99.27-app. © 2026 Orva Labs.

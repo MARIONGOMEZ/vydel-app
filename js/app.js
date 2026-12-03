@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.25-app";
+  var APP_VER = "1.99.27-app";
   var CGU_VER = "11"; /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -5372,6 +5372,35 @@
     return { t: t, d: d };
   }
 
+  function alerteTexteChange(prev, next) {
+    if (!next || !next.t) return false;
+    if (!prev || !prev.t) return true;
+    return String(prev.t) !== String(next.t) || String(prev.d || "") !== String(next.d || "");
+  }
+  /* 1.99.16 / 1.99.27 : poser une alerte crée aussi une transmission exceptionnelle (rouge),
+     synchronisée avec le cabinet, et une notif générique « Nouvelle alerte » (type seul, aucun nom). */
+  function postAlerteExceptionnelle(p, alr) {
+    if (!p || !alr || !String(alr.t || "").trim()) return;
+    var day = todayISO();
+    var rec = ensureDayTx(day);
+    rec.items = rec.items || [];
+    rec.items.push({
+      id: uid(),
+      from: (typeof localDisplayName === "function" ? localDisplayName() : "").slice(0, 24),
+      text: String(alr.t).trim().slice(0, 800),
+      t: Date.now(),
+      updatedAt: Date.now(),
+      kind: "alerte",
+      patientId: String(p.id),
+      patientName: displayName(p).slice(0, 80)
+    });
+    if (rec.items.length > 80) rec.items = rec.items.slice(rec.items.length - 80);
+    if (typeof bumpDayTx === "function") bumpDayTx(day);
+    if (typeof pushPing === "function") pushPing("alerte");
+    if (typeof updateTxBadge === "function") updateTxBadge();
+  }
+
+
   function openPatient(id) {
     fillingFiche = true;
     editingId = id;
@@ -5441,6 +5470,11 @@
   }
 
   $("btn-save-patient").addEventListener("click", function () {
+    var prevAlr = null;
+    if (editingId) {
+      var prevP = patientById(editingId);
+      if (prevP && prevP.alerte && prevP.alerte.t) prevAlr = { t: prevP.alerte.t, d: prevP.alerte.d || "" };
+    }
     var prenom = $("f-prenom").value.trim();
     var nom = $("f-nom").value.trim();
     var tel = $("f-tel").value.trim();
@@ -5516,6 +5550,10 @@
       });
     }
     if (pid) setPatientTx(pid, todayISO(), txText);
+    if (pid) {
+      var pAl = patientById(pid);
+      if (pAl && alerteTexteChange(prevAlr, pAl.alerte)) postAlerteExceptionnelle(pAl, pAl.alerte);
+    }
     $("modal-patient").hidden = true;
     pendingPatientPhotos = [];
     renderPatientPhotos();
@@ -8893,7 +8931,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.25-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.27-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -12764,7 +12802,7 @@
   }
 
   function isTxRapide(post) {
-    if (!post || post.kind === "reply" || post.replyTo) return false;
+    if (!post || post.kind === "reply" || post.replyTo || post.kind === "alerte") return false;
     return !!(post.kind === "rapide" || post.patientId || post.patientName);
   }
 
@@ -12945,7 +12983,7 @@
     var canEdit = mine;
     var editing = !!(mine && txEdit.day === day && txEdit.id === post.id);
     var card = document.createElement("article");
-    card.className = "msg-row " + (mine ? "own" : "other") + " tx-post";
+    card.className = "msg-row " + (mine ? "own" : "other") + " tx-post" + (post.kind === "alerte" ? " tx-post-alerte" : "");
     var meta = document.createElement("div");
     meta.className = "msg-meta";
     var whoName = String(post.from || "").trim();
@@ -12988,6 +13026,12 @@
       wrap.className = "msg-bubble-wrap";
       var tx = document.createElement("div");
       tx.className = "msg-bubble";
+      if (post.kind === "alerte") {
+        var lab = document.createElement("strong");
+        lab.className = "tx-alerte-label";
+        lab.textContent = "Alerte";
+        tx.appendChild(lab);
+      }
       if (whoName) {
         var who = document.createElement("strong");
         who.className = "tx-from-name";

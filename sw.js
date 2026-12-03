@@ -1,21 +1,21 @@
 /* Vydel — cache de l’appli + veille du blob chiffré (aucun nom hors appareil). */
-const CACHE = "tournee-shell-1.99.25-app";
+const CACHE = "tournee-shell-1.99.27-app";
 const SHELL = [
   "./",
   "./index.html",
-  "./css/app.css?v=1.99.25-app",
+  "./css/app.css?v=1.99.27-app",
   "./css/leaflet.css",
-  "./css/leaflet.css?v=1.99.25-app",
+  "./css/leaflet.css?v=1.99.27-app",
   "./js/app.js",
-  "./js/app.js?v=1.99.25-app",
+  "./js/app.js?v=1.99.27-app",
   "./js/import.js",
-  "./js/import.js?v=1.99.25-app",
+  "./js/import.js?v=1.99.27-app",
   "./js/leaflet.js",
-  "./js/leaflet.js?v=1.99.25-app",
+  "./js/leaflet.js?v=1.99.27-app",
   "./js/mqtt.min.js",
-  "./js/mqtt.min.js?v=1.99.25-app",
+  "./js/mqtt.min.js?v=1.99.27-app",
   "./js/mqtt-lite.js",
-  "./js/mqtt-lite.js?v=1.99.25-app",
+  "./js/mqtt-lite.js?v=1.99.27-app",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
@@ -96,6 +96,7 @@ const PUSH_TEXT = {
   tx: "Nouvelle transmission dans ton cabinet",
   msg: "Nouveau message dans ton cabinet",
   fait: "Passage fait dans ton cabinet",
+  alerte: "Nouvelle alerte dans ton cabinet",
   /* 1.99.8 : envoyé par le serveur des essais deux jours avant la fin de l’essai de 14 jours */
   essai2: "Attention, il vous reste deux jours pour utiliser Vydel. Notez qu'à la fin de ces deux jours, l'application sera bloquée et vous avez 30 jours pour récupérer vos données."
 };

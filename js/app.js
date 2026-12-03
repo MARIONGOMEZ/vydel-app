@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.22-app";
+  var APP_VER = "1.99.25-app";
   var CGU_VER = "11"; /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -131,7 +131,7 @@
   var planMonth = new Date().getMonth();
   var planEditingIso = "";
   var cguFromMenu = false;
-  var cguNext = ""; /* 1.99.22 : suite à donner après « J’accepte » depuis l’accueil : "essai" ou "join" */
+  var cguNext = ""; /* 1.99.25 : suite à donner après « J’accepte » depuis l’accueil : "essai" ou "join" */
   var prenomThenSend = false;
   var prenomRequired = false;
   var MONTHS_FR = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
@@ -757,7 +757,7 @@
     });
     if (id === "screen-join") syncJoinRole();
   }
-  /* 1.99.22 : « Rejoindre » en deux temps : d’abord le PIN (et le lien), le choix du rôle apparaît ensuite */
+  /* 1.99.25 : « Rejoindre » en deux temps : d’abord le PIN (et le lien), le choix du rôle apparaît ensuite */
   function syncJoinRole() {
     var f = $("join-role"), p = $("join-pin");
     if (f && p) f.hidden = String(p.value || "").replace(/\D/g, "").length < 4;
@@ -917,7 +917,7 @@
     showScreen("screen-welcome");
   });
 
-  /* 1.99.22 : « Démarrer l’essai de 14 jours » (accueil, lien /essai, site) : CGU (si pas encore acceptées) puis PIN, sans écran intermédiaire. */
+  /* 1.99.25 : « Démarrer l’essai de 14 jours » (accueil, lien /essai, site) : CGU (si pas encore acceptées) puis PIN, sans écran intermédiaire. */
   $("btn-create").addEventListener("click", function () {
     if (!cguAccepted()) { cguNext = "essai"; openCgu(false); return; }
     essaiGo();
@@ -2906,7 +2906,7 @@
     $("rec-banner").hidden = true;
   });
 
-  /* 1.99.22 : bandeau « Notez votre code de récupération » (nouveau cabinet), à la place de la fenêtre imposée avant le prénom. */
+  /* 1.99.25 : bandeau « Notez votre code de récupération » (nouveau cabinet), à la place de la fenêtre imposée avant le prénom. */
   var LS_REC_TODO = "tournee.recTodo";
   var recTodoHidden = false;
   function renderRecTodo() {
@@ -3160,13 +3160,13 @@
     if (trialRes && trialRes.id) markBetaUsed(trialRes.id);
     clearBetaSession();
     emergencyCreate = false;
-    markNewCabinetOnboarding(); /* 1.99.22 : carte « Ajouter un patient » ; plus de tutoriel ni de code affiché à l’arrivée */
+    markNewCabinetOnboarding(); /* 1.99.25 : carte « Ajouter un patient » ; plus de tutoriel ni de code affiché à l’arrivée */
     ensureCabRegistry();
     try { $("toast").hidden = true; } catch (eT2) {}
     skipNotifOnce = true;
     enterApp(true);
     startShare();
-    /* 1.99.22 : le code de récupération n’est plus imposé avant le prénom : bandeau « Notez votre code de récupération » ; le code se crée au toucher (ou Menu → Sécurité). */
+    /* 1.99.25 : le code de récupération n’est plus imposé avant le prénom : bandeau « Notez votre code de récupération » ; le code se crée au toucher (ou Menu → Sécurité). */
     lsSet(LS_REC_TODO, cabTopic());
     renderRecTodo();
     setTimeout(function () { essaiSync(true); }, 1500);
@@ -5242,7 +5242,7 @@
 
 
   /* —— Fiche patient à intercalaires verticaux (1.91) —— */
-  var FICHE_TABS = ["infos", "creneau", "ordo", "tx", "photos", "alertes"]; /* 1.99.22 : « Impératif » regroupé dans « Créneau » */
+  var FICHE_TABS = ["infos", "creneau", "ordo", "tx", "photos", "alertes"]; /* 1.99.25 : « Impératif » regroupé dans « Créneau » */
   var ficheTab = "infos";
   var ficheTabSession = "infos";
   var fillingFiche = false;
@@ -5351,7 +5351,7 @@
     if ($("ft-dot-alerte")) $("ft-dot-alerte").hidden = !alerteActive({ t: al, d: aj }, todayISO());
     if ($("ft-dot-ordo")) $("ft-dot-ordo").hidden = !(ordoInAlertWindow(od) || ordoInAlertWindow(od2));
     if ($("f-alerte-count")) $("f-alerte-count").textContent = String(al.length);
-    if ($("btn-alerte-del")) $("btn-alerte-del").hidden = !(al || aj); /* 1.99.22 : « Supprimer l’alerte » seulement s’il y a une alerte */
+    if ($("btn-alerte-del")) $("btn-alerte-del").hidden = !(al || aj); /* 1.99.25 : « Supprimer l’alerte » seulement s’il y a une alerte */
     fillOrdoStates(od, od2);
   }
   ["f-alerte", "f-alerte-jour", "f-ordo", "f-ordo2"].forEach(function (id) {
@@ -7894,7 +7894,7 @@
     if (!b) return;
     b.hidden = !pushSupported() || !secu || isKicked();
     b.textContent = pushLoad().on ? "Désactiver les notifications" : "Activer les notifications";
-    /* 1.99.22 : une seule entrée « Notifications » dans le menu : « Activer / Désactiver » quand c’est possible, sinon l’ancienne fenêtre (même texte) */
+    /* 1.99.25 : une seule entrée « Notifications » dans le menu : « Activer / Désactiver » quand c’est possible, sinon l’ancienne fenêtre (même texte) */
     if ($("btn-ask-notif")) $("btn-ask-notif").hidden = !b.hidden || pushSupported();
   }
   async function pushSubscribe() {
@@ -7993,7 +7993,7 @@
   function pushAskEligible() {
     if (pushAskShown) return false;
     if (!pushSupported() || !unlocked || !secu || isKicked()) return false;
-    /* 1.99.22 : nouveau cabinet, tournée encore vide (carte « Ajouter un patient ») : pas de fenêtre par-dessus ; elle viendra à une ouverture suivante */
+    /* 1.99.25 : nouveau cabinet, tournée encore vide (carte « Ajouter un patient ») : pas de fenêtre par-dessus ; elle viendra à une ouverture suivante */
     try { if (localStorage.getItem(LS_ONB_CARD) && localStorage.getItem(LS_ONB_CARD) === ((meta && meta.blobId) || "")) return false; } catch (eOc) {}
     if (Notification.permission === "denied") return false;
     if (pushIsIos() && !pushIsStandalone()) return false; /* iPhone hors écran d’accueil : impossible, on ne propose pas */
@@ -8742,7 +8742,7 @@
     showTutoStep();
   }
 
-  var skipNotifOnce = false; /* 1.99.22 : nouveau cabinet : pas de fenêtre de notifications par-dessus la tournée vide ; elle viendra à l’ouverture suivante */
+  var skipNotifOnce = false; /* 1.99.25 : nouveau cabinet : pas de fenêtre de notifications par-dessus la tournée vide ; elle viendra à l’ouverture suivante */
   function maybeAskTuto() {
     if (!unlocked) return;
     if (skipNotifOnce) { skipNotifOnce = false; return; }
@@ -8893,7 +8893,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.22-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.25-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -13291,7 +13291,7 @@
     meta = loadMeta();
     ensureCabRegistry(); /* multi-cabinets (étape 1) : inscrit le cabinet présent, sans toucher à ses clés */
     if (loadMeta2() || (meta && meta.pinHash)) {
-      essaiOpenedByLink = false; /* 1.99.22 : un téléphone qui a déjà son cabinet n’est pas renvoyé vers la création par le lien d’essai */
+      essaiOpenedByLink = false; /* 1.99.25 : un téléphone qui a déjà son cabinet n’est pas renvoyé vers la création par le lien d’essai */
       /* Multi-cabinets : une invitation vers un AUTRE cabinet s’ajoute à ce téléphone (rien n’est écrasé). */
       if (pendingInvite && loadMeta2() && !cabIdByTopic(pendingInvite.topic)) {
         joinAsExtra = true;
@@ -13643,7 +13643,7 @@
     var t = cabTopic();
     if (!t) return;
     lsSet(LS_ONB_CARD, t);
-    /* 1.99.22 : essai en 5 étapes : ni parcours d’ouverture automatique, ni second tuto de 17 pastilles à la première ouverture.
+    /* 1.99.25 : essai en 5 étapes : ni parcours d’ouverture automatique, ni second tuto de 17 pastilles à la première ouverture.
        « Mode d’emploi » (menu) et « Importer mes patients » (Menu → Aide) restent. */
     lsSet(LS_ONB_SEEN, "1");
     lsSet(LS_ONB_PENDING, "");
@@ -14416,7 +14416,7 @@
     el.hidden = !(on && currentTab === "tournee");
   }
 
-  /* 1.99.22 : sur un téléphone sans cabinet, ni invitation, ni lien d’essai : l’accueil d’abord (« Démarrer l’essai de 14 jours »),
+  /* 1.99.25 : sur un téléphone sans cabinet, ni invitation, ni lien d’essai : l’accueil d’abord (« Démarrer l’essai de 14 jours »),
      les CGU s’affichent au toucher du bouton. Dans tous les autres cas, comme avant. */
   var bootMeta = loadMeta();
   if (!cguAccepted() && !loadMeta2() && !(bootMeta && bootMeta.pinHash) && !pendingInvite && !pendingTrialLink && !essaiOpenedByLink) {

@@ -2302,7 +2302,7 @@ textarea.tx-area.onb-paste { box-sizing: border-box; }
 .role-row .row-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .role-row { flex-direction: column; align-items: stretch; }
 
-/* 1.99.22 — essai en 5 étapes et simplifications du quotidien (audit UX du 3 décembre 2026) */
+/* 1.99.25 — essai en 5 étapes et simplifications du quotidien (audit UX du 3 décembre 2026) */
 .cgu-actions {
   position: sticky;
   bottom: calc(-24px - var(--safe-b)); /* le conteneur a un padding bas : le bouton va jusqu’au bord de l’écran */

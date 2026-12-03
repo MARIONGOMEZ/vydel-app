@@ -5543,11 +5543,35 @@
     return VYDEL_APP_URL;
   }
 
+  function nowMs() {
+    try { if (window.__vydelNow) return Number(window.__vydelNow()) || Date.now(); } catch (eN) {}
+    return Date.now();
+  }
+  function inviteLinkAt(inv) {
+    return Number((inv && (inv.linkAt || inv.lastSentAt || inv.createdAt)) || 0);
+  }
+  /* Lien #vi= : valable 48 h côté relais. Une invitation en attente au-delà ne compte plus pour la limite des remplaçants. */
+  function isInviteExpired(inv) {
+    if (!inv || inv.usedAt || inv.revokedAt) return false;
+    var t = inviteLinkAt(inv);
+    return t > 0 && (nowMs() - t) > INV_TTL_MS;
+  }
+  function markInviteLinkAt(code) {
+    code = normInviteCode(code);
+    if (!code || !state) return;
+    ensureTx();
+    var now = nowMs();
+    (state.invites || []).forEach(function (x) {
+      if (x && String(x.code || "").toUpperCase() === code && !x.usedAt && !x.revokedAt) x.linkAt = now;
+    });
+    persist(false);
+  }
+
   function inviteText(code, link) {
     if (link) {
-      return "Vydel — invitation\n\nOuvre ce lien sur ton téléphone :\n" + link + (link.indexOf("#vi=") !== -1 ? "\n(Lien valable 48 h, une seule fois.)" : "") + "\n\nSi l’appli est déjà installée sur l’écran d’accueil : ouvre-la, Rejoindre, et colle ce lien dans « Invitation ». Puis tape le PIN du cabinet. Le PIN se donne en personne, pas par message.\nInvitation : " + code;
+      return "Vydel — invitation\n\nOuvre ce lien dans Safari ou Chrome (pas dans l’icône Vydel de l’écran d’accueil) :\n" + link + (link.indexOf("#vi=") !== -1 ? "\n(Lien valable 48 h, une seule fois.)" : "") + "\n\nPuis tape le PIN du cabinet. Le PIN se donne en personne, pas par message.\nInvitation : " + code;
     }
-    return "Vydel — invitation\n\nOuvre l’appli :\n" + inviteAppUrl() + "\n\nPuis Rejoindre le cabinet. Le PIN se donne en personne, pas par message.\nInvitation : " + code;
+    return "Vydel — invitation\n\nOuvre ce lien dans Safari ou Chrome (pas dans l’icône Vydel de l’écran d’accueil) :\n" + inviteAppUrl() + "\n\nPuis Rejoindre le cabinet. Le PIN se donne en personne, pas par message.\nInvitation : " + code;
   }
 
   var lastInviteCode = "";
@@ -5577,6 +5601,7 @@
       if (seq !== inviteDraftSeq) return false;
       if (link) lastInviteText = inviteText(code, link);
       inviteLinkReady = true;
+      if (link && link.indexOf("#vi=") !== -1) markInviteLinkAt(code);
       paint();
       return true;
     }).catch(function () {
@@ -5667,6 +5692,7 @@
   }
   /* Démarre l’essai sur le serveur (au moment de créer le cabinet). */
   async function essaiStart() {
+    try { if (window.__vydelFakeEssai) return await window.__vydelFakeEssai(); } catch (eF) {}
     var inv = "";
     try { inv = sessionStorage.getItem(SS_ESSAI_INV) || ""; } catch (e) {}
     var j;
@@ -6868,7 +6894,7 @@
       var rw = inv.usedBy ? roleOf(inv.usedBy) : null;
       if (rw && rw.role === "assoc") return;
       if (ex && inv.usedBy && foldName(inv.usedBy) === ex) return;
-      if (!inv.usedAt) { n++; return; }
+      if (!inv.usedAt) { if (isInviteExpired(inv)) return; n++; return; }
       var who = String(inv.usedBy || "");
       if (who && (isBlockedName(who) || rosterRole(who) === "admin")) return;
       if (who) countedR[foldName(who)] = 1;
@@ -6934,8 +6960,9 @@
     who.className = "invite-who" + (inv.label ? "" : " invite-who-none");
     who.textContent = (inv.label || "Sans nom") + (inv.role === "assoc" ? " · associé(e)" : "");
     var st = document.createElement("span");
-    st.className = "invite-state " + (inv.usedAt ? "is-used" : inv.revokedAt ? "is-revoked" : "is-wait");
-    st.textContent = inv.usedAt ? "Utilisée le " + inviteDateLabel(inv.usedAt) : inv.revokedAt ? "Révoquée" : "En attente";
+    var expired = !past && isInviteExpired(inv);
+    st.className = "invite-state " + (inv.usedAt ? "is-used" : inv.revokedAt ? "is-revoked" : expired ? "is-revoked" : "is-wait");
+    st.textContent = inv.usedAt ? "Utilisée le " + inviteDateLabel(inv.usedAt) : inv.revokedAt ? "Révoquée" : expired ? "Expirée, à renvoyer" : "En attente";
     head.appendChild(who);
     head.appendChild(st);
     var code = document.createElement("p");

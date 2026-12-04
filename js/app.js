@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.34-app";
+  var APP_VER = "1.99.35-app";
   var CGU_VER = "12"; /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -3814,8 +3814,18 @@
     lockToHome();
   });
   if ($("pin-switch")) $("pin-switch").addEventListener("click", changeCabinet);
+  /* 1.99.35 : « Changer de cabinet » dans le menu (liste « Vos cabinets », avec Créer / Rejoindre). */
+  if ($("btn-switch-cab")) $("btn-switch-cab").addEventListener("click", function () {
+    if ($("modal-menu")) $("modal-menu").hidden = true;
+    changeCabinet();
+  });
+  if ($("btn-menu")) $("btn-menu").addEventListener("click", function () {
+    if ($("btn-switch-cab")) $("btn-switch-cab").hidden = !unlocked;
+  });
   if ($("btn-cabs-create")) $("btn-cabs-create").addEventListener("click", function () {
-    toast("Bientôt : créer un cabinet sur ce téléphone.");
+    /* 1.99.35 : créer un autre cabinet sur ce téléphone (nouvel essai de 14 jours ; 2 essais au plus par téléphone, le serveur tranche). */
+    if (!cguAccepted()) { cguNext = "essai"; openCgu(false); return; }
+    essaiGo();
   });
 
   document.addEventListener("visibilitychange", function () {
@@ -5934,7 +5944,7 @@
       try { sessionStorage.removeItem(SS_ESSAI_INV); } catch (e3) {}
       return { ok: true, trial: essaiTrialFromServer(j) };
     }
-    if (j.httpStatus === 409) return { ok: false, err: "Ce téléphone a déjà utilisé son essai gratuit de 14 jours : on ne peut pas en démarrer un deuxième en créant un autre cabinet. Ouvrez votre cabinet pour souscrire, ou rejoignez un cabinet avec une invitation." };
+    if (j.httpStatus === 409) return { ok: false, err: "Ce téléphone a déjà utilisé ses 2 essais gratuits de 14 jours : on ne peut pas en démarrer un troisième en créant un autre cabinet. Ouvrez un de vos cabinets pour souscrire, ou rejoignez un cabinet avec une invitation." };
     if (j.httpStatus === 429) return { ok: false, err: "Trop d’essais démarrés depuis ce réseau aujourd’hui. Réessayez demain, ou depuis un autre réseau." };
     if (j.httpStatus === 410) return { ok: false, err: "Cette invitation a été annulée. Demandez un nouveau lien à la personne qui vous l’a envoyée." };
     return { ok: false, err: "Impossible de démarrer l’essai pour l’instant. Réessayez dans un instant. Si le problème continue : contact@vydel.fr." };
@@ -8160,6 +8170,13 @@
     /* 1.99.25 : une seule entrée « Notifications » dans le menu : « Activer / Désactiver » quand c’est possible, sinon l’ancienne fenêtre (même texte) */
     if ($("btn-ask-notif")) $("btn-ask-notif").hidden = !b.hidden || pushSupported();
   }
+  /* 1.99.35 — multi-cabinets : liste des cabinets suivis par ce téléphone (identifiants de groupe, jamais de nom). */
+  var PUSH_GS_MAX = 8;
+  function pushGs(st) {
+    var a = Array.isArray(st && st.gs) ? st.gs.map(String).filter(function (x) { return /^[0-9a-f]{64}$/.test(x); }) : [];
+    if (st && st.g && /^[0-9a-f]{64}$/.test(String(st.g)) && a.indexOf(String(st.g)) < 0) a.push(String(st.g));
+    return a.slice(-PUSH_GS_MAX);
+  }
   async function pushSubscribe() {
     var g = await pushGroupId();
     if (!g) throw new Error("cabinet");
@@ -8170,9 +8187,16 @@
       sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pushB64uToU8(vk) });
     }
     var j = sub.toJSON();
-    await pushPost("/sub", { g: g, sub: { endpoint: j.endpoint, keys: j.keys } });
-    pushSave({ on: 1, g: g, endpoint: j.endpoint });
-    idbPut("push", { g: g, url: PUSH_URL });
+    var subBody = { endpoint: j.endpoint, keys: j.keys };
+    await pushPost("/sub", { g: g, sub: subBody });
+    /* multi-cabinets : les autres cabinets déjà suivis par ce téléphone gardent l’abonnement (renvoyé à chaque ouverture :
+       si l’adresse du téléphone a changé, chaque cabinet reçoit la nouvelle). */
+    var gs = pushGs(pushLoad()).filter(function (x) { return x !== g; });
+    gs.forEach(function (x) { pushPost("/sub", { g: x, sub: subBody }).catch(function () {}); });
+    gs.push(g);
+    gs = gs.slice(-PUSH_GS_MAX);
+    pushSave({ on: 1, g: g, gs: gs, endpoint: j.endpoint });
+    idbPut("push", { g: g, gs: gs, url: PUSH_URL });
     return true;
   }
   async function pushEnable() {
@@ -8201,7 +8225,7 @@
       var sub = await reg.pushManager.getSubscription();
       if (sub) await sub.unsubscribe();
     } catch (e) {}
-    if (st.g && st.endpoint) pushPost("/unsub", { g: st.g, endpoint: st.endpoint }).catch(function () {});
+    if (st.endpoint) pushGs(st).forEach(function (x) { pushPost("/unsub", { g: x, endpoint: st.endpoint }).catch(function () {}); });
     pushSave({ on: 0 });
     idbDel("push");
     toast("Notifications désactivées");
@@ -9218,7 +9242,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.34-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.35-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 

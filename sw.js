@@ -1,21 +1,21 @@
 /* Vydel — cache de l’appli + veille du blob chiffré (aucun nom hors appareil). */
-const CACHE = "tournee-shell-1.99.34-app";
+const CACHE = "tournee-shell-1.99.35-app";
 const SHELL = [
   "./",
   "./index.html",
-  "./css/app.css?v=1.99.34-app",
+  "./css/app.css?v=1.99.35-app",
   "./css/leaflet.css",
-  "./css/leaflet.css?v=1.99.34-app",
+  "./css/leaflet.css?v=1.99.35-app",
   "./js/app.js",
-  "./js/app.js?v=1.99.34-app",
+  "./js/app.js?v=1.99.35-app",
   "./js/import.js",
-  "./js/import.js?v=1.99.34-app",
+  "./js/import.js?v=1.99.35-app",
   "./js/leaflet.js",
-  "./js/leaflet.js?v=1.99.34-app",
+  "./js/leaflet.js?v=1.99.35-app",
   "./js/mqtt.min.js",
-  "./js/mqtt.min.js?v=1.99.34-app",
+  "./js/mqtt.min.js?v=1.99.35-app",
   "./js/mqtt-lite.js",
-  "./js/mqtt-lite.js?v=1.99.34-app",
+  "./js/mqtt-lite.js?v=1.99.35-app",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
@@ -125,6 +125,8 @@ self.addEventListener("pushsubscriptionchange", (event) => {
   event.waitUntil((async () => {
     const p = await idbGet("push");
     if (!p || !p.g || !p.url) return;
+    /* 1.99.35 : tous les cabinets suivis par ce téléphone, pas seulement le dernier ouvert */
+    const gs = (Array.isArray(p.gs) && p.gs.length ? p.gs : [p.g]).filter((x) => /^[0-9a-f]{64}$/.test(String(x))).slice(-8);
     const vk = await fetch(p.url + "/vapid", { cache: "no-store" }).then((r) => r.json());
     const s = String(vk.k).replace(/-/g, "+").replace(/_/g, "/");
     const bin = atob(s + "===".slice((s.length + 3) % 4));
@@ -132,7 +134,7 @@ self.addEventListener("pushsubscriptionchange", (event) => {
     for (let i = 0; i < bin.length; i++) key[i] = bin.charCodeAt(i);
     const sub = await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
     const j = sub.toJSON();
-    await fetch(p.url + "/sub", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ g: p.g, sub: { endpoint: j.endpoint, keys: j.keys } }) });
+    await Promise.all(gs.map((g) => fetch(p.url + "/sub", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ g: g, sub: { endpoint: j.endpoint, keys: j.keys } }) }).catch(() => null)));
   })().catch(() => {}));
 });
 

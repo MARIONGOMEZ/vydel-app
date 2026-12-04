@@ -46,7 +46,7 @@
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
   var APP_VER = "1.99.33-app";
-  var CGU_VER = "11"; /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
+  var CGU_VER = "12"; /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
   var meta = null;
@@ -12447,7 +12447,7 @@
   var PH_TXT_CLOUD = {
     lock: "🔒 Chiffrées · partagées avec le cabinet",
     ordo: "Visibles sur tous les téléphones du cabinet. Chiffrées sur le téléphone avec la clé du cabinet, puis gardées chiffrées sur un serveur jusqu’à la fin de l’ordonnance : tout le cabinet les reçoit, même si le téléphone qui les a prises est éteint. Effacées partout, serveur compris, à la fin de l’ordonnance (date de fin indiquée sur la fiche), ou après 90 jours s’il n’y a pas de date, et dès qu’on les supprime. 6 photos maximum en tout, avec l’onglet Photos.",
-    photos: "Documents seulement (accès / clé, ordonnance, carte vitale), jamais le patient. Visibles sur tous les téléphones du cabinet. Chiffrées sur le téléphone avec la clé du cabinet, puis gardées chiffrées sur un serveur jusqu’à leur date d’effacement. Ordonnance : effacée partout à la fin de l’ordonnance (90 jours sans date) ; accès / clé et carte vitale : après 90 jours (ou à la fin de l’ordonnance si plus tôt). 6 maximum."
+    photos: "Documents (accès / clé, ordonnance, carte vitale). Une photo du patient se joint à une transmission rapide. Visibles sur tous les téléphones du cabinet. Chiffrées sur le téléphone avec la clé du cabinet, puis gardées chiffrées sur un serveur jusqu’à leur date d’effacement. Ordonnance : effacée partout à la fin de l’ordonnance (90 jours sans date) ; accès / clé et carte vitale : après 90 jours (ou à la fin de l’ordonnance si plus tôt). 6 maximum."
   };
   var PH_TXT = {
     sync: PH_TXT_CLOUD,
@@ -12455,7 +12455,7 @@
     local: {
       lock: "🔒 Sur ce téléphone uniquement",
       ordo: "Visibles seulement sur ce téléphone, pas sur les autres. Chiffrées, jamais partagées. Effacées à la fin de l’ordonnance (date de fin indiquée sur la fiche), ou après 90 jours s’il n’y a pas de date. 6 photos maximum en tout, avec l’onglet Photos.",
-      photos: "Documents seulement (accès / clé, ordonnance, carte vitale), jamais le patient. Chiffrées, jamais partagées. Ordonnance : effacée à la fin de l’ordonnance (90 jours sans date) ; accès / clé et carte vitale : après 90 jours (ou à la fin de l’ordonnance si plus tôt). 6 maximum."
+      photos: "Documents (accès / clé, ordonnance, carte vitale). Une photo du patient se joint à une transmission rapide. Chiffrées, jamais partagées. Ordonnance : effacée à la fin de l’ordonnance (90 jours sans date) ; accès / clé et carte vitale : après 90 jours (ou à la fin de l’ordonnance si plus tôt). 6 maximum."
     }
   };
   function phSetTexts() {

@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.33-app";
+  var APP_VER = "1.99.34-app";
   var CGU_VER = "12"; /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -7960,8 +7960,73 @@
       text: newer.text || "",
       updatedAt: Math.max(ra.updatedAt || 0, rb.updatedAt || 0),
       voices: mergeVoices(ra.voices, rb.voices),
-      items: mergeTxItems(ra.items, rb.items)
+      items: mergeTxItems(ra.items, rb.items),
+      lu: mergeTxLu(ra.lu, rb.lu)
     };
+  }
+
+  /* 1.99.34 : « Lu » automatique. Par jour : { prénom: heure de la dernière ouverture de l’onglet Transmissions }.
+     Une entrée par personne et par jour (TX_LU_MAX au plus), posée seulement sur les TX_LU_DAYS derniers jours :
+     l’état chiffré grossit de quelques dizaines d’octets par personne et par jour, pas par transmission. */
+  var TX_LU_MAX = 16;
+  var TX_LU_DAYS = 3;
+  function mergeTxLu(a, b) {
+    var by = {};
+    [a, b].forEach(function (src) {
+      if (!src || typeof src !== "object") return;
+      Object.keys(src).slice(0, 64).forEach(function (n) {
+        var name = String(n || "").trim().slice(0, 24);
+        var t = Number(src[n]) || 0;
+        if (!name || !(t > 0)) return;
+        var f = foldName(name);
+        if (!f) return;
+        if (!by[f] || t > by[f].t) by[f] = { name: name, t: t };
+      });
+    });
+    var keys = Object.keys(by).sort(function (x, y) { return by[y].t - by[x].t; }).slice(0, TX_LU_MAX);
+    if (!keys.length) return undefined;
+    var out = {};
+    keys.forEach(function (f) { out[by[f].name] = by[f].t; });
+    return out;
+  }
+  function markTxLu() {
+    if (!unlocked || !state || !state.transmissions || currentTab !== "transmissions") return;
+    if (document.visibilityState === "hidden") return;
+    var me = localDisplayName();
+    if (!me) return;
+    var f = foldName(me);
+    var now = Date.now();
+    var from = addDaysISO(todayISO(), -(TX_LU_DAYS - 1));
+    var changed = false;
+    Object.keys(state.transmissions).forEach(function (day) {
+      if (day < from) return;
+      var rec = state.transmissions[day];
+      if (!rec) return;
+      var mine = 0;
+      Object.keys(rec.lu || {}).forEach(function (n) { if (foldName(n) === f) mine = Math.max(mine, Number(rec.lu[n]) || 0); });
+      var need = liveTxItems(rec).some(function (it) { return !samePerson(it.from, me) && (Number(it.t) || 0) > mine; });
+      if (!need) return;
+      var lu = {};
+      Object.keys(rec.lu || {}).forEach(function (n) { if (foldName(n) !== f) lu[n] = rec.lu[n]; });
+      lu[me] = now;
+      var m = mergeTxLu(lu, null);
+      if (m) rec.lu = m;
+      changed = true;
+    });
+    if (changed) persist(true);
+  }
+  function renderTxLu(box, day, post) {
+    var rec = state && state.transmissions && state.transmissions[day];
+    var lu = (rec && rec.lu) || {};
+    var t = Number(post && post.t) || 0;
+    var names = Object.keys(lu).filter(function (n) {
+      return (Number(lu[n]) || 0) >= t && !samePerson(n, post.from);
+    }).map(function (n) { return String(n).slice(0, 24); });
+    if (!names.length) return;
+    var s = document.createElement("span");
+    s.className = "tx-lu";
+    s.textContent = "✓ Lu par " + names.join(", ");
+    box.appendChild(s);
   }
 
   function mergeTransmissions(ta, tb) {
@@ -9153,7 +9218,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.33-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.34-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -13469,6 +13534,7 @@
           }
           if (hasVoice) renderItemVoice(entry, post.voiceId, day, post);
           if (post.photoId) renderItemPhoto(entry, post);
+          renderTxLu(entry, day, post);
           renderReplies(entry, day, post);
           if (txReplyTo !== post.id) {
             var replyBtn = document.createElement("button");
@@ -13621,6 +13687,7 @@
       if (hasVoice2) renderItemVoice(tx, post.voiceId, day, post);
       wrap.appendChild(tx);
       card.appendChild(wrap);
+      renderTxLu(card, day, post);
       renderReplies(card, day, post);
       if (txReplyTo !== post.id) {
         var replyBtn2 = document.createElement("button");
@@ -13678,6 +13745,7 @@
   function renderTransmissions() {
     if (!$("tx-today")) return;
     txPhotoFree();
+    if (currentTab === "transmissions") setTimeout(markTxLu, 0); /* « Lu » : onglet ouvert, ou nouvelle transmission reçue onglet ouvert */
     ensureTx();
     var today = todayISO();
     $("tx-today-label").textContent = formatDateFr(today);

@@ -13745,8 +13745,8 @@
   function renderTransmissions() {
     if (!$("tx-today")) return;
     txPhotoFree();
-    if (currentTab === "transmissions") setTimeout(markTxLu, 0); /* « Lu » : onglet ouvert, ou nouvelle transmission reçue onglet ouvert */
     ensureTx();
+    if (currentTab === "transmissions") markTxLu(); /* avant le dessin : la coche apparaît tout de suite sur ce téléphone aussi */
     var today = todayISO();
     $("tx-today-label").textContent = formatDateFr(today);
     var rec = ensureDayTx(today);

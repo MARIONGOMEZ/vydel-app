@@ -2375,3 +2375,6 @@ textarea.tx-area.onb-paste { box-sizing: border-box; }
 #tuto-text { white-space: pre-line; }
 #btn-tuto-act { margin: 0 0 10px; }
 #btn-guide-card { display: block; width: 100%; text-align: center; margin: 0 0 8px; }
+
+/* Le guide (z-index 90) ne doit jamais recouvrir le code de récupération. */
+#modal-rec, #modal-rec-use, #modal-confirm, #modal-prenom { z-index: 100; }

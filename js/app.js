@@ -2812,6 +2812,10 @@
     $("rec-check-input").value = "";
     $("rec-check-error").hidden = true;
     $("rec-mail-error").hidden = true;
+    if ($("modal-tuto") && !$("modal-tuto").hidden) {
+      $("modal-tuto").hidden = true;
+      tutoHeldByRec = true;
+    }
     $("modal-rec").hidden = false;
   }
 
@@ -2858,6 +2862,10 @@
     $("rec-mail").value = "";
     $("modal-rec").hidden = true;
     toast("Code de récupération enregistré. Il ne sera plus affiché.");
+    if (tutoHeldByRec && unlocked) {
+      tutoHeldByRec = false;
+      setTimeout(function () { showTutoStep(); }, 300);
+    }
   });
 
   /* Essais : délai progressif après 3 échecs (30 s, 1 min, 2 min… jusqu’à 1 h). */
@@ -8872,6 +8880,7 @@
     { guide: true, tab: "tournee", sel: "#list .card-tx-rapide", soft: true, title: "Relevés", text: "Dans cette fenêtre, l’icône « Relevé » : choisissez tension, pouls, glycémie, poids, fréquence respiratoire ou saturation, puis tapez la valeur. Les relevés s’affichent par patient dans Transmissions, pour tout le cabinet. Valeurs brutes, sans interprétation." }
   ];
   var tutoActFn = null;
+  var tutoHeldByRec = false;
   var TUTO_STEPS = GUIDE_STEPS.concat([
     { tab: "tournee", sel: "#tab-tournee", title: "Tournée", text: "C’est la liste du jour : seulement les patients à voir aujourd’hui." },
     { tab: "tournee", sel: "#scope-row", title: "Le jour, Tous, Inactifs", text: "Le jour (ex. Jeudi) = la tournée du jour. Tous = tout le cabinet. Inactifs = mis de côté." },
@@ -8934,6 +8943,7 @@
   }
 
   function showTutoStep() {
+    if (tutoBusyModals().length) return;
     while (tutoI < TUTO_STEPS.length) {
       var cand = TUTO_STEPS[tutoI];
       if (!cand.sel) break;
@@ -8962,10 +8972,26 @@
   }
 
   function openTuto() {
+    if (tutoBusyModals().length) {
+      (function wait(n) {
+        if (!unlocked) return;
+        if (tutoBusyModals().length && n < 1200) { setTimeout(function () { wait(n + 1); }, 400); return; }
+        if (tutoBusyModals().length) return;
+        openTuto();
+      })(0);
+      return;
+    }
     tutoI = 0;
     listMode = "today";
     setTab("tournee");
     showTutoStep();
+  }
+
+
+  function tutoBusyModals() {
+    return ["modal-rec", "modal-rec-use", "modal-prenom", "modal-confirm"].filter(function (id) {
+      return $(id) && !$(id).hidden;
+    });
   }
 
   var skipNotifOnce = false; /* 1.99.25 : nouveau cabinet : pas de fenêtre de notifications par-dessus la tournée vide ; elle viendra à l’ouverture suivante */
@@ -8973,13 +8999,18 @@
     if (!unlocked) return;
     if (skipNotifOnce) { skipNotifOnce = false; return; }
     if (maybeStartOnboarding()) return;
-    try {
-      if (localStorage.getItem(LS_TUTO)) {
-        maybeAskNotif();
-        return;
-      }
-    } catch (e) {}
-    openTuto();
+    (function wait(n) {
+      if (!unlocked) return;
+      if (tutoBusyModals().length && n < 1200) { setTimeout(function () { wait(n + 1); }, 500); return; }
+      if (tutoBusyModals().length) return;
+      try {
+        if (localStorage.getItem(LS_TUTO)) {
+          maybeAskNotif();
+          return;
+        }
+      } catch (e) {}
+      openTuto();
+    })(0);
   }
 
   if ($("btn-tuto")) $("btn-tuto").addEventListener("click", openTuto);

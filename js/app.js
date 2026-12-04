@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.31-app";
+  var APP_VER = "1.99.32-app";
   var CGU_VER = "11"; /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -8838,7 +8838,41 @@
     $("share-banner").hidden = true;
   });
 
-  var TUTO_STEPS = [
+  /* 1.99.32 : guide de démarrage. Il étend le tutoriel existant (même moteur, mêmes boutons) : 6 étapes au début,
+     pour la personne qui crée son cabinet. Installation : bouton natif sur Android Chrome, étapes Safari sur iPhone ;
+     sur iPhone, les notifications ne marchent que depuis l’icône de l’écran d’accueil. */
+  function guideIsIosSafari() {
+    var ua = navigator.userAgent || "";
+    return isIosDevice() && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
+  }
+  function guideInstallInfo() {
+    if (isStandalone()) return { text: "L’appli est déjà sur l’écran d’accueil. Ouvrez-la toujours depuis son icône." };
+    if (deferredInstall) {
+      return { text: "Touchez « Installer l’appli » : Android l’ajoute à l’écran d’accueil en un geste.", act: "Installer l’appli", fn: tryInstallApp };
+    }
+    if (isIosDevice()) {
+      if (!guideIsIosSafari()) return { text: "Ouvrez cette page dans Safari (pas dans Chrome), puis : Partager, « Sur l’écran d’accueil », Ajouter." };
+      return { text: "Dans Safari :\n1. Touchez Partager (carré avec une flèche vers le haut ; s’il n’est pas visible, il est dans le menu ⋯).\n2. Touchez « Sur l’écran d’accueil » (faites défiler la liste si besoin).\n3. Touchez « Ajouter ».\nOuvrez ensuite Vydel depuis sa nouvelle icône." };
+    }
+    if (/Android/i.test(navigator.userAgent || "")) return { text: "Dans Chrome : menu ⋮ → « Installer l’appli » (ou « Ajouter à l’écran d’accueil »)." };
+    return { text: "Ouvrez cette adresse sur votre téléphone (Chrome sur Android, Safari sur iPhone), puis installez l’appli sur l’écran d’accueil." };
+  }
+  function guideNotifInfo() {
+    if (pushIsIos() && !pushIsStandalone()) {
+      return { text: "Sur iPhone, les notifications ne marchent que depuis l’icône de l’écran d’accueil (iOS 16.4 ou plus). Installez d’abord l’appli, ouvrez-la depuis l’icône, puis acceptez la fenêtre « Autoriser les notifications »." };
+    }
+    return { text: "Acceptez la fenêtre « Autoriser les notifications » (ou Menu → Activer les notifications). Vous êtes prévenue d’une nouveauté dans le cabinet, sans nom ni texte." };
+  }
+  var GUIDE_STEPS = [
+    { guide: true, tab: "tournee", sel: "#btn-add-home", soft: true, title: "Installer l’appli", info: guideInstallInfo },
+    { guide: true, tab: "tournee", title: "Les notifications", info: guideNotifInfo },
+    { guide: true, tab: "tournee", title: "Le PIN", text: "Le PIN (6 chiffres) ouvre Vydel sur ce téléphone : choisissez-le et retenez-le. On le donne à une collègue en personne, jamais par message. PIN oublié : le code de récupération (Menu → Sécurité)." },
+    { guide: true, tab: "tournee", sel: "#btn-menu", soft: true, title: "Inviter des collègues", text: "Menu → Personnes du cabinet → Créer une invitation. Une invitation par personne : envoyez-la, puis donnez le PIN en personne.\nSans réponse ? Touchez « Renvoyer » sur l’invitation : n’en créez pas une seconde pour la même personne.\nUne invitation en trop se retire avec « Révoquer ».\nRemplaçants : 2 au plus, invitations en attente comprises. Si l’appli refuse une 3ᵉ invitation, révoquez d’abord une invitation en attente.\nLa personne invitée ouvre son appli Vydel, touche « Rejoindre avec une invitation », colle le lien ou tape le code, puis le PIN." },
+    { guide: true, tab: "tournee", sel: "#list .card-tx-rapide", soft: true, title: "Transmission rapide", text: "« Trans. rapide » sur la carte d’un patient : un mémo sur ce patient, visible par tout le cabinet dans Transmissions. Relais du passage, pas de diagnostic." },
+    { guide: true, tab: "tournee", sel: "#list .card-tx-rapide", soft: true, title: "Relevés", text: "Dans cette fenêtre, l’icône « Relevé » : choisissez tension, pouls, glycémie, poids, fréquence respiratoire ou saturation, puis tapez la valeur. Les relevés s’affichent par patient dans Transmissions, pour tout le cabinet. Valeurs brutes, sans interprétation." }
+  ];
+  var tutoActFn = null;
+  var TUTO_STEPS = GUIDE_STEPS.concat([
     { tab: "tournee", sel: "#tab-tournee", title: "Tournée", text: "C’est la liste du jour : seulement les patients à voir aujourd’hui." },
     { tab: "tournee", sel: "#scope-row", title: "Le jour, Tous, Inactifs", text: "Le jour (ex. Jeudi) = la tournée du jour. Tous = tout le cabinet. Inactifs = mis de côté." },
     { tab: "tournee", sel: "#search", title: "Rechercher", text: "Tapez un nom pour retrouver une fiche, même si ce n’est pas son jour." },
@@ -8856,7 +8890,7 @@
     { tab: "messages", sel: "#tab-messages", title: "Messages", text: "Le fil entre associées. Stickers, vocaux. Pastille rouge = du neuf." },
     { tab: "messages", sel: "#msg-composer", title: "Écrire", text: "Un message, un sticker ou un vocal. Ce n’est pas le lieu des retours appli." },
     { tab: "tournee", sel: "#btn-menu", title: "Menu", text: "Prénom, Question SAV, sauvegarde. N’effacez pas les données du site dans Safari." }
-  ];
+  ]);
   var tutoI = 0;
   var tutoPlaceTimer = null;
 
@@ -8906,16 +8940,19 @@
       if (cand.tab) setTab(cand.tab);
       render();
       var el = document.querySelector(cand.sel);
-      if (el) break;
+      if (el || cand.soft) break;
       tutoI++;
     }
     var s = TUTO_STEPS[tutoI];
     if (!s) { tutoDone(); return; }
     if (s.tab) setTab(s.tab);
     render();
-    if ($("tuto-stepn")) $("tuto-stepn").textContent = (tutoI + 1) + " / " + TUTO_STEPS.length;
+    if ($("tuto-stepn")) $("tuto-stepn").textContent = (s.guide ? "Démarrage · " : "") + (tutoI + 1) + " / " + TUTO_STEPS.length;
     if ($("tuto-title")) $("tuto-title").textContent = s.title;
-    if ($("tuto-text")) $("tuto-text").textContent = s.text;
+    var tinfo = s.info ? s.info() : null;
+    if ($("tuto-text")) $("tuto-text").textContent = tinfo ? tinfo.text : s.text;
+    tutoActFn = tinfo && tinfo.act ? tinfo.fn : null;
+    if ($("btn-tuto-act")) { $("btn-tuto-act").hidden = !(tinfo && tinfo.act); $("btn-tuto-act").textContent = (tinfo && tinfo.act) || ""; }
     if ($("btn-tuto-next")) $("btn-tuto-next").textContent = (tutoI === TUTO_STEPS.length - 1) ? "C’est bon" : "Suivant";
     if ($("modal-menu")) $("modal-menu").hidden = true;
     if ($("modal-patient")) $("modal-patient").hidden = true;
@@ -8951,6 +8988,8 @@
     showTutoStep();
   });
   if ($("btn-tuto-skip")) $("btn-tuto-skip").addEventListener("click", tutoDone);
+  if ($("btn-tuto-act")) $("btn-tuto-act").addEventListener("click", function () { if (tutoActFn) tutoActFn(); });
+  if ($("btn-guide-card")) $("btn-guide-card").addEventListener("click", openTuto);
   window.addEventListener("resize", function () {
     if (!$("modal-tuto") || $("modal-tuto").hidden) return;
     var s = TUTO_STEPS[tutoI];
@@ -9082,7 +9121,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.31-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.32-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 

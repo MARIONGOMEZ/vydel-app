@@ -2370,3 +2370,8 @@ textarea.tx-area.onb-paste { box-sizing: border-box; }
 .tx-rel-val { grid-column: 2; grid-row: 1; white-space: nowrap; font-weight: 800; color: var(--teal-d); font-size: 17px; }
 .tx-rel-meta { grid-column: 1 / span 2; grid-row: 2; font-size: 12px; color: var(--muted); }
 .tx-rel-del { grid-column: 3; grid-row: 1 / span 2; align-self: center; min-width: 40px; min-height: 40px; border: 0; background: transparent; color: var(--danger); font-size: 22px; line-height: 1; }
+
+/* Guide de démarrage (lot Mode d’emploi guidé) : texte sur plusieurs lignes et bouton d’action dans la carte du tutoriel. */
+#tuto-text { white-space: pre-line; }
+#btn-tuto-act { margin: 0 0 10px; }
+#btn-guide-card { display: block; width: 100%; text-align: center; margin: 0 0 8px; }

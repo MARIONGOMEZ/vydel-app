@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.32-app";
+  var APP_VER = "1.99.33-app";
   var CGU_VER = "11"; /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -7926,6 +7926,7 @@
         if (it.patientId) rec.patientId = String(it.patientId).slice(0, 64);
         if (it.patientName) rec.patientName = String(it.patientName).slice(0, 80);
         if (it.voiceId) rec.voiceId = String(it.voiceId).slice(0, 64);
+        if (it.photoId && /^[0-9a-f]{12}$/.test(String(it.photoId))) rec.photoId = String(it.photoId);
         if (it.replyTo) rec.replyTo = String(it.replyTo).slice(0, 64);
         if (it.releveType) rec.releveType = String(it.releveType).slice(0, 16);
         if (it.releveVal) rec.releveVal = String(it.releveVal).slice(0, 24);
@@ -8877,7 +8878,7 @@
     { guide: true, tab: "tournee", title: "Le PIN", text: "Le PIN (6 chiffres) ouvre Vydel sur ce téléphone : choisissez-le et retenez-le. On le donne à une collègue en personne, jamais par message. PIN oublié : le code de récupération (Menu → Sécurité)." },
     { guide: true, tab: "tournee", sel: "#btn-menu", soft: true, title: "Inviter des collègues", text: "Menu → Personnes du cabinet → Créer une invitation. Une invitation par personne : envoyez-la, puis donnez le PIN en personne.\nSans réponse ? Touchez « Renvoyer » sur l’invitation : n’en créez pas une seconde pour la même personne.\nUne invitation en trop se retire avec « Révoquer ».\nRemplaçants : 2 au plus, invitations en attente comprises. Si l’appli refuse une 3ᵉ invitation, révoquez d’abord une invitation en attente.\nLa personne invitée ouvre son appli Vydel, touche « Rejoindre avec une invitation », colle le lien ou tape le code, puis le PIN." },
     { guide: true, tab: "tournee", sel: "#list .card-tx-rapide", soft: true, title: "Transmission rapide", text: "« Trans. rapide » sur la carte d’un patient : un mémo sur ce patient, visible par tout le cabinet dans Transmissions. Relais du passage, pas de diagnostic." },
-    { guide: true, tab: "tournee", sel: "#list .card-tx-rapide", soft: true, title: "Relevés", text: "Dans cette fenêtre, l’icône « Relevé » : choisissez tension, pouls, glycémie, poids, fréquence respiratoire ou saturation, puis tapez la valeur. Les relevés s’affichent par patient dans Transmissions, pour tout le cabinet. Valeurs brutes, sans interprétation." }
+    { guide: true, tab: "tournee", sel: "#list .card-tx-rapide", soft: true, title: "Relevés", text: "Dans cette fenêtre, l’icône « Relevé » : choisissez tension, pouls, glycémie, poids, fréquence respiratoire ou saturation, puis tapez la valeur. Les relevés s’affichent par patient dans Transmissions, pour tout le cabinet. Valeurs brutes, sans interprétation. L’icône « Photo » joint une photo au mémo (elle peut montrer le patient) : elle reste dans le cabinet, protégée par sa clé, et s’efface au bout de 90 jours." }
   ];
   var tutoActFn = null;
   var tutoHeldByRec = false;
@@ -9152,7 +9153,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.32-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.33-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -11625,7 +11626,8 @@
      Cabinet pas encore sécurisé (clé dérivée du PIN) : comportement d’avant, photos sur ce téléphone uniquement. —— */
   var PH_MAX = 6;
   var PH_DAYS = 90;
-  var PH_TYPES = { acces: "Accès / clé", ordo: "Ordonnance", vitale: "Carte vitale" };
+  var PH_TYPES = { acces: "Accès / clé", ordo: "Ordonnance", vitale: "Carte vitale", tx: "Photo de transmission" };
+  var PH_TX_MAX = 12; /* 1.99.33 : photos jointes aux transmissions rapides, par patient, sur 90 jours */
   var PH_CHUNK = 16384;
   var PH_SRC = randHex(6);
   var phPendingType = "";
@@ -11729,6 +11731,7 @@
         [prev.has, cur.has].forEach(function (h) { Object.keys(h || {}).forEach(function (n) { has[n] = Math.max(has[n] || 0, h[n] || 0); }); });
         var keep = (cur.at || 0) && (cur.at < (prev.at || Infinity)) ? cur : prev;
         out[id] = { id: id, pid: keep.pid, type: keep.type, at: keep.at, exp: exp, by: keep.by, h: keep.h || prev.h || cur.h, has: phCleanHas(has) };
+        if (prev.type === "tx" || cur.type === "tx") out[id].type = "tx"; /* une ancienne version a pu la ranger en « accès » */
       });
     });
     Object.keys(out).forEach(function (id) {
@@ -11759,6 +11762,7 @@
   }
   function phExpiry(rec, p) {
     if (phIsOrdo(rec)) return phOrdoExp(rec, p);
+    if (rec && rec.type === "tx") return (rec.at || 0) + PH_DAYS * 86400000; /* photo de transmission : 90 jours, sans lien avec l’ordonnance */
     var lim = (rec.at || 0) + PH_DAYS * 86400000;
     var ends = ordoDateList(p).map(function (d) { return parseISODate(d).getTime() + 86400000 - 1; }).filter(function (end) {
       return end >= (rec.at || 0) && end < lim;
@@ -11845,16 +11849,21 @@
     list.forEach(function (x) { if (x.v && x.v.id) out[x.v.id] = x; });
     return out;
   }
-  async function phCountFor(pid) {
-    var ids = await phLocalIds(pid);
+  async function phCountKind(pid, tx) {
+    var list = await idbList("ph:" + pid + ":");
+    var ids = {};
+    list.forEach(function (x) { if (x.v && x.v.id && ((x.v.type === "tx") === tx)) ids[x.v.id] = true; });
     var now = Date.now();
     Object.keys((state && state.phMeta) || {}).forEach(function (id) {
       var m = state.phMeta[id];
-      if (m.pid === pid && phAlive(m, now)) ids[id] = true;
-      else if (m.pid === pid && m.del) delete ids[id];
+      if (m.pid !== pid) return;
+      if (m.del) { delete ids[id]; return; }
+      if (phAlive(m, now) && ((m.type === "tx") === tx)) ids[id] = true;
     });
     return Object.keys(ids).length;
   }
+  async function phCountFor(pid) { return phCountKind(pid, false); }
+  async function phCountTx(pid) { return phCountKind(pid, true); }
   function phNoteHave(id, t) {
     var me = localDisplayName();
     var m = state.phMeta && state.phMeta[id];
@@ -11866,31 +11875,34 @@
     m.has[me] = t || Date.now();
     return true;
   }
-  async function phSave(dataUrl, type) {
-    if (!editingId || !key || !dataUrl) return false;
-    if ((await phCountFor(editingId)) >= PH_MAX) { toast("6 photos maximum pour ce patient."); return false; }
+  async function phSave(dataUrl, type, pidArg) {
+    var pid = pidArg || editingId;
+    if (!pid || !key || !dataUrl) return false;
+    if (type === "tx") {
+      if ((await phCountTx(pid)) >= PH_TX_MAX) { toast(PH_TX_MAX + " photos de transmission au plus pour ce patient (90 jours)."); return false; }
+    } else if ((await phCountFor(pid)) >= PH_MAX) { toast("6 photos maximum pour ce patient."); return false; }
     var bytes = unb64(dataUrl.split(",")[1] || "");
     var iv = crypto.getRandomValues(new Uint8Array(12));
     var ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, key, bytes);
     var id = randHex(6);
     var at = Date.now();
     var me = localDisplayName() || "";
-    var rec = { v: 1, pid: editingId, id: id, type: type, at: at, iv: b64(iv), ct: ct, by: me };
-    rec.exp = phExpiry(rec, patientById(editingId));
+    var rec = { v: 1, pid: pid, id: id, type: type, at: at, iv: b64(iv), ct: ct, by: me };
+    rec.exp = phExpiry(rec, patientById(pid));
     var sync = phSyncOn();
     if (sync) rec.h = await phHashHex(phBlobOf(rec));
-    await idbPut("ph:" + editingId + ":" + id, rec);
+    await idbPut("ph:" + pid + ":" + id, rec);
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (eP) {}
     if (sync) {
       if (!state.phMeta) state.phMeta = {};
       var has = {};
       if (me) has[me] = at;
-      state.phMeta[id] = { id: id, pid: editingId, type: type, at: at, exp: rec.exp, by: me, h: rec.h, has: has };
+      state.phMeta[id] = { id: id, pid: pid, type: type, at: at, exp: rec.exp, by: me, h: rec.h, has: has };
       await persist(true);
       phPush(id);
       phCloudPushAll().catch(function () {});
     }
-    return true;
+    return id;
   }
   /* Photos prises avant la réplication (1.91 → 1.95) : on les déclare au cabinet, avec leur expiration d’origine. */
   async function phAdoptLocal() {
@@ -12055,6 +12067,7 @@
     phNoteHave(id, Date.now());
     persist(false);
     if (editingId === pid) renderPatientPhotos();
+    if (rec.type === "tx") txPhotoRefreshSoon();
     return true;
   }
   var phRenderTimer = null;
@@ -12470,6 +12483,7 @@
     var items = [];
     var seen = {};
     local.forEach(function (x) {
+      if (x.v && x.v.type === "tx") { seen[x.v.id] = true; return; }
       var m = x.v && x.v.id ? mm[x.v.id] : null;
       if (m && m.del) return;
       if (now > phEffExp(x.v, p, m)) return;
@@ -12479,7 +12493,7 @@
     if (phSyncOn()) {
       Object.keys(mm).forEach(function (id) {
         var m = mm[id];
-        if (seen[id] || m.pid !== pid || !phAlive(m, now)) return;
+        if (seen[id] || m.pid !== pid || m.type === "tx" || !phAlive(m, now)) return;
         if (now > phMetaEff(m, p)) return;
         items.push({ local: false, m: m });
       });
@@ -12759,7 +12773,7 @@
     if (currentTab !== "transmissions") updateTxBadge();
     closeReleve();
     /* la transmission rapide reste ouverte seulement si un mémo y est en cours de rédaction */
-    if ($("modal-tx-rapide") && !$("modal-tx-rapide").hidden && !String(($("tx-rapide-text") || {}).value || "").trim()) closeTxRapide();
+    if ($("modal-tx-rapide") && !$("modal-tx-rapide").hidden && !String(($("tx-rapide-text") || {}).value || "").trim() && !txPhotoPending) closeTxRapide();
     toast(navigator.onLine === false
       ? "Relevé enregistré hors ligne. Il partira au retour du réseau."
       : "Relevé enregistré.");
@@ -12837,6 +12851,67 @@
     box.appendChild(card);
   }
 
+  /* 1.99.33 : photo jointe à une transmission rapide (elle peut montrer le patient). Même tuyau que les photos de la fiche :
+     compressée, chiffrée avec la clé du cabinet, envoyée aux téléphones, copie chiffrée en ligne, effacée au bout de 90 jours. */
+  var txPhotoPending = "";
+  var txPhotoId = "";
+  var txPhotoUrls = [];
+  var txPhotoTimer = null;
+  function txPhotoReset() {
+    txPhotoPending = "";
+    txPhotoId = "";
+    if ($("tx-rapide-photo-prev")) $("tx-rapide-photo-prev").hidden = true;
+    if ($("tx-rapide-photo-img")) $("tx-rapide-photo-img").removeAttribute("src");
+  }
+  function txPhotoFree() {
+    txPhotoUrls.forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) {} });
+    txPhotoUrls = [];
+  }
+  function txPhotoRefreshSoon() {
+    clearTimeout(txPhotoTimer);
+    txPhotoTimer = setTimeout(function () { if (currentTab === "transmissions") renderTransmissions(); }, 200);
+  }
+  function txPhotoDrop(id, pid) {
+    var m = state && state.phMeta && state.phMeta[id];
+    pid = (m && m.pid) || pid || "";
+    if (phSyncOn() && m && !m.del) phTombstone(id, pid, m.exp);
+    idbList("ph:" + pid + ":" + id).then(function (l) {
+      return Promise.all(l.map(function (x) { return idbDel(x.k); }));
+    }).then(function () {
+      if (phSyncOn()) { persist(true); phCloudDelGone().catch(function () {}); }
+    }).catch(function () {});
+  }
+  function renderItemPhoto(box, post) {
+    var fig = document.createElement("figure");
+    fig.className = "tx-photo";
+    fig.setAttribute("data-photo-id", post.photoId);
+    var ph = document.createElement("div");
+    ph.className = "tx-photo-wait";
+    ph.textContent = "Photo…";
+    fig.appendChild(ph);
+    box.appendChild(fig);
+    var m = state && state.phMeta && state.phMeta[post.photoId];
+    var pid = (m && m.pid) || post.patientId || "";
+    idbList("ph:" + pid + ":" + post.photoId).then(function (l) {
+      var x = l[0];
+      if (!x || !x.v || (m && m.del)) {
+        ph.textContent = !phSyncOn() ? "Photo gardée sur le téléphone qui l’a prise"
+          : (m && phAlive(m)) ? "⬇️ Photo en cours de téléchargement…" : "Photo effacée";
+        return null;
+      }
+      if (Date.now() > phEffExp(x.v, patientById(pid), m)) { ph.textContent = "Photo effacée"; return null; }
+      return phOpen(x.v);
+    }).then(function (url) {
+      if (!url) return;
+      txPhotoUrls.push(url);
+      var im = document.createElement("img");
+      im.src = url;
+      im.alt = "Photo jointe à la transmission";
+      im.addEventListener("click", function () { phView(url); });
+      fig.replaceChild(im, ph);
+    }).catch(function () { ph.textContent = "Photo illisible"; });
+  }
+
   function openTxRapide(pid) {
     if (!unlocked) return;
     if (!localDisplayName()) {
@@ -12860,6 +12935,7 @@
     if (voiceReadyDest === "rapide") finishVoiceReady(null);
     txRapidePid = "";
     pendingTxVoice = null;
+    txPhotoReset();
     if ($("modal-tx-rapide")) $("modal-tx-rapide").hidden = true;
     if ($("tx-rapide-text")) $("tx-rapide-text").value = "";
     if ($("tx-rapide-voix-status")) $("tx-rapide-voix-status").hidden = true;
@@ -12881,12 +12957,24 @@
     }
     var el = $("tx-rapide-text");
     var text = el ? String(el.value || "").trim() : "";
-    if (!text) {
+    if (!text && !txPhotoPending) {
       toast("Écris un mémo avant d’envoyer.");
       if (el) el.focus();
       return;
     }
     if (text.length > 800) text = text.slice(0, 800);
+    if (txPhotoPending && !txPhotoId) {
+      var phUrl = txPhotoPending;
+      txSending = true;
+      phSave(phUrl, "tx", p.id).then(function (id) {
+        txSending = false;
+        if (!id) { if (!$("toast") || $("toast").hidden) toast("Photo non enregistrée."); return; } /* plafond : phSave a déjà prévenu */
+        txPhotoId = id;
+        sendTxRapide();
+      }).catch(function () { txSending = false; toast("Photo non enregistrée."); });
+      return;
+    }
+    if (!text && txPhotoId) text = "Photo";
     txSending = true;
     pendingTxVoice = null;
     var day = todayISO();
@@ -12901,8 +12989,10 @@
       kind: "rapide",
       patientId: String(p.id),
       patientName: displayName(p).slice(0, 80),
-      voiceId: ""
+      voiceId: "",
+      photoId: txPhotoId || ""
     });
+    if (!txPhotoId) delete rec.items[rec.items.length - 1].photoId;
     if (rec.items.length > 80) rec.items = rec.items.slice(rec.items.length - 80);
     bumpDayTx(day);
     closeTxRapide();
@@ -13159,6 +13249,7 @@
       if (it.patientId) rec.items[i].patientId = it.patientId;
       if (it.patientName) rec.items[i].patientName = it.patientName;
       if (it.voiceId) rec.items[i].voiceId = it.voiceId;
+      if (it.photoId) rec.items[i].photoId = it.photoId;
       if (it.replyTo) rec.items[i].replyTo = it.replyTo;
       bumpDayTx(day);
       persist(true);
@@ -13213,6 +13304,7 @@
     delete target.patientName;
     delete target.releveVal;
     deleteLinkedVoiceOnly(rec, target);
+    if (target.photoId) txPhotoDrop(target.photoId, target.patientId);
     // Si on retire le message parent, on retire aussi SES réponses (pas les autres vocaux).
     if (target.kind !== "reply" && !target.replyTo) {
       rec.items.forEach(function (rep) {
@@ -13369,13 +13461,14 @@
           entry.appendChild(em);
           var hasVoice = !!voiceIdForItem(day, post);
           var txt = String(post.text || "").trim();
-          if (txt && !(hasVoice && txt === "Vocal")) {
+          if (txt && !(hasVoice && txt === "Vocal") && !(post.photoId && txt === "Photo")) {
             var body = document.createElement("span");
             body.className = "tx-rapide-entry-text";
             body.textContent = txt;
             entry.appendChild(body);
           }
           if (hasVoice) renderItemVoice(entry, post.voiceId, day, post);
+          if (post.photoId) renderItemPhoto(entry, post);
           renderReplies(entry, day, post);
           if (txReplyTo !== post.id) {
             var replyBtn = document.createElement("button");
@@ -13584,6 +13677,7 @@
 
   function renderTransmissions() {
     if (!$("tx-today")) return;
+    txPhotoFree();
     ensureTx();
     var today = todayISO();
     $("tx-today-label").textContent = formatDateFr(today);
@@ -13675,6 +13769,28 @@
   if ($("btn-msg-voix")) $("btn-msg-voix").addEventListener("click", function () { toggleVoixRec("msg"); });
   if ($("btn-tx-send")) $("btn-tx-send").addEventListener("click", sendTx);
   if ($("btn-tx-rapide-send")) $("btn-tx-rapide-send").addEventListener("click", sendTxRapide);
+  if ($("btn-tx-rapide-photo")) $("btn-tx-rapide-photo").addEventListener("click", function () {
+    if (!key) return;
+    var inp = $("tx-rapide-photo-input");
+    if (!inp) return;
+    inp.value = "";
+    inp.click();
+  });
+  if ($("tx-rapide-photo-input")) $("tx-rapide-photo-input").addEventListener("change", function () {
+    var inp = $("tx-rapide-photo-input");
+    var f = inp && inp.files && inp.files[0];
+    if (inp) inp.value = "";
+    if (!f) return;
+    compressImageFile(f, function (url) {
+      if (!url) { toast("Photo illisible ou trop lourde."); return; }
+      if ($("modal-tx-rapide") && $("modal-tx-rapide").hidden) return;
+      txPhotoPending = url;
+      txPhotoId = "";
+      if ($("tx-rapide-photo-img")) $("tx-rapide-photo-img").src = url;
+      if ($("tx-rapide-photo-prev")) $("tx-rapide-photo-prev").hidden = false;
+    }, { q: 0.75, limit: 600000 });
+  });
+  if ($("btn-tx-rapide-photo-del")) $("btn-tx-rapide-photo-del").addEventListener("click", txPhotoReset);
   if ($("btn-tx-rapide-releve")) $("btn-tx-rapide-releve").addEventListener("click", function () { if (txRapidePid) openReleve(txRapidePid); });
   if ($("btn-releve-save")) $("btn-releve-save").addEventListener("click", saveReleve);
   if ($("btn-releve-cancel")) $("btn-releve-cancel").addEventListener("click", closeReleve);

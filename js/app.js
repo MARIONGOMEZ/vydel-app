@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.35-app";
+  var APP_VER = "1.99.36-app";
   var CGU_VER = "12"; /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -9242,7 +9242,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.35-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.36-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -13868,8 +13868,16 @@
     inp.value = "";
     inp.click();
   });
-  if ($("tx-rapide-photo-input")) $("tx-rapide-photo-input").addEventListener("change", function () {
-    var inp = $("tx-rapide-photo-input");
+  /* 1.99.36 : « Photo » ouvre directement l’appareil photo (capture), « Galerie » la pellicule ; même compression et mêmes limites. */
+  if ($("btn-tx-rapide-camera")) $("btn-tx-rapide-camera").addEventListener("click", function () {
+    if (!key) return;
+    var inp = $("tx-rapide-camera-input");
+    if (!inp) return;
+    inp.value = "";
+    inp.click();
+  });
+  ["tx-rapide-photo-input", "tx-rapide-camera-input"].forEach(function (iid) { if ($(iid)) $(iid).addEventListener("change", function () {
+    var inp = $(iid);
     var f = inp && inp.files && inp.files[0];
     if (inp) inp.value = "";
     if (!f) return;
@@ -13881,7 +13889,7 @@
       if ($("tx-rapide-photo-img")) $("tx-rapide-photo-img").src = url;
       if ($("tx-rapide-photo-prev")) $("tx-rapide-photo-prev").hidden = false;
     }, { q: 0.75, limit: 600000 });
-  });
+  }); });
   if ($("btn-tx-rapide-photo-del")) $("btn-tx-rapide-photo-del").addEventListener("click", txPhotoReset);
   if ($("btn-tx-rapide-releve")) $("btn-tx-rapide-releve").addEventListener("click", function () { if (txRapidePid) openReleve(txRapidePid); });
   if ($("btn-releve-save")) $("btn-releve-save").addEventListener("click", saveReleve);

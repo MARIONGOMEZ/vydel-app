@@ -1,4 +1,4 @@
-/* Vydel 1.99.38 — Glisser-déposer de la tournée : glisser = changer le créneau.
+/* Vydel 1.99.42 — Glisser-déposer de la tournée : glisser = changer le créneau.
  *
  * Fichier séparé, chargé par index.html après js/app.js. app.js est une IIFE
  * sans API publique (render, dayEntries, persist ne sont pas accessibles) ;
@@ -6,19 +6,27 @@
  * (clic simulé sur l'onglet). Il réutilise le chemin normal de modification
  * du créneau : ouverture de la fiche + créneau personnalisé + Enregistrer.
  *
- * Règle V1, validée par Marion : appui long ~450 ms sur .card-main, glisser
- * entre deux autres patients de la MÊME demi-journée, lâcher.
- * - Durée conservée, nouveau début = fin du patient précédent (arrondi au
- *   quart d'heure supérieur), borné à la demi-journée (matin 6h-13h,
- *   après-midi 13h-21h). Ex. entre 10h-10h30 et 11h-11h30 → 10h30-11h.
+ * Règle V2 (1.99.42), validée par Fabien : appui long ~450 ms sur .card-main,
+ * glisser entre deux autres patients, lâcher — y compris d'une demi-journée
+ * à l'autre (matin ↔ après-midi).
+ * - Durée conservée, nouveau début = fin du patient précédent DANS LA
+ *   DEMI-JOURNÉE D'ARRIVÉE (arrondi au quart d'heure supérieur), borné à
+ *   cette demi-journée (matin 6h-13h, après-midi 13h-21h). Ex. entre
+ *   10h-10h30 et 11h-11h30 → 10h30-11h ; entre le dernier du matin et le
+ *   premier de l'après-midi → 13h00.
  * - Le créneau change pour tous les jours suivants (p.creneaux[half]), pas
  *   seulement l'ordre du jour : la fiche est enregistrée au lâcher.
+ * - Passage d'une demi-journée à l'autre : l'ancien créneau est effacé
+ *   (le patient n'apparaît plus que dans la demi-journée d'arrivée) et
+ *   l'impératif voyage avec lui (un créneau verrouillé reste verrouillé).
  * - Passages faits non déplaçables, alerte conservée, mode voiture hérite
  *   de l'ordre via dayEntries() (aucun changement à faire).
  * - Chevauchement possible (l'appli ne valide pas les chevauchements) :
- *   accepté en V1, signalé dans le toast.
- * Limites V1 : même demi-journée seulement (changer de demi-journée via la
- * fiche), pas de déplacement d'un passage déjà fait. */
+ *   accepté, signalé dans le toast.
+ * Limites : pas de déplacement d'un passage déjà fait. En cabinet à
+ * tournées séparées (une seule demi-journée affichée), le passage d'une
+ * demi-journée à l'autre reste impossible par glisser-déposer : il faut
+ * le faire dans la fiche (champ Tournée). */
 (function () {
   "use strict";
   var HOLD_MS = 450;          // appui long avant de pouvoir glisser
@@ -142,12 +150,44 @@
   }
 
   /* ---------- glisser ---------- */
-  function sameHalfCards(half) {
+  function allCards() {
     var list = $("list");
     if (!list) return [];
     return qsa(list, "article.card").filter(function (c) {
-      return cardHalf(c) === half && c !== (drag && drag.article);
+      return c !== (drag && drag.article);
     });
+  }
+  /* Cabinets à tournées séparées : une seule demi-journée est affichée
+     (le champ Tournée de la fiche décide) ; le passage d'une demi-journée
+     à l'autre par glisser-déposer y est impossible — il faut le faire dans
+     la fiche. Dans les autres cabinets, les deux demi-journées sont
+     affichées et le passage est autorisé. */
+  function dragCrossAllowed() {
+    var w = $("f-tour-wrap");
+    if (w && !w.hidden) return false;
+    return true;
+  }
+  /* Demi-journée d'arrivée pour un lâcher à l'index idx (parmi toutes les
+     cartes, sans la carte glissée) : celle de la carte suivante quand on
+     est sur une frontière, sinon celle de la carte précédente. Cas
+     particuliers : demi-journée d'arrivée vide — lâcher tout en bas de la
+     liste passe l'après-midi, lâcher tout en haut passe le matin. */
+  function halfAtDrop(cards, idx, srcHalf) {
+    if (!dragCrossAllowed()) return srcHalf;
+    var prev = idx > 0 ? cards[idx - 1] : null;
+    var next = idx < cards.length ? cards[idx] : null;
+    var prevH = prev ? cardHalf(prev) : null;
+    var nextH = next ? cardHalf(next) : null;
+    if (prevH && nextH && prevH !== nextH) return nextH;
+    if (prevH) {
+      if (idx === cards.length && prevH === "am" && !cards.some(function (c) { return cardHalf(c) === "pm"; })) return "pm";
+      return prevH;
+    }
+    if (nextH) {
+      if (idx === 0 && nextH === "pm" && !cards.some(function (c) { return cardHalf(c) === "am"; })) return "am";
+      return nextH;
+    }
+    return srcHalf;
   }
   function startDrag(a) {
     removeArmListeners();
@@ -159,6 +199,7 @@
     drag = {
       article: article,
       half: half,
+      targetHalf: half,
       dur: cr ? Math.max(15, cr.e - cr.s) : 30,
       startY: a.y,
       index: -1,
@@ -181,7 +222,7 @@
   }
   function positionLine(clientY) {
     if (!drag) return;
-    var cards = sameHalfCards(drag.half);
+    var cards = allCards();
     drag.cards = cards;
     var idx = cards.length;
     for (var i = 0; i < cards.length; i++) {
@@ -189,20 +230,10 @@
       if (clientY < r.top + r.height / 2) { idx = i; break; }
     }
     drag.index = idx;
+    drag.targetHalf = halfAtDrop(cards, idx, drag.half);
     var list = $("list");
     if (!list) return;
-    var anchor = null;
-    if (idx < cards.length) anchor = cards[idx];
-    else {
-      var last = cards[cards.length - 1];
-      if (last) {
-        var el = last.nextElementSibling;
-        while (el) {
-          if (el.classList && el.classList.contains("list-half")) { anchor = el; break; }
-          el = el.nextElementSibling;
-        }
-      }
-    }
+    var anchor = idx < cards.length ? cards[idx] : null;
     if (anchor) list.insertBefore(drag.line, anchor);
     else list.appendChild(drag.line);
   }
@@ -221,7 +252,7 @@
   function onDragEnd() {
     if (!drag) return;
     var d = drag;
-    d.cards = sameHalfCards(d.half);
+    d.cards = allCards();
     cleanupDrag();
     suppressUntil = Date.now() + SUPPRESS_MS;
     commitDrag(d);
@@ -250,32 +281,46 @@
   function commitDrag(d) {
     var list = $("list");
     if (!list) return;
-    var full = qsa(list, "article.card").filter(function (c) { return cardHalf(c) === d.half; });
-    var origIdx = full.indexOf(d.article);
-    if (d.index === origIdx || d.index < 0) return; // pas de déplacement
-    var cards = d.cards;
-    var prev = d.index > 0 ? cards[d.index - 1] : null;
-    var next = d.index < cards.length ? cards[d.index] : null;
+    var cards = d.cards || allCards();
+    var targetHalf = halfAtDrop(cards, d.index < 0 ? cards.length : d.index, d.half);
+    // Position du lâcher parmi les cartes de la demi-journée d'arrivée.
+    var idxInTarget = 0, prev = null, next = null, i;
+    for (i = 0; i < d.index; i++) {
+      if (cardHalf(cards[i]) === targetHalf) { idxInTarget++; prev = cards[i]; }
+    }
+    for (i = d.index; i < cards.length; i++) {
+      if (cardHalf(cards[i]) === targetHalf) { next = cards[i]; break; }
+    }
+    if (targetHalf === d.half) {
+      var fullSame = qsa(list, "article.card").filter(function (c) { return cardHalf(c) === d.half; });
+      var origIdx = fullSame.indexOf(d.article);
+      if (d.index < 0 || idxInTarget === origIdx) return; // pas de déplacement
+    }
     var prevCr = prev ? cardCreneau(prev) : null;
     var nextCr = next ? cardCreneau(next) : null;
-    var b = HALF[d.half];
+    var b = HALF[targetHalf];
     var dur = d.dur;
     var ns = prevCr ? ceil15(prevCr.e) : b.from;
     if (ns < b.from) ns = b.from;
     if (ns + dur > b.to) ns = b.to - dur;
     var ne = ns + dur;
     var name = cardName(d.article);
-    var otherHalf = d.half === "am" ? "pm" : "am";
-    var hasOther = qsa(list, "article.card").some(function (c) {
+    var otherHalf = targetHalf === "am" ? "pm" : "am";
+    // Après un passage d'une demi-journée à l'autre, l'ancien créneau est
+    // effacé : le patient ne reste plus que dans la demi-journée d'arrivée.
+    var hasOther = targetHalf === d.half && qsa(list, "article.card").some(function (c) {
       return c !== d.article && cardHalf(c) === otherHalf && name !== "" && cardName(c) === name;
     });
-    saveNewCreneau(d.article, d.half, ns, ne, nextCr, hasOther);
+    var pill = d.article.querySelector(".cr-pill");
+    var sourceImp = !!(pill && (pill.textContent || "").indexOf("🔒") !== -1);
+    saveNewCreneau(d.article, d.half, targetHalf, ns, ne, nextCr, hasOther, sourceImp);
   }
-  function saveNewCreneau(article, half, ns, ne, nextCr, hasOther) {
+  function saveNewCreneau(article, srcHalf, half, ns, ne, nextCr, hasOther, sourceImp) {
     var main = article.querySelector(".card-main");
     if (!main) return;
     try { main.click(); } catch (eC) { return; } // ouvre la fiche (openPatient)
     var suffix = hasOther ? (half === "am" ? " (matin)" : " (après-midi)") : "";
+    var halfLabel = half === "am" ? "matin" : "après-midi";
     var tries = 0;
     var timer = setInterval(function () {
       tries++;
@@ -286,6 +331,28 @@
           showToast("Le déplacement n'a pas pu être enregistré. Modifiez l'heure dans la fiche.");
           return;
         }
+        // Passage d'une demi-journée à l'autre : l'ancien créneau doit
+        // disparaître, sinon le patient apparaîtrait dans les deux
+        // demi-journées. applyCrCustom a déjà mis le nouveau créneau dans
+        // la demi-journée d'arrivée (crHalf = demi-journée du nouvel horaire).
+        if (half !== srcHalf) {
+          var tab = $("cr-tab-" + srcHalf);
+          var noneBtn = $("cr-none");
+          if (!tab || !noneBtn) {
+            showToast("Le déplacement n'a pas pu être enregistré. Modifiez l'heure dans la fiche.");
+            return;
+          }
+          try { tab.click(); } catch (eT) {} // crHalf = demi-journée de départ
+          try { noneBtn.click(); } catch (eN) {} // crForm[départ] = null
+        }
+        // L'impératif voyage avec le patient : si le créneau déplacé était
+        // verrouillé, on verrouille le nouveau. applyCrCustom ne reprend
+        // que l'impératif du créneau déjà présent dans la demi-journée
+        // d'arrivée ; sans cela, le verrou serait perdu silencieusement.
+        if (sourceImp) {
+          var cb = $("imp-" + half);
+          if (cb && !cb.checked) { try { cb.click(); } catch (eI) {} }
+        }
         var save = $("btn-save-patient");
         if (save) { try { save.click(); } catch (eS) {} } // render() + persist(false), comme une modif manuelle
         setTimeout(function () {
@@ -294,7 +361,7 @@
             showToast("Le déplacement n'a pas été enregistré. Modifiez l'heure dans la fiche.");
           } else {
             var overlap = !!(nextCr && applied.e > nextCr.s);
-            showToast("Créneau déplacé à " + fmtHm(applied.s) + suffix + ", pour tous les jours. Partagé avec le cabinet." + (overlap ? " (chevauche le créneau suivant)" : ""));
+            showToast("Créneau déplacé à " + fmtHm(applied.s) + " (" + halfLabel + ")" + suffix + ", pour tous les jours. Partagé avec le cabinet." + (sourceImp ? " Impératif conservé." : "") + (overlap ? " (chevauche le créneau suivant)" : ""));
           }
         }, 400);
       }

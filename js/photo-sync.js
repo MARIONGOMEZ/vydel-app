@@ -28,7 +28,8 @@
  * Limites V1 (documentées dans la PR) : l'échec côté expéditeur est détecté
  * par heuristique (en ligne + 3 min sans cu), pas par l'observation directe
  * d'une tentative ratée — app.js ne l'expose pas. La pastille de synchro
- * globale ("Synchronisé") n'est pas modifiée. */
+ * globale ("Synchronisé") la compte désormais (1.99.41, dans js/app.js :
+ * phRefreshPending, même horloge localStorage « vydel19938-ph-seen »). */
 (function () {
   "use strict";
   var FAIL_AFTER_MS = 3 * 60 * 1000;  // en ligne, sans cu, depuis plus de 3 min = échec

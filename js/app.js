@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.40-app";
+  var APP_VER = "1.99.41-app";
   var CGU_VER = "12"; /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -8860,17 +8860,95 @@
     var t = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
     return same ? t : d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) + " " + t;
   }
+  /* 1.99.41 — la pastille « Synchronisé » compte aussi les photos.
+     Les photos ne passent pas par la file d'envoi des textes (outbox) :
+     elles montent par phCloudPushAll (rec.cu = copie confirmée en ligne)
+     et descendent par phCloudPull (phMissingIds). Le comptage est
+     asynchrone (IndexedDB) et mis en cache ; syncState() reste synchrone
+     et lit le cache. Même règle que js/photo-sync.js : hors ligne, une
+     photo sans copie est « en attente » tout de suite ; en ligne, elle
+     n'est comptée qu'après 3 minutes sans copie confirmée (délai d'envoi),
+     via la même horloge localStorage « vydel19938-ph-seen ». Les cabinets
+     non synchronisés (phSyncOn() faux) ne comptent aucune photo. */
+  var PH_FAIL_AFTER_MS = 3 * 60 * 1000;
+  var PH_PENDING_MAX_MS = 30000; /* réévaluation au plus toutes les 30 s */
+  var phPendingCache = { n: 0, wait: 0, fail: 0, at: 0 };
+  var phPendingBusy = false;
+  var phRecvSeen = {}; /* 1.99.41 : première observation d'une photo à recevoir (en mémoire) */
+  function phSeenAt(key) {
+    try { var v = localStorage.getItem("vydel19938-ph-seen:" + key); return v ? parseInt(v, 10) : 0; } catch (e) { return 0; }
+  }
+  function phMarkSeen(key) {
+    var t = phSeenAt(key);
+    if (!t) {
+      t = Date.now();
+      try { localStorage.setItem("vydel19938-ph-seen:" + key, String(t)); } catch (e) {}
+    }
+    return t;
+  }
+  function phClearSeen(key) {
+    try { localStorage.removeItem("vydel19938-ph-seen:" + key); } catch (e) {}
+  }
+  async function phRefreshPending() {
+    if (phPendingBusy) return;
+    if (!unlocked || !phSyncOn()) { phPendingCache = { n: 0, wait: 0, fail: 0, at: Date.now() }; return; }
+    phPendingBusy = true;
+    try {
+      var now = Date.now();
+      var offline = (typeof navigator !== "undefined" && navigator.onLine === false);
+      var wait = 0, fail = 0;
+      /* Expéditeur : photos de ce téléphone, vivantes, sans copie confirmée. */
+      var all = await idbList("ph:");
+      for (var i = 0; i < all.length; i++) {
+        var r = all[i].v || {};
+        var m = r.id && state.phMeta ? state.phMeta[r.id] : null;
+        if (!r.ct || !r.iv || !phAlive(m, now)) continue;
+        var pp = m ? patientById(m.pid) : null;
+        if (pp && isPatientGone(pp)) continue;
+        if (r.cu) { phClearSeen("s:" + r.id); continue; }
+        if (offline) { wait++; continue; }
+        var first = phMarkSeen("s:" + r.id);
+        if (now - first >= PH_FAIL_AFTER_MS) fail++;
+      }
+      /* Destinataire : photos de l'état encore absentes de ce téléphone. */
+      var miss = await phMissingIds();
+      for (var j = 0; j < miss.length; j++) {
+        var id = miss[j];
+        if (offline) { wait++; continue; }
+        var f2 = phRecvSeen[id] || 0;
+        if (!f2) { f2 = now; phRecvSeen[id] = f2; }
+        if (now - f2 >= PH_FAIL_AFTER_MS) fail++;
+      }
+      Object.keys(phRecvSeen).forEach(function (id) {
+        if (miss.indexOf(id) === -1) delete phRecvSeen[id];
+      });
+      phPendingCache = { n: wait + fail, wait: wait, fail: fail, at: Date.now() };
+    } catch (e) {
+      /* Lecture IndexedDB impossible : on garde le dernier comptage. */
+    } finally {
+      phPendingBusy = false;
+    }
+    refreshSyncUi();
+  }
+  function phPendingRefreshSoon() {
+    if (!unlocked || phPendingBusy) return;
+    if (Date.now() - phPendingCache.at < PH_PENDING_MAX_MS) return;
+    phRefreshPending().catch(function () {});
+  }
   function syncState() {
     var shared = !!(meta && meta.blobId);
     var offline = (typeof navigator !== "undefined" && navigator.onLine === false) || (shared && !mqttLive);
     var o = outboxGet();
-    if (offline) return { k: "off", n: o.n, o: o };
-    if (o.n > 0) return { k: "wait", n: o.n, o: o };
-    return { k: "ok", n: 0, o: o };
+    var ph = phPendingCache; /* 1.99.41 : photos comprises (cache async, voir phRefreshPending) */
+    var n = (o.n || 0) + (ph.n || 0);
+    if (offline) return { k: "off", n: n, o: o, ph: ph };
+    if (n > 0) return { k: "wait", n: n, o: o, ph: ph };
+    return { k: "ok", n: 0, o: o, ph: ph };
   }
   function refreshSyncUi() {
     var pill = $("sync-pill");
     var st = syncState();
+    phPendingRefreshSoon(); /* 1.99.41 : réévalue les photos au plus toutes les 30 s */
     var last = 0;
     try { last = Number(localStorage.getItem(LS_LAST_SYNC) || 0); } catch (e) {}
     if (pill) {
@@ -8885,7 +8963,8 @@
       var tx = $("offline-text");
       if (tx) {
         var parts = ["Hors ligne : tout reste lisible et modifiable sur ce téléphone."];
-        if (st.n > 0) parts.push(st.n + " changement" + (st.n > 1 ? "s" : "") + " en attente (dernier à " + hhmm(st.o.last) + "), envoyé" + (st.n > 1 ? "s" : "") + " au retour du réseau.");
+        if (st.o.n > 0) parts.push(st.o.n + " changement" + (st.o.n > 1 ? "s" : "") + " en attente (dernier à " + hhmm(st.o.last) + "), envoyé" + (st.o.n > 1 ? "s" : "") + " au retour du réseau.");
+        if (st.ph && st.ph.n > 0) parts.push(st.ph.n + " photo(s) pas encore en ligne" + (st.ph.fail > 0 ? " dont " + st.ph.fail + " en échec" : "") + ".");
         parts.push(last ? "Dernière synchro réussie : " + hhmm(last) + "." : "Pas encore de synchro réussie.");
         tx.textContent = parts.join(" ");
       }
@@ -8896,8 +8975,9 @@
     var last = 0;
     try { last = Number(localStorage.getItem(LS_LAST_SYNC) || 0); } catch (e) {}
     var msg = st.k === "off" ? "Hors ligne." : st.k === "wait" ? st.n + " changement(s) en attente d’envoi." : "Tout est envoyé.";
+    if (st.ph && st.ph.n > 0) msg += " Dont " + st.ph.n + " photo(s) pas synchronisée(s)" + (st.ph.fail > 0 ? " (" + st.ph.fail + " en échec)" : "") + ".";
     msg += last ? " Dernière synchro : " + hhmm(last) + "." : "";
-    if (st.k === "wait" && mqttLive) { shareDirty = true; persist(true); }
+    if (st.k === "wait" && mqttLive) { shareDirty = true; persist(true); if (st.ph && st.ph.n > 0) phCloudSync(); }
     toast(msg);
   });
   setInterval(refreshSyncUi, 5000);
@@ -9243,7 +9323,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.40-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.41-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -12317,6 +12397,7 @@
       }
     } finally {
       phCloudBusy = false;
+      phRefreshPending().catch(function () {}); /* 1.99.41 : la pastille compte les photos */
     }
     /* 1.99.10 : les téléphones en ligne la téléchargent tout de suite (sans attendre leur prochain passage). */
     if (upIds.length) phPublish({ op: "cu", ids: upIds.slice(0, 40) }).catch(function () {});
@@ -12359,6 +12440,7 @@
       phCloudPullBusy = false;
     }
     if (phCloudPullAgain) { phCloudPullAgain = false; setTimeout(function () { phCloudPull().catch(function () {}); }, 300); }
+    phRefreshPending().catch(function () {}); /* 1.99.41 : la pastille compte les photos */
     return got;
   }
   /* Pierres tombales de l’état → effacement de la copie en ligne (une fois par session et par photo). */

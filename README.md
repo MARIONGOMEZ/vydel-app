@@ -2,6 +2,7 @@
 
 Copie publique de l’appli Vydel pour l’essai gratuit de 14 jours, servie sur https://app.vydel.fr/ (GitHub Pages, branche `main`, racine).
 
+- 1.99.41 : fiabilité synchro. La pastille « Synchronisé » compte aussi les photos : tant qu'une photo est en attente ou en échec (pastille « Pas synchronisée », 1.99.38), la pastille n'affiche plus « Synchronisé » ; toucher la pastille relance aussi l'envoi des photos. Garde-fou de version : `sh scripts/check-version.sh` vérifie que APP_VER, la méta tournee-version, le CACHE du service worker et son enregistrement portent le même numéro avant chaque mise en ligne (boucle de la 1.99.38). Le polling jsonblob toutes les 18 s est gardé : c'est lui qui détecte en arrière-plan les passages faits, transmissions et messages des autres téléphones ; le service worker ne fait rien quand aucun cabinet n'est suivi, et l'appli envoie STOP_WATCH au verrouillage.
 - Accueil : « Tester Vydel 14 jours » crée un cabinet (PIN de 6 chiffres) et démarre un essai de 14 jours daté de la création. Statut et date de fin dans le menu. Rien n’est bloqué à la fin de l’essai pour l’instant.
 - « Rejoindre le cabinet » : collègue d’un cabinet existant, avec le PIN (et le lien d’invitation si reçu).
 - Notifications (1.99.4) : menu → « Activer les notifications » ; « Nouvelle transmission dans ton cabinet » / « Nouveau message dans ton cabinet », sans nom ni texte. Serveur d’envoi : https://vydel-push.vydel-push.workers.dev (Cloudflare Worker). iPhone : iOS 16.4+, appli ajoutée à l’écran d’accueil.
@@ -29,4 +30,4 @@ Copie publique de l’appli Vydel pour l’essai gratuit de 14 jours, servie sur
 
 Contact : contact@vydel.fr
 
-Version : 1.99.34-app. © 2026 Orva Labs.
+Version : 1.99.41-app. © 2026 Orva Labs.

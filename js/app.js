@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.36-app";
+  var APP_VER = "1.99.39-app";
   var CGU_VER = "12"; /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -9242,7 +9242,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.36-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.39-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -13961,8 +13961,13 @@
         (regs || []).forEach(function (r) {
           try { r.update(); } catch (e) {}
           if (r.waiting) {
-            if ($("update-text")) $("update-text").textContent = "Nouvelle version disponible — actualiser pour l’avoir.";
-            if ($("modal-update")) $("modal-update").hidden = false;
+            /* 1.99.39 : ne pas afficher la fenêtre sans comparer les versions :
+               on lit la version du SW en attente et on passe par showUpdateModal,
+               qui ne l'affiche que si elle diffère de APP_VER. */
+            fetch("./sw.js", { cache: "no-store" }).then(function (res) { return res.text(); }).then(function (txt) {
+              var m = txt.match(/tournee-shell-([0-9.]+-app)/);
+              if (m) showUpdateModal(m[1]);
+            }).catch(function () {});
           }
         });
       });
@@ -13973,24 +13978,28 @@
     function go() {
       window.location.replace("./index.html?v=" + encodeURIComponent(APP_VER) + "&t=" + Date.now());
     }
-    var p = Promise.resolve();
+    /* 1.99.39 : ne plus effacer tous les caches avant que le nouveau SW soit
+       actif (cela supprimait aussi son pré-cache) et ne pas recharger tout de
+       suite : on attend que le nouveau SW prenne le contrôle (controllerchange),
+       avec un repli à 3 s pour ne jamais rester bloqué. */
+    var done = false;
+    function goOnce() { if (!done) { done = true; go(); } }
+    if (navigator.serviceWorker) {
+      navigator.serviceWorker.addEventListener("controllerchange", goOnce);
+      setTimeout(goOnce, 3000);
+    } else {
+      setTimeout(goOnce, 0);
+      return;
+    }
     try {
-      if (navigator.serviceWorker) {
-        /* push-fond : plus de unregister() (il supprimait l’abonnement push de ce téléphone, et sur
-           mariongomez.github.io ceux des autres applis de l’origine). Mise à jour du SW de cette appli seulement. */
-        p = navigator.serviceWorker.getRegistration().then(function (r) {
-          if (!r) return;
-          if (r.waiting) { try { r.waiting.postMessage({ type: "SKIP_WAIT" }); } catch (e) {} }
-          return r.update().catch(function () {});
-        });
-      }
+      /* push-fond : plus de unregister() (il supprimait l’abonnement push de ce téléphone, et sur
+         mariongomez.github.io ceux des autres applis de l’origine). Mise à jour du SW de cette appli seulement. */
+      navigator.serviceWorker.getRegistration().then(function (r) {
+        if (!r) return;
+        if (r.waiting) { try { r.waiting.postMessage({ type: "SKIP_WAIT" }); } catch (e) {} }
+        return r.update().catch(function () {});
+      }).catch(function () {});
     } catch (e) {}
-    p.then(function () {
-      if (!window.caches) return;
-      return caches.keys().then(function (keys) {
-        return Promise.all(keys.map(function (k) { return caches.delete(k); }));
-      });
-    }).then(go, go);
   }
 
   if ($("menu-ver")) $("menu-ver").textContent = "Vydel — " + APP_VER;

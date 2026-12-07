@@ -80,12 +80,21 @@ self.addEventListener("message", (event) => {
   if (msg.type === "START_WATCH") startWatch();
   if (msg.type === "STOP_WATCH") stopWatch();
   if (msg.type === "NOTIFY" && msg.body) {
+    /* 1.99.37 : l'appli n'envoie pas le type ici (showSysNotif) ; on déduit
+       l'onglet du tag ("tournee-tx" → Transmissions) ou du libellé
+       ("Nouveau message…" → Messages), sinon la Tournée par défaut. */
+    var nTag = String(msg.tag || "tournee");
+    var nBody = String(msg.body || "");
+    var nTab = (nTag.indexOf("tx") !== -1 || nBody.toLowerCase().indexOf("transmission") !== -1)
+      ? "transmissions"
+      : (nBody.indexOf("Nouveau message") === 0 ? "messages" : "tournee");
     event.waitUntil(self.registration.showNotification(msg.title || "Vydel", {
       body: msg.body,
       icon: "./icons/icon-192.png",
       badge: "./icons/icon-192.png",
-      tag: msg.tag || "tournee",
-      renotify: true
+      tag: nTag,
+      renotify: true,
+      data: { k: "", tab: nTab }
     }));
   }
   if (msg.type === "SKIP_WAIT") self.skipWaiting();
@@ -100,6 +109,17 @@ const PUSH_TEXT = {
   /* 1.99.8 : envoyé par le serveur des essais deux jours avant la fin de l’essai de 14 jours */
   essai2: "Attention, il vous reste deux jours pour utiliser Vydel. Notez qu'à la fin de ces deux jours, l'application sera bloquée et vous avez 30 jours pour récupérer vos données."
 };
+/* 1.99.37 : deep-link des notifications — chaque type ouvre son onglet.
+   L'alerte s'affiche en rouge sur la carte du passage, dans la Tournée ;
+   la transmission va dans Transmissions, le message dans Messages.
+   Aucun nom ni texte patient n'est ajouté : seul le type (k) voyage. */
+const TAB_FOR_K = { tx: "transmissions", msg: "messages", fait: "tournee", alerte: "tournee", essai2: "tournee" };
+function tabForNotif(data) {
+  const d = (data && typeof data === "object") ? data : {};
+  const t = String(d.tab || "");
+  if (t === "tournee" || t === "transmissions" || t === "planning" || t === "messages") return t;
+  return TAB_FOR_K[String(d.k || "")] || "tournee";
+}
 self.addEventListener("push", (event) => {
   let k = "";
   try { k = (event.data && event.data.json() || {}).k || ""; } catch (e) {}
@@ -138,14 +158,34 @@ self.addEventListener("pushsubscriptionchange", (event) => {
   })().catch(() => {}));
 });
 
+/* 1.99.37 : toucher une notification ouvre l'onglet du type reçu.
+   Appli déjà ouverte : on la ramène au premier plan et on lui envoie
+   { type: "OPEN_TAB", tab } (reçu dans js/import.js, qui simule un clic
+   sur le bouton de l'onglet). Appli fermée : on l'ouvre avec ./#tab=<onglet>,
+   lu au démarrage par js/import.js, qui attend le déverrouillage si besoin. */
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
+  const tab = tabForNotif(event.notification.data);
+  const url = "./#tab=" + tab;
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      /* On privilégie la fenêtre de l'appli (racine ou index.html),
+         pour ne pas envoyer le message à une autre page (ex. essai). */
+      let target = null;
       for (const c of list) {
-        if (c.url && "focus" in c) return c.focus();
+        if (c.url && "focus" in c) {
+          if (!target) target = c;
+          try {
+            const p = new URL(c.url).pathname;
+            if (p === "/" || p.endsWith("/index.html")) { target = c; break; }
+          } catch (e) {}
+        }
       }
-      if (self.clients.openWindow) return self.clients.openWindow("./");
+      if (target) {
+        try { target.postMessage({ type: "OPEN_TAB", tab: tab }); } catch (e) {}
+        return target.focus();
+      }
+      if (self.clients.openWindow) return self.clients.openWindow(url);
     })
   );
 });
@@ -358,7 +398,8 @@ function showFaitNotif(body) {
     icon: "./icons/icon-192.png",
     badge: "./icons/icon-192.png",
     tag: "tournee-fait",
-    renotify: true
+    renotify: true,
+    data: { k: "fait" }
   });
 }
 
@@ -368,7 +409,8 @@ function showTxNotif() {
     icon: "./icons/icon-192.png",
     badge: "./icons/icon-192.png",
     tag: "tournee-tx",
-    renotify: true
+    renotify: true,
+    data: { k: "tx" }
   });
 }
 
@@ -378,6 +420,7 @@ function showMsgNotif() {
     icon: "./icons/icon-192.png",
     badge: "./icons/icon-192.png",
     tag: "tournee-msg",
-    renotify: true
+    renotify: true,
+    data: { k: "msg" }
   });
 }

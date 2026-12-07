@@ -1068,6 +1068,80 @@
     decodeBytes: decodeBytes, readXlsx: readXlsx, findDuplicates: findDuplicates, nameKey: nameKey, fmtTel: fmtTel,
     telDigits: telDigits, FIELDS: FIELDS, EXAMPLE: EXAMPLE, splitName: splitName
   };
+  /* —— 1.99.37 : deep-link des notifications (ce bloc ne touche pas à l'import) ——
+     Quand on touche une notification Vydel, le service worker (sw.js) envoie
+     { type: "OPEN_TAB", tab } ou ouvre l'appli avec ./#tab=<onglet> si elle
+     était fermée. Ici, on ouvre l'onglet en simulant un clic sur son bouton
+     de la barre d'onglets — exactement comme si l'utilisateur le touchait
+     lui-même (même setTab, mêmes rendus, mêmes "Lu").
+     Si l'appli est encore verrouillée (écran PIN), on attend son ouverture :
+     le clic n'a lieu qu'une fois l'écran de l'appli affiché. Ce bloc ne lit
+     ni n'affiche aucune donnée patient. */
+  var NOTIF_TABS = { tournee: "tab-tournee", transmissions: "tab-transmissions", planning: "tab-planning", messages: "tab-messages" };
+  var notifPendingTab = "";
+  var notifTabTimer = null;
+  function notifTabName(t) {
+    t = String(t || "").toLowerCase().replace(/[^a-z]/g, "");
+    return NOTIF_TABS[t] ? t : "";
+  }
+  function notifClickTab(tab) {
+    try {
+      var btn = document.getElementById(NOTIF_TABS[tab]);
+      if (!btn) return false;
+      btn.click();
+      return true;
+    } catch (e) { return false; }
+  }
+  function notifAppOpen() {
+    try {
+      var screen = document.getElementById("screen-app");
+      if (!screen || screen.hidden) return false;
+      var tuto = document.getElementById("modal-tuto");
+      if (tuto && !tuto.hidden) return false;
+      return true;
+    } catch (e) { return false; }
+  }
+  function notifApplyPending() {
+    var tab = notifTabName(notifPendingTab);
+    if (!tab) { notifPendingTab = ""; return; }
+    if (!notifAppOpen()) return;
+    if (notifClickTab(tab)) notifPendingTab = "";
+  }
+  function notifWatchPending() {
+    if (notifTabTimer || !notifPendingTab) return;
+    var tries = 0;
+    notifTabTimer = setInterval(function () {
+      tries++;
+      notifApplyPending();
+      if (!notifPendingTab || tries > 1200) { clearInterval(notifTabTimer); notifTabTimer = null; }
+    }, 500);
+  }
+  function notifOpenTab(tab) {
+    tab = notifTabName(tab);
+    if (!tab) return;
+    notifPendingTab = tab;
+    if (notifAppOpen()) notifApplyPending();
+    else notifWatchPending();
+  }
+  if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+    navigator.serviceWorker.addEventListener("message", function (ev) {
+      var msg = (ev && ev.data) || {};
+      if (msg.type === "OPEN_TAB") notifOpenTab(msg.tab);
+    });
+  }
+  /* Ouverture via une notification quand l'appli était fermée : ./#tab=<onglet>. */
+  (function () {
+    try {
+      var h = String((typeof location !== "undefined" && location.hash) || "");
+      var m = /^#tab=(tournee|transmissions|planning|messages)$/.exec(h);
+      if (m) {
+        notifPendingTab = m[1];
+        try { history.replaceState(null, "", location.pathname + location.search); } catch (e2) {}
+        notifWatchPending();
+      }
+    } catch (e) {}
+  })();
+
   root.VydelImport = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })(typeof window !== "undefined" ? window : this);

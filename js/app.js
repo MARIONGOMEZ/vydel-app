@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.43-app";
+  var APP_VER = "1.99.44-app";
   var CGU_VER = "12"; /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -9323,13 +9323,25 @@
          le contrôle — on applique la mise à jour tout de suite, sans attendre
          le prochain contrôle périodique. */
       if (msg.type === "NEW_VERSION" && msg.ver) {
+        /* 1.99.44 : dire au service worker qu'on s'en occupe — rechargement
+           tout seul, ou fenêtre si une fiche est ouverte — pour qu'il ne
+           recharge pas la page de force par-dessus (le service worker
+           recharge de force les pages qui ne répondent pas, c'est-à-dire
+           celles restées sur une ancienne version). */
+        try {
+          if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+            var _formOpen = false;
+            try { _formOpen = (typeof patientFormOpen === "function" && patientFormOpen()); } catch (e) {}
+            navigator.serviceWorker.controller.postMessage({ type: _formOpen ? "DONT_NAVIGATE" : "UPDATE_ACK" });
+          }
+        } catch (e) {}
         autoApplyUpdate(String(msg.ver).replace("tournee-shell-", ""));
       }
     });
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.43-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.44-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -14032,18 +14044,30 @@
      tenté pour cette version sans que la version change (téléphone resté
      sur l'ancienne version), on l'affiche pour proposer « Actualiser ».
      Garde-fous anti-boucle : un seul rechargement automatique par version
-     détectée (drapeau en mémoire + en localStorage) et on ne recharge que
-     si la version distante diffère vraiment de APP_VER. Si une fiche
+     détectée, puis nouvel essai toutes les 5 min si le téléphone est
+     toujours sur l'ancienne version (1.99.44 : un essai raté ne doit plus
+     condamner la version au seul repli « Actualiser ») ; on ne recharge
+     que si la version distante diffère vraiment de APP_VER. Si une fiche
      patient est en cours de modification, on ne recharge pas tout de
      suite : on affiche la fenêtre et on laisse l'utilisateur finir. */
   var autoUpdDone = false;
+  var autoUpdAt = 0;
+  var autoUpdRemote = "";
   function autoUpdTried(remote) {
-    if (autoUpdDone) return true;
-    try { if (localStorage.getItem("vydel-autoupd-" + remote)) return true; } catch (e) {}
+    /* 1.99.44 : l'essai automatique expire après 5 min (en mémoire comme
+       dans localStorage) : si le téléphone est toujours sur l'ancienne
+       version, on réessaie au lieu de ne plus proposer que la fenêtre. */
+    if (autoUpdDone && autoUpdRemote === remote && Date.now() - autoUpdAt < 5 * 60 * 1000) return true;
+    try {
+      var t = Number(localStorage.getItem("vydel-autoupd-" + remote) || 0);
+      if (t && Date.now() - t < 5 * 60 * 1000) return true;
+    } catch (e) {}
     return false;
   }
   function autoUpdMark(remote) {
     autoUpdDone = true;
+    autoUpdAt = Date.now();
+    autoUpdRemote = remote;
     try { localStorage.setItem("vydel-autoupd-" + remote, String(Date.now())); } catch (e) {}
   }
   function autoApplyUpdate(remote) {

@@ -1,25 +1,25 @@
 /* Vydel — cache de l’appli + veille du blob chiffré (aucun nom hors appareil). */
-const CACHE = "tournee-shell-1.99.43-app";
+const CACHE = "tournee-shell-1.99.44-app";
 const SHELL = [
   "./",
   "./index.html",
-  "./css/app.css?v=1.99.43-app",
+  "./css/app.css?v=1.99.44-app",
   "./css/leaflet.css",
-  "./css/leaflet.css?v=1.99.43-app",
+  "./css/leaflet.css?v=1.99.44-app",
   "./js/app.js",
-  "./js/app.js?v=1.99.43-app",
+  "./js/app.js?v=1.99.44-app",
   "./js/drag-reorder.js",
-  "./js/drag-reorder.js?v=1.99.43-app",
+  "./js/drag-reorder.js?v=1.99.44-app",
   "./js/photo-sync.js",
-  "./js/photo-sync.js?v=1.99.43-app",
+  "./js/photo-sync.js?v=1.99.44-app",
   "./js/import.js",
-  "./js/import.js?v=1.99.43-app",
+  "./js/import.js?v=1.99.44-app",
   "./js/leaflet.js",
-  "./js/leaflet.js?v=1.99.43-app",
+  "./js/leaflet.js?v=1.99.44-app",
   "./js/mqtt.min.js",
-  "./js/mqtt.min.js?v=1.99.43-app",
+  "./js/mqtt.min.js?v=1.99.44-app",
   "./js/mqtt-lite.js",
-  "./js/mqtt-lite.js?v=1.99.43-app",
+  "./js/mqtt-lite.js?v=1.99.44-app",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
@@ -41,6 +41,21 @@ self.addEventListener("install", (event) => {
   })());
 });
 
+/* 1.99.44 : rechargement forcé des pages restées sur une ancienne version.
+   Une page 1.99.25 ignore le message NEW_VERSION (elle ne connaît que
+   REMOTE_TX / ESSAI_J2) et son bouton « Actualiser » est cassé (il efface tous
+   les caches puis recharge avec l'ancien numéro) : sans ce rechargement
+   forcé, elle ne bouge jamais, même avec un service worker neuf aux
+   commandes. Les pages 1.99.43+ répondent UPDATE_ACK (ou DONT_NAVIGATE si
+   une fiche est ouverte) et se rechargent toutes seules ; on ne recharge
+   de force que les pages présentes à l'activation qui n'ont pas répondu,
+   2 s après le message, et seulement la page de l'appli (racine /
+   index.html). Le brouillon d'une fiche est enregistré à chaque frappe,
+   donc un rechargement forcé ne perd qu'au plus la frappe en cours.
+   WindowClient.navigate() n'existe pas partout : on vérifie avant. */
+const updAckedIds = new Set();
+const updSeenIds = new Set();
+
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
@@ -49,9 +64,32 @@ self.addEventListener("activate", (event) => {
       /* 1.99.43 : prévenir les pages ouvertes que le nouveau service worker
          a pris le contrôle, pour qu'elles se mettent à jour toutes seules. */
       return self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
-        list.forEach((c) => { try { c.postMessage({ type: "NEW_VERSION", ver: CACHE }); } catch (e) {} });
+        list.forEach((c) => {
+          try { updSeenIds.add(c.id); } catch (e) {}
+          try { c.postMessage({ type: "NEW_VERSION", ver: CACHE }); } catch (e) {}
+        });
       });
-    })
+    }).then(() => new Promise((resolve) => {
+      setTimeout(() => {
+        self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+          list.forEach((c) => {
+            try {
+              if (!updSeenIds.has(c.id)) return; /* page chargée après l'activation : déjà neuve */
+              if (updAckedIds.has(c.id)) return; /* elle s'en occupe elle-même */
+              if (typeof c.navigate !== "function") return;
+              let p = "";
+              try { p = new URL(c.url).pathname; } catch (e) {}
+              if (p !== "/" && !p.endsWith("/index.html")) return;
+              const fresh = new URL("./index.html?t=" + Date.now(), c.url).href;
+              c.navigate(fresh);
+            } catch (e) {}
+          });
+          updSeenIds.clear();
+          updAckedIds.clear();
+          resolve();
+        }).catch(() => resolve());
+      }, 2000);
+    }))
   );
 });
 
@@ -112,6 +150,12 @@ self.addEventListener("message", (event) => {
     }));
   }
   if (msg.type === "SKIP_WAIT") self.skipWaiting();
+  /* 1.99.44 : la page dit qu'elle gère la mise à jour elle-même
+     (UPDATE_ACK : elle se recharge ; DONT_NAVIGATE : une fiche est ouverte,
+     elle affiche la fenêtre) — le service worker ne la recharge pas de force. */
+  if ((msg.type === "UPDATE_ACK" || msg.type === "DONT_NAVIGATE") && event.source && event.source.id) {
+    try { updAckedIds.add(event.source.id); } catch (e) {}
+  }
 });
 
 /* Notifications push (1.99.3) : le serveur n’envoie que le type ("tx" | "msg"), jamais de nom ni de texte. */

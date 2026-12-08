@@ -26,12 +26,23 @@
  * Limites : pas de déplacement d'un passage déjà fait. En cabinet à
  * tournées séparées (une seule demi-journée affichée), le passage d'une
  * demi-journée à l'autre reste impossible par glisser-déposer : il faut
- * le faire dans la fiche (champ Tournée). */
+ * le faire dans la fiche (champ Tournée).
+ *
+ * 1.99.47 : poignée ⠿ sur le côté droit de la carte, sous « Fait » / « Prévu »
+ * (demande de Fabien). La poignée est dédiée : on la glisse directement,
+ * sans appui long ; un simple tap dessus ne fait rien. Elle n'existe pas
+ * sur un jour passé (Historique) ni sur un passage fait ; sur un créneau
+ * Impératif elle est grisée et n'affiche que le message « reste en place ».
+ * L'appui long sur le nom reste possible. iPhone : un écouteur touchmove
+ * non passif est posé dès le chargement (sinon iOS fait défiler la page et
+ * annule le geste) et la carte n'est pas sélectionnable dans la tournée. */
 (function () {
   "use strict";
   var HOLD_MS = 450;          // appui long avant de pouvoir glisser
   var MOVE_CANCEL_PX = 12;    // mouvement avant le déclenchement = simple tap
   var SUPPRESS_MS = 700;      // clics réels ignorés après un lâcher
+  var GRIP_MOVE_PX = 6;       // 1.99.47 : poignée — mouvement qui lance le glisser
+  var IMP_MSG = "Créneau Impératif : il reste en place. Pour le changer, ouvrez la fiche.";
   var HALF = {
     am: { from: 360, to: 780, label: "Matin" },
     pm: { from: 780, to: 1260, label: "Après-midi" }
@@ -104,6 +115,7 @@
   /* ---------- état ---------- */
   var drag = null;          // glisser en cours
   var arm = null;           // appui long en attente
+  var grip = null;          // 1.99.47 : appui sur la poignée en attente
   var suppressUntil = 0;    // clics réels ignorés jusqu'à cet horodatage
   var toastTimer = null;
 
@@ -135,13 +147,14 @@
     if (!dayEditable()) return;
     var t = e.touches ? e.touches[0] : e;
     arm = { article: article, x: t.clientX, y: t.clientY, timer: 0 };
+    article.classList.add("vydel-arming");
     /* 1.99.46 : un créneau Impératif ne se glisse pas — il reste en place
        (comme dans la fiche : « Impératif — reste en place »). Appui long : simple message. */
     if (isImp(article)) {
       arm.timer = setTimeout(function () {
         if (!arm) return;
         cancelArm();
-        showToast("Créneau Impératif : il reste en place. Pour le changer, ouvrez la fiche.");
+        showToast(IMP_MSG);
       }, HOLD_MS);
     } else {
       arm.timer = setTimeout(function () { if (arm) startDrag(arm); }, HOLD_MS);
@@ -161,6 +174,7 @@
   function cancelArm() {
     if (!arm) return;
     clearTimeout(arm.timer);
+    if (arm.article) arm.article.classList.remove("vydel-arming");
     arm = null;
     removeArmListeners();
   }
@@ -170,6 +184,51 @@
     document.removeEventListener("touchend", onArmEnd);
     document.removeEventListener("mouseup", onArmEnd);
     document.removeEventListener("touchcancel", onArmEnd);
+  }
+
+  /* ---------- poignée (1.99.47) ---------- */
+  function onGripStart(e) {
+    var g = e.currentTarget;
+    /* la poignée ne doit jamais faire défiler, sélectionner, ni produire de clic */
+    if (e.type === "touchstart" && e.cancelable) e.preventDefault();
+    if (e.type === "mousedown" && e.button !== 0) return;
+    if (drag || arm || grip) return;
+    if (!inTourneeTab() || ficheOpen()) return;
+    var article = closest(g, "article.card");
+    if (!article || isDone(article) || !dayEditable()) return;
+    var t = e.touches ? e.touches[0] : e;
+    grip = { article: article, x: t.clientX, y: t.clientY, imp: isImp(article) };
+    document.addEventListener("touchmove", onGripMove, { passive: false });
+    document.addEventListener("mousemove", onGripMove);
+    document.addEventListener("touchend", onGripEnd);
+    document.addEventListener("mouseup", onGripEnd);
+    document.addEventListener("touchcancel", onGripCancel);
+  }
+  function onGripMove(e) {
+    if (!grip) return;
+    if (e.cancelable) e.preventDefault();
+    var t = e.touches ? e.touches[0] : e;
+    if (Math.abs(t.clientX - grip.x) < GRIP_MOVE_PX && Math.abs(t.clientY - grip.y) < GRIP_MOVE_PX) return;
+    var g = grip;
+    cancelGrip();
+    if (g.imp) { showToast(IMP_MSG); return; }
+    startDrag({ article: g.article, x: g.x, y: g.y });
+    onDragMove(e);
+  }
+  function onGripEnd() {
+    if (!grip) return;
+    var g = grip;
+    cancelGrip(); // simple tap : rien ne bouge
+    if (g.imp) showToast(IMP_MSG);
+  }
+  function onGripCancel() { cancelGrip(); }
+  function cancelGrip() {
+    grip = null;
+    document.removeEventListener("touchmove", onGripMove);
+    document.removeEventListener("mousemove", onGripMove);
+    document.removeEventListener("touchend", onGripEnd);
+    document.removeEventListener("mouseup", onGripEnd);
+    document.removeEventListener("touchcancel", onGripCancel);
   }
 
   /* ---------- glisser ---------- */
@@ -214,6 +273,7 @@
   }
   function startDrag(a) {
     removeArmListeners();
+    if (a.article) a.article.classList.remove("vydel-arming");
     arm = null;
     var article = a.article;
     if (!dayEditable() || isImp(article)) return; /* 1.99.46 */
@@ -307,7 +367,7 @@
     if (!list) return;
     /* 1.99.46 : garde-fou au lâcher — jour passé ou créneau Impératif : rien n'est enregistré. */
     if (!dayEditable()) { showToast("Historique en lecture seule."); return; }
-    if (isImp(d.article)) { showToast("Créneau Impératif : il reste en place. Pour le changer, ouvrez la fiche."); return; }
+    if (isImp(d.article)) { showToast(IMP_MSG); return; }
     var cards = d.cards || allCards();
     var targetHalf = halfAtDrop(cards, d.index < 0 ? cards.length : d.index, d.half);
     // Position du lâcher parmi les cartes de la demi-journée d'arrivée.
@@ -425,7 +485,35 @@
   }
 
   /* ---------- branchement ---------- */
+  /* 1.99.47 : colonne de droite = bouton Fait / Prévu (inchangé) + poignée en dessous. */
+  function addGrip(article) {
+    var list = $("list");
+    if (!list || !list.classList.contains("list-today")) return;
+    if (!dayEditable() || isDone(article)) return;
+    if (article.querySelector(".vydel-grip")) return;
+    var cb = null;
+    for (var i = 0; i < article.children.length; i++) {
+      var ch = article.children[i];
+      if (ch.tagName === "BUTTON" && ch.classList.contains("fait")) { cb = ch; break; }
+    }
+    if (!cb) return;
+    var col = document.createElement("div");
+    col.className = "vydel-right";
+    article.insertBefore(col, cb);
+    col.appendChild(cb);
+    var g = document.createElement("div");
+    var imp = isImp(article);
+    g.className = "vydel-grip" + (imp ? " vydel-grip-off" : "");
+    g.setAttribute("role", "button");
+    g.setAttribute("aria-label", imp ? "Créneau Impératif : il reste en place" : "Glisser pour déplacer ce passage");
+    if (imp) g.setAttribute("aria-disabled", "true");
+    g.textContent = "⠿";
+    col.appendChild(g);
+    g.addEventListener("touchstart", onGripStart, { passive: false });
+    g.addEventListener("mousedown", onGripStart);
+  }
   function bindCard(article) {
+    addGrip(article);
     var main = article.querySelector(".card-main");
     if (!main || main.__vydelDragBound) return;
     main.__vydelDragBound = true;
@@ -441,6 +529,11 @@
     var st = document.createElement("style");
     st.textContent = [
       ".vydel-dragging{opacity:.82;box-shadow:0 10px 24px rgba(0,0,0,.30);z-index:5;position:relative}",
+      ".vydel-arming{opacity:.9;transition:opacity .3s}",
+      "html.tab-tournee #list.list-today .card-main{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}",
+      ".vydel-right{display:flex;flex-direction:column;align-items:center;gap:6px;align-self:stretch}",
+      ".vydel-grip{flex:1;width:72px;min-height:44px;display:flex;align-items:center;justify-content:center;border-radius:14px;color:#6b8a80;font-size:24px;line-height:1;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;cursor:grab}",
+      ".vydel-grip-off{opacity:.35;cursor:default}",
       ".vydel-drop-line{height:4px;margin:4px 10px;border-radius:2px;background:#177245}",
       ".vydel-no-select,.vydel-no-select *{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important}"
     ].join("\n");
@@ -451,6 +544,11 @@
     window.__vydelDragLoaded = true;
     injectCss();
     bindAll();
+    /* 1.99.47 (iPhone) : un touchmove NON passif doit exister avant le touchstart,
+       sinon iOS fait défiler la page et annule le glisser. Il n'annule que pendant un glisser. */
+    document.addEventListener("touchmove", function (e) {
+      if (drag && e.cancelable) e.preventDefault();
+    }, { passive: false });
     // la liste est re-rendue à chaque changement : on re-lie les cartes
     var list = $("list");
     if (list && window.MutationObserver) {

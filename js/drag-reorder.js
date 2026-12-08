@@ -89,6 +89,17 @@
     return t.trim();
   }
   function isDone(article) { return article.classList.contains("done"); }
+  /* 1.99.46 : créneau Impératif (pastille cr-pill-imp / 🔒) = non déplaçable. */
+  function isImp(article) {
+    var pill = article && article.querySelector(".cr-pill");
+    return !!(pill && (pill.classList.contains("cr-pill-imp") || (pill.textContent || "").indexOf("🔒") !== -1));
+  }
+  /* 1.99.46 : jour affiché posé par js/app.js (data-view-day) ; seul un jour
+     passé (Historique) est refusé. Attribut absent = on refuse aussi. */
+  function dayEditable() {
+    var k = document.documentElement.getAttribute("data-view-day");
+    return k === "today" || k === "future";
+  }
 
   /* ---------- état ---------- */
   var drag = null;          // glisser en cours
@@ -120,9 +131,21 @@
     var main = e.currentTarget;
     var article = closest(main, "article.card");
     if (!article || isDone(article)) return;
+    /* 1.99.46 : jamais sur un jour passé (Historique, lecture seule) : rien ne démarre. */
+    if (!dayEditable()) return;
     var t = e.touches ? e.touches[0] : e;
     arm = { article: article, x: t.clientX, y: t.clientY, timer: 0 };
-    arm.timer = setTimeout(function () { if (arm) startDrag(arm); }, HOLD_MS);
+    /* 1.99.46 : un créneau Impératif ne se glisse pas — il reste en place
+       (comme dans la fiche : « Impératif — reste en place »). Appui long : simple message. */
+    if (isImp(article)) {
+      arm.timer = setTimeout(function () {
+        if (!arm) return;
+        cancelArm();
+        showToast("Créneau Impératif : il reste en place. Pour le changer, ouvrez la fiche.");
+      }, HOLD_MS);
+    } else {
+      arm.timer = setTimeout(function () { if (arm) startDrag(arm); }, HOLD_MS);
+    }
     document.addEventListener("touchmove", onArmMove, { passive: true });
     document.addEventListener("mousemove", onArmMove);
     document.addEventListener("touchend", onArmEnd);
@@ -193,6 +216,7 @@
     removeArmListeners();
     arm = null;
     var article = a.article;
+    if (!dayEditable() || isImp(article)) return; /* 1.99.46 */
     var half = cardHalf(article);
     if (!half) return;
     var cr = cardCreneau(article);
@@ -281,6 +305,9 @@
   function commitDrag(d) {
     var list = $("list");
     if (!list) return;
+    /* 1.99.46 : garde-fou au lâcher — jour passé ou créneau Impératif : rien n'est enregistré. */
+    if (!dayEditable()) { showToast("Historique en lecture seule."); return; }
+    if (isImp(d.article)) { showToast("Créneau Impératif : il reste en place. Pour le changer, ouvrez la fiche."); return; }
     var cards = d.cards || allCards();
     var targetHalf = halfAtDrop(cards, d.index < 0 ? cards.length : d.index, d.half);
     // Position du lâcher parmi les cartes de la demi-journée d'arrivée.

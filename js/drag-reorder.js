@@ -35,13 +35,20 @@
  * Impératif elle est grisée et n'affiche que le message « reste en place ».
  * L'appui long sur le nom reste possible. iPhone : un écouteur touchmove
  * non passif est posé dès le chargement (sinon iOS fait défiler la page et
- * annule le geste) et la carte n'est pas sélectionnable dans la tournée. */
+ * annule le geste) et la carte n'est pas sélectionnable dans la tournée.
+ *
+ * 1.99.48 : remonter / descendre une carte dans une longue liste.
+ * Auto-défilement par image (requestAnimationFrame) même doigt immobile, vitesse
+ * progressive, zones de bord calculées sous l'en-tête collant et au-dessus des onglets ;
+ * la carte glissée suit le doigt en coordonnées de page ; la ligne de dépôt reste visible. */
 (function () {
   "use strict";
   var HOLD_MS = 450;          // appui long avant de pouvoir glisser
   var MOVE_CANCEL_PX = 12;    // mouvement avant le déclenchement = simple tap
   var SUPPRESS_MS = 700;      // clics réels ignorés après un lâcher
   var GRIP_MOVE_PX = 6;       // 1.99.47 : poignée — mouvement qui lance le glisser
+  var EDGE_ZONE = 90;         // 1.99.48 : zone d'auto-défilement (px) le long des bords utiles de la liste
+  var SCROLL_MAX = 900;       // 1.99.48 : vitesse maxi d'auto-défilement (px/s), progressive dans la zone
   var IMP_MSG = "Créneau Impératif : il reste en place. Pour le changer, ouvrez la fiche.";
   var HALF = {
     am: { from: 360, to: 780, label: "Matin" },
@@ -286,6 +293,14 @@
       targetHalf: half,
       dur: cr ? Math.max(15, cr.e - cr.s) : 30,
       startY: a.y,
+      startPageY: a.y + (window.scrollY || 0), // 1.99.48 : la carte suit le doigt malgré le défilement
+      maxY: 0,
+      cy: a.y,
+      raf: 0,
+      acc: 0,
+      ts: 0,
+      topOK: false,
+      botOK: false,
       index: -1,
       cards: [],
       line: null
@@ -297,6 +312,14 @@
     drag.line.className = "vydel-drop-line";
     drag.line.setAttribute("aria-hidden", "true");
     positionLine(a.y);
+    /* 1.99.48 : auto-défilement par image (le doigt n'a pas besoin de bouger) ; une zone de bord
+       n'est armée qu'une fois le doigt sorti de la zone ou parti vers elle. */
+    var ed0 = edges();
+    /* butée basse = bas de page AVANT que la carte translatée n'agrandisse la page (sinon le défilement s'emballe) */
+    drag.maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    drag.topOK = a.y >= ed0.top + EDGE_ZONE;
+    drag.botOK = a.y <= ed0.bottom - EDGE_ZONE;
+    drag.raf = requestAnimationFrame(autoTick);
     document.addEventListener("touchmove", onDragMove, { passive: false });
     document.addEventListener("mousemove", onDragMove);
     document.addEventListener("touchend", onDragEnd);
@@ -318,20 +341,56 @@
     var list = $("list");
     if (!list) return;
     var anchor = idx < cards.length ? cards[idx] : null;
+    if (drag.line.parentNode === list && (anchor ? drag.line.nextElementSibling === anchor : !drag.line.nextElementSibling)) return;
     if (anchor) list.insertBefore(drag.line, anchor);
     else list.appendChild(drag.line);
+  }
+  /* 1.99.48 : bords utiles de la liste = sous l'en-tête collant (≈ 260 px sur iPhone),
+     au-dessus des onglets du bas. L'ancienne règle (90 px du bord de l'écran) tombait
+     sous l'en-tête en haut : impossible de remonter sans aller dans la barre d'état. */
+  function edges() {
+    var head = document.querySelector(".app-head");
+    var tb = $("tabbar");
+    var top = head ? head.getBoundingClientRect().bottom : 0;
+    var bottom = window.innerHeight - (tb ? tb.offsetHeight : 0);
+    if (top < 0) top = 0;
+    if (bottom < top + 2 * EDGE_ZONE) { top = 0; bottom = window.innerHeight; }
+    return { top: top, bottom: bottom };
+  }
+  /* Met à jour la carte (position en coordonnées de PAGE : elle reste sous le doigt quand la
+     page défile) et la ligne de dépôt (ramenée dans la partie visible de la liste). */
+  function applyDrag() {
+    if (!drag) return;
+    var y = drag.cy, ed = edges();
+    if (y >= ed.top + EDGE_ZONE || drag.startY - y >= 24) drag.topOK = true;
+    if (y <= ed.bottom - EDGE_ZONE || y - drag.startY >= 24) drag.botOK = true;
+    drag.article.style.transform = "translateY(" + Math.round(y + (window.scrollY || 0) - drag.startPageY) + "px)";
+    positionLine(Math.min(Math.max(y, ed.top + 1), ed.bottom - 1));
+  }
+  function autoTick(ts) {
+    if (!drag) return;
+    var dt = drag.ts ? Math.min(50, ts - drag.ts) : 16;
+    drag.ts = ts;
+    var ed = edges(), y = drag.cy, v = 0;
+    var zt = ed.top + EDGE_ZONE, zb = ed.bottom - EDGE_ZONE;
+    if (drag.topOK && y < zt) v = -SCROLL_MAX * Math.min(1, Math.max(0.12, (zt - y) / EDGE_ZONE));
+    else if (drag.botOK && y > zb) v = SCROLL_MAX * Math.min(1, Math.max(0.12, (y - zb) / EDGE_ZONE));
+    if (v) {
+      drag.acc += v * dt / 1000;
+      var px = drag.acc < 0 ? Math.ceil(drag.acc) : Math.floor(drag.acc);
+      drag.acc -= px;
+      if (px > 0) px = Math.min(px, Math.max(0, Math.floor(drag.maxY - (window.scrollY || 0)) + 1));
+      if (px) window.scrollBy(0, px);
+    }
+    applyDrag();
+    drag.raf = requestAnimationFrame(autoTick);
   }
   function onDragMove(e) {
     if (!drag) return;
     if (e.cancelable) e.preventDefault();
     var t = e.touches ? e.touches[0] : e;
-    var dy = t.clientY - drag.startY;
-    if (dy > 700) dy = 700;
-    if (dy < -700) dy = -700;
-    drag.article.style.transform = "translateY(" + dy + "px)";
-    positionLine(t.clientY);
-    if (t.clientY < 90) window.scrollBy(0, -12);
-    else if (t.clientY > window.innerHeight - 90) window.scrollBy(0, 12);
+    drag.cy = t.clientY;
+    applyDrag();
   }
   function onDragEnd() {
     if (!drag) return;
@@ -348,6 +407,7 @@
   }
   function cleanupDrag() {
     if (!drag) return;
+    if (drag.raf) cancelAnimationFrame(drag.raf);
     if (drag.line && drag.line.parentNode) drag.line.parentNode.removeChild(drag.line);
     drag.article.classList.remove("vydel-dragging");
     drag.article.style.transform = "";

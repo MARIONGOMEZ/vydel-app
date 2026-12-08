@@ -1,25 +1,25 @@
 /* Vydel — cache de l’appli + veille du blob chiffré (aucun nom hors appareil). */
-const CACHE = "tournee-shell-1.99.42-app";
+const CACHE = "tournee-shell-1.99.43-app";
 const SHELL = [
   "./",
   "./index.html",
-  "./css/app.css?v=1.99.42-app",
+  "./css/app.css?v=1.99.43-app",
   "./css/leaflet.css",
-  "./css/leaflet.css?v=1.99.42-app",
+  "./css/leaflet.css?v=1.99.43-app",
   "./js/app.js",
-  "./js/app.js?v=1.99.42-app",
+  "./js/app.js?v=1.99.43-app",
   "./js/drag-reorder.js",
-  "./js/drag-reorder.js?v=1.99.42-app",
+  "./js/drag-reorder.js?v=1.99.43-app",
   "./js/photo-sync.js",
-  "./js/photo-sync.js?v=1.99.42-app",
+  "./js/photo-sync.js?v=1.99.43-app",
   "./js/import.js",
-  "./js/import.js?v=1.99.42-app",
+  "./js/import.js?v=1.99.43-app",
   "./js/leaflet.js",
-  "./js/leaflet.js?v=1.99.42-app",
+  "./js/leaflet.js?v=1.99.43-app",
   "./js/mqtt.min.js",
-  "./js/mqtt.min.js?v=1.99.42-app",
+  "./js/mqtt.min.js?v=1.99.43-app",
   "./js/mqtt-lite.js",
-  "./js/mqtt-lite.js?v=1.99.42-app",
+  "./js/mqtt-lite.js?v=1.99.43-app",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
@@ -45,7 +45,13 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim()).then(() => startWatch())
+    ).then(() => self.clients.claim()).then(() => startWatch()).then(() => {
+      /* 1.99.43 : prévenir les pages ouvertes que le nouveau service worker
+         a pris le contrôle, pour qu'elles se mettent à jour toutes seules. */
+      return self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+        list.forEach((c) => { try { c.postMessage({ type: "NEW_VERSION", ver: CACHE }); } catch (e) {} });
+      });
+    })
   );
 });
 
@@ -60,7 +66,11 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   const isDoc = req.mode === "navigate" || url.pathname.endsWith(".html") || url.pathname.endsWith("/") || url.pathname === "" || url.pathname.endsWith("/js/app.js") || url.pathname.endsWith("/js/import.js") || url.pathname.endsWith("/sw.js") || url.pathname.endsWith("/css/app.css");
-  const net = fetch(req).then((res) => {
+  /* 1.99.43 : la page et ses scripts ne doivent jamais venir d'un cache HTTP
+     périmé — on va au réseau à chaque fois, avec repli sur le cache de
+     l'appli si le réseau est coupé (hors-ligne). Les autres fichiers
+     gardent leur comportement (cache d'abord, réseau en tâche de fond). */
+  const net = (isDoc ? fetch(req, { cache: "no-store" }) : fetch(req)).then((res) => {
     if (res && res.ok) {
       const copy = res.clone();
       caches.open(CACHE).then((cache) => cache.put(req, copy));

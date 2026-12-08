@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.42-app";
+  var APP_VER = "1.99.43-app";
   var CGU_VER = "12"; /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -9319,11 +9319,17 @@
         pullRemote(true);
       }
       if (msg.type === "ESSAI_J2" && unlocked) essaiSync(true);
+      /* 1.99.43 : le nouveau service worker prévient la page quand il prend
+         le contrôle — on applique la mise à jour tout de suite, sans attendre
+         le prochain contrôle périodique. */
+      if (msg.type === "NEW_VERSION" && msg.ver) {
+        autoApplyUpdate(String(msg.ver).replace("tournee-shell-", ""));
+      }
     });
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.42-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.43-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -14017,6 +14023,39 @@
     if (e.target === $("modal-map")) closeTourneeMap();
   });
 
+  /* 1.99.43 : mise à jour AUTOMATIQUE — plus de fenêtre bloquante.
+     Dès qu'une version plus récente est détectée (méta en ligne différente
+     de APP_VER, nouveau service worker en attente, ou changement de
+     contrôleur), l'appli se met à jour toute seule et recharge une fois,
+     avec un simple message non bloquant. La fenêtre « Nouvelle version »
+     ne sert plus que de repli : si le rechargement automatique a déjà été
+     tenté pour cette version sans que la version change (téléphone resté
+     sur l'ancienne version), on l'affiche pour proposer « Actualiser ».
+     Garde-fous anti-boucle : un seul rechargement automatique par version
+     détectée (drapeau en mémoire + en localStorage) et on ne recharge que
+     si la version distante diffère vraiment de APP_VER. Si une fiche
+     patient est en cours de modification, on ne recharge pas tout de
+     suite : on affiche la fenêtre et on laisse l'utilisateur finir. */
+  var autoUpdDone = false;
+  function autoUpdTried(remote) {
+    if (autoUpdDone) return true;
+    try { if (localStorage.getItem("vydel-autoupd-" + remote)) return true; } catch (e) {}
+    return false;
+  }
+  function autoUpdMark(remote) {
+    autoUpdDone = true;
+    try { localStorage.setItem("vydel-autoupd-" + remote, String(Date.now())); } catch (e) {}
+  }
+  function autoApplyUpdate(remote) {
+    if (!remote || remote === APP_VER) return;
+    if (autoUpdTried(remote)) { showUpdateModal(remote); return; }
+    try { if (typeof patientFormOpen === "function" && patientFormOpen()) { showUpdateModal(remote); return; } } catch (e) {}
+    autoUpdMark(remote);
+    try { toast("Nouvelle version " + remote + " installée."); } catch (e) {}
+    if ($("modal-update")) $("modal-update").hidden = true;
+    applyAppUpdate();
+  }
+
   function showUpdateModal(remote) {
     if (!remote || remote === APP_VER) return;
     if ($("update-text")) $("update-text").textContent = "Nouvelle version " + remote + " — actualiser pour l’avoir.";
@@ -14036,7 +14075,7 @@
           if (!m) return;
           remote = "v" + m[1];
         }
-        showUpdateModal(remote);
+        autoApplyUpdate(remote);
       })
       .catch(function () {});
     if (navigator.serviceWorker) {
@@ -14044,12 +14083,12 @@
         (regs || []).forEach(function (r) {
           try { r.update(); } catch (e) {}
           if (r.waiting) {
-            /* 1.99.39 : ne pas afficher la fenêtre sans comparer les versions :
-               on lit la version du SW en attente et on passe par showUpdateModal,
-               qui ne l'affiche que si elle diffère de APP_VER. */
+            /* 1.99.39 : ne rien faire sans comparer les versions :
+               on lit la version du SW en attente et on passe par
+               autoApplyUpdate, qui ne recharge que si elle diffère de APP_VER. */
             fetch("./sw.js", { cache: "no-store" }).then(function (res) { return res.text(); }).then(function (txt) {
               var m = txt.match(/tournee-shell-([0-9.]+-app)/);
-              if (m) showUpdateModal(m[1]);
+              if (m) autoApplyUpdate(m[1]);
             }).catch(function () {});
           }
         });
@@ -14059,9 +14098,11 @@
 
   function applyAppUpdate() {
     function go() {
-      window.location.replace("./index.html?v=" + encodeURIComponent(APP_VER) + "&t=" + Date.now());
+      window.location.replace("./index.html?t=" + Date.now());
     }
-    /* 1.99.39 : ne plus effacer tous les caches avant que le nouveau SW soit
+    /* 1.99.43 : on recharge sans mettre l'ancienne version dans l'adresse
+       (le « ?v= » de 1.99.25–1.99.42 rechargeait avec l'ancien numéro).
+       1.99.39 : ne plus effacer tous les caches avant que le nouveau SW soit
        actif (cela supprimait aussi son pré-cache) et ne pas recharger tout de
        suite : on attend que le nouveau SW prenne le contrôle (controllerchange),
        avec un repli à 3 s pour ne jamais rester bloqué. */
@@ -14092,7 +14133,9 @@
     if ($("modal-update")) $("modal-update").hidden = true;
   });
   if (navigator.serviceWorker) {
-    // Plus de reload silencieux : on affiche la fenêtre MAJ, l’utilisateur clique Actualiser.
+    // 1.99.43 : quand le nouveau service worker prend le contrôle, on
+    // applique la mise à jour tout de suite (checkAppUpdate recharge
+    // automatiquement si la version en ligne diffère de APP_VER).
     navigator.serviceWorker.addEventListener("controllerchange", function () {
       checkAppUpdate();
     });

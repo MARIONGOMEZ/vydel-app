@@ -1,25 +1,25 @@
 /* Vydel — cache de l’appli + veille du blob chiffré (aucun nom hors appareil). */
-const CACHE = "tournee-shell-1.99.44-app";
+const CACHE = "tournee-shell-1.99.45-app";
 const SHELL = [
   "./",
   "./index.html",
-  "./css/app.css?v=1.99.44-app",
+  "./css/app.css?v=1.99.45-app",
   "./css/leaflet.css",
-  "./css/leaflet.css?v=1.99.44-app",
+  "./css/leaflet.css?v=1.99.45-app",
   "./js/app.js",
-  "./js/app.js?v=1.99.44-app",
+  "./js/app.js?v=1.99.45-app",
   "./js/drag-reorder.js",
-  "./js/drag-reorder.js?v=1.99.44-app",
+  "./js/drag-reorder.js?v=1.99.45-app",
   "./js/photo-sync.js",
-  "./js/photo-sync.js?v=1.99.44-app",
+  "./js/photo-sync.js?v=1.99.45-app",
   "./js/import.js",
-  "./js/import.js?v=1.99.44-app",
+  "./js/import.js?v=1.99.45-app",
   "./js/leaflet.js",
-  "./js/leaflet.js?v=1.99.44-app",
+  "./js/leaflet.js?v=1.99.45-app",
   "./js/mqtt.min.js",
-  "./js/mqtt.min.js?v=1.99.44-app",
+  "./js/mqtt.min.js?v=1.99.45-app",
   "./js/mqtt-lite.js",
-  "./js/mqtt-lite.js?v=1.99.44-app",
+  "./js/mqtt-lite.js?v=1.99.45-app",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
@@ -31,12 +31,19 @@ const POLL_MS = 18000;
 
 let pollTimer = null;
 
+/* 1.99.45 : installation durcie — si l'ouverture du cache échoue
+   (stockage plein, quota iOS), on continue quand même vers skipWaiting()
+   sans pré-cache : un échec de stockage ne doit plus condamner
+   l'activation du nouveau service worker. Le fetch réseau-d'abord
+   servira les fichiers, et le cache se remplira ensuite. */
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
-    const cache = await caches.open(CACHE);
-    for (const u of SHELL) {
-      try { await cache.add(u); } catch (e) {}
-    }
+    try {
+      const cache = await caches.open(CACHE);
+      for (const u of SHELL) {
+        try { await cache.add(u); } catch (e) {}
+      }
+    } catch (e) {}
     await self.skipWaiting();
   })());
 });
@@ -52,9 +59,12 @@ self.addEventListener("install", (event) => {
    2 s après le message, et seulement la page de l'appli (racine /
    index.html). Le brouillon d'une fiche est enregistré à chaque frappe,
    donc un rechargement forcé ne perd qu'au plus la frappe en cours.
-   WindowClient.navigate() n'existe pas partout : on vérifie avant. */
+   WindowClient.navigate() n'existe pas partout : on vérifie avant.
+   1.99.45 : si navigate() manque, une notification unique propose
+   d'ouvrir l'appli (repli ci-dessous). */
 const updAckedIds = new Set();
 const updSeenIds = new Set();
+const updNotifiedIds = new Set(); /* 1.99.45 : notification de repli envoyée une seule fois par version */
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
@@ -76,12 +86,32 @@ self.addEventListener("activate", (event) => {
             try {
               if (!updSeenIds.has(c.id)) return; /* page chargée après l'activation : déjà neuve */
               if (updAckedIds.has(c.id)) return; /* elle s'en occupe elle-même */
-              if (typeof c.navigate !== "function") return;
               let p = "";
               try { p = new URL(c.url).pathname; } catch (e) {}
               if (p !== "/" && !p.endsWith("/index.html")) return;
-              const fresh = new URL("./index.html?t=" + Date.now(), c.url).href;
-              c.navigate(fresh);
+              if (typeof c.navigate === "function") {
+                const fresh = new URL("./index.html?t=" + Date.now(), c.url).href;
+                c.navigate(fresh);
+              } else if (!updNotifiedIds.has(c.id)) {
+                /* 1.99.45 : navigate() absent (vieux iOS) — on ne peut pas
+                   recharger la page de force ; une notification unique
+                   propose d'ouvrir l'appli, ce qui la relance à froid
+                   sous le nouveau service worker. Le gestionnaire
+                   notificationclick existant ouvre alors l'appli. */
+                updNotifiedIds.add(c.id);
+                var _np = null;
+                try {
+                  _np = self.registration.showNotification("Vydel", {
+                    body: "Nouvelle version installée — touchez pour l'ouvrir",
+                    icon: "./icons/icon-192.png",
+                    badge: "./icons/icon-192.png",
+                    tag: "vydel-update-1.99.45-app",
+                    renotify: false,
+                    data: { k: "", tab: "tournee" }
+                  });
+                } catch (e) {}
+                if (_np && _np.catch) _np.catch(function () {});
+              }
             } catch (e) {}
           });
           updSeenIds.clear();

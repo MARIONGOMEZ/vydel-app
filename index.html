@@ -9,15 +9,15 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Vydel">
   <meta name="description" content="Checklist Vydel pour IDEL. Pas un dossier médical.">
-  <meta name="tournee-version" content="1.99.53-app">
+  <meta name="tournee-version" content="1.99.54-app">
   <!-- Vydel v1 -->
   <title>Vydel</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="manifest" href="./manifest.json">
-  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png?v=1.99.53-app">
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=1.99.53-app">
-  <link rel="stylesheet" href="./css/leaflet.css?v=1.99.53-app">
-  <link rel="stylesheet" href="./css/app.css?v=1.99.53-app">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png?v=1.99.54-app">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=1.99.54-app">
+  <link rel="stylesheet" href="./css/leaflet.css?v=1.99.54-app">
+  <link rel="stylesheet" href="./css/app.css?v=1.99.54-app">
 </head>
 <body>
   <div id="app">
@@ -25,7 +25,7 @@
     <!-- CGU -->
     <section id="screen-cgu" class="screen" hidden>
       <div class="form-screen cgu-screen">
-        <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.53-app" alt="">
+        <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.54-app" alt="">
         <h1>Conditions d’utilisation</h1>
         <div class="cgu-body">
           <p>Vydel est une <strong>checklist de passages</strong> et un outil de relais entre les membres d’un même cabinet d’IDEL. Ce n’est <strong>pas un dossier médical</strong> ni un dossier de soins : il ne remplace ni le dossier du patient, ni le suivi par le médecin. Vydel ne pose aucun diagnostic et n’interprète aucune valeur.</p>
@@ -95,7 +95,7 @@
          comme pour « Démarrer l’essai de 14 jours » sur l’accueil -->
     <section id="screen-essai" class="screen" hidden>
       <div class="splash">
-        <img class="splash-icon" src="./icons/icon-192.png?v=1.99.53-app" alt="">
+        <img class="splash-icon" src="./icons/icon-192.png?v=1.99.54-app" alt="">
         <h1>Essai gratuit de 14 jours</h1>
         <p class="lede">Voici la nouvelle application Vydel : la checklist du jour pour IDEL. Essayez-la pendant 14 jours ; si elle vous plaît, vous pourrez souscrire à l’abonnement (14,99 € par mois).</p>
         <p class="hint">Vous allez créer votre propre cabinet, protégé par un PIN de 6 chiffres.</p>
@@ -108,13 +108,36 @@
     <!-- Accueil -->
     <section id="screen-welcome" class="screen" hidden>
       <div class="splash">
-        <img class="splash-icon" src="./icons/icon-192.png?v=1.99.53-app" alt="">
+        <img class="splash-icon" src="./icons/icon-192.png?v=1.99.54-app" alt="">
+        <div class="onb-progress" id="onb-progress-welcome" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+        <p class="onb-step" id="onb-step-welcome">Étape 1 sur 5</p>
+        <div id="onb-install" class="onb-install" hidden>
+          <h1 class="onb-h">Mettez Vydel sur votre écran d’accueil</h1>
+          <p class="lede">Une fois installée, l’appli s’ouvre en plein écran, comme les autres.</p>
+          <ol class="onb-taps" id="onb-ios">
+            <li><b>1</b><span><strong>Touchez Partager</strong><small>Le carré avec une flèche, en bas de Safari.</small></span></li>
+            <li><b>2</b><span><strong>« Sur l’écran d’accueil »</strong><small>Faites défiler la liste si besoin.</small></span></li>
+            <li><b>3</b><span><strong>Touchez « Ajouter »</strong><small>L’icône Vydel apparaît sur votre téléphone.</small></span></li>
+          </ol>
+          <div id="onb-android" hidden>
+            <p class="lede">Installez Vydel en un geste.</p>
+            <button type="button" class="btn btn-primary" id="btn-install" hidden>Installer l’appli</button>
+            <p class="onb-box"><strong>Le bouton ne s’affiche pas ?</strong><br>Dans Chrome : menu ⋮ → « Installer l’appli » (ou « Ajouter à l’écran d’accueil »).</p>
+          </div>
+          <p class="onb-note">Ensuite, <strong>ouvrez l’icône Vydel</strong> : la suite se fait depuis l’icône, pas depuis cette page.</p>
+          <button type="button" class="btn btn-primary" id="btn-onb-installed">J’ai ajouté l’icône</button>
+          <p class="onb-note onb-ok" id="onb-installed-msg" hidden>Parfait. Fermez cette page et ouvrez l’icône Vydel sur votre écran d’accueil : vous continuerez là-bas.</p>
+          <button type="button" class="linkish" id="btn-onb-noway">Je n’y arrive pas</button>
+          <p class="onb-or">Pas possible maintenant ? Vous pouvez aussi continuer ici :</p>
+        </div>
         <h1 id="welcome-title">Vydel</h1>
-        <p class="lede">Checklist du jour pour IDEL. Pas un dossier médical — uniquement le passage.</p>
-        <button type="button" class="btn btn-primary" id="btn-create">Démarrer l’essai de 14 jours</button>
-        <button type="button" class="btn btn-ghost" id="btn-join">Rejoindre avec une invitation</button>
-        <button type="button" class="btn btn-ghost" id="btn-install" hidden>Installer l’appli</button>
-        <p class="hint">iPhone : dans Safari, bouton Partager (carré avec une flèche) → Sur l’écran d’accueil → Ajouter. Android : Chrome → Installer.</p>
+        <p class="lede" id="welcome-lede">Checklist du jour pour IDEL. Pas un dossier médical — uniquement le passage.</p>
+        <div class="onb-choices">
+          <button type="button" class="onb-choice" id="btn-create"><strong>Je crée mon cabinet</strong><small>Essai gratuit de 14 jours. Vous serez l’administrateur du cabinet.</small></button>
+          <button type="button" class="onb-choice" id="btn-join"><strong>J’ai reçu une invitation</strong><small>Je rejoins le cabinet d’une collègue avec son lien ou son code.</small></button>
+        </div>
+        <p class="onb-box">Vous remplacez une collègue ? Choisissez « J’ai reçu une invitation » : il n’y a pas besoin de créer un cabinet.</p>
+        <button type="button" class="linkish" id="btn-souci-welcome">Un souci ?</button>
         <p class="hint copy" id="welcome-copy">© 2026 Orva Labs</p>
       </div>
     </section>
@@ -122,12 +145,13 @@
     <!-- Vos cabinets (plusieurs cabinets sur ce téléphone, avant le PIN) -->
     <section id="screen-cabs" class="screen" hidden>
       <div class="choix-wrap">
-        <img class="splash-icon" src="./icons/icon-192.png?v=1.99.53-app" alt="">
-        <h1>Vos cabinets</h1>
-        <p class="lede">Touchez le cabinet à ouvrir.</p>
+        <img class="splash-icon" src="./icons/icon-192.png?v=1.99.54-app" alt="">
+        <h1>Mes cabinets</h1>
+        <p class="lede">Touchez un cabinet pour l’ouvrir.</p>
         <div class="choix-list" id="cabs-list"></div>
         <button type="button" class="btn btn-ghost choix-create" id="btn-cabs-join">Rejoindre avec une invitation</button>
         <button type="button" class="btn btn-ghost choix-create" id="btn-cabs-create">Créer un nouveau cabinet</button>
+        <p class="onb-box">Chaque cabinet a son PIN et ses données, séparés des autres. Créer un cabinet démarre un nouvel essai de 14 jours (2 essais au plus par téléphone).</p>
         <p class="hint copy">© 2026 Orva Labs</p>
       </div>
     </section>
@@ -135,7 +159,9 @@
     <!-- Code PIN (création / confirmation / déverrouillage) -->
     <section id="screen-pin" class="screen" hidden>
       <div class="pin-wrap">
-        <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.53-app" alt="">
+        <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.54-app" alt="">
+        <div class="onb-progress" id="pin-onb" hidden aria-hidden="true"><span class="on"></span><span class="on"></span><span class="on"></span><span></span><span></span></div>
+        <p class="onb-step" id="pin-onb-step" hidden>Étape 3 sur 5 · Votre PIN</p>
         <h1 id="pin-cab-name">Vydel</h1>
         <p id="pin-title" class="lede">Code PIN</p>
         <p id="pin-hint" class="hint">4 à 6 chiffres, partagé entre associées.</p>
@@ -155,6 +181,7 @@
           <button type="button" data-k="0">0</button>
           <button type="button" data-k="ok" class="key-ok">OK</button>
         </div>
+        <p class="onb-box" id="pin-onb-note" hidden>Le PIN se donne <strong>en personne</strong>, jamais par message.</p>
         <button type="button" class="linkish" id="pin-back" hidden>Retour</button>
         <button type="button" class="linkish" id="btn-pin-forgot" hidden>PIN oublié ?</button>
         <button type="button" class="linkish" id="pin-switch" hidden>Changer de cabinet</button>
@@ -202,7 +229,7 @@
       <div class="app-head">
         <header class="topbar">
           <button type="button" class="icon-btn" id="btn-menu" aria-label="Menu">
-            <img class="topbar-logo" src="./icons/icon-192.png?v=1.99.53-app" alt="">
+            <img class="topbar-logo" src="./icons/icon-192.png?v=1.99.54-app" alt="">
           </button>
           <div class="topbar-title">
             <div class="topbar-brand">
@@ -220,6 +247,7 @@
           <span id="topbar-count-short" class="topbar-count-short" hidden></span>
           <button type="button" id="sync-pill" class="sync-pill sync-ok" hidden aria-label="Synchronisé">Synchronisé</button>
         </header>
+        <button type="button" class="cab-pill" id="cab-pill" hidden aria-label="Changer de cabinet"><span class="cab-pill-dot" id="cab-pill-dot"></span><span id="cab-pill-name"></span> ▾</button>
         <div class="search-row" id="search-row">
           <input id="search" type="search" placeholder="Rechercher un patient…" autocomplete="off" enterkeyhint="search">
           <div class="scope-row" id="scope-row">
@@ -303,10 +331,14 @@
         <button type="button" class="banner-x" id="share-dismiss" aria-label="Fermer">×</button>
       </div>
       <div id="pane-tournee" class="pane">
-        <div id="onb-card" class="onb-card" hidden>
-          <p><strong>Votre tournée est vide</strong><br>Ajoutez votre premier patient : prénom, nom, jours de passage.</p>
-          <button type="button" class="linkish" id="btn-guide-card">Guide de démarrage : installer, PIN, invitations…</button>
+        <div id="onb-card" class="onb-card onb-ready" hidden>
+          <p class="onb-step">Étape 5 sur 5 · Terminé</p>
+          <div class="onb-ready-head"><span class="onb-big-check" aria-hidden="true">✓</span><p><strong>Votre cabinet est prêt</strong><br>Plus qu’un pas : votre premier patient (prénom, nom, jours de passage).</p></div>
+          <ul class="onb-checks" id="onb-checks"></ul>
           <button type="button" class="btn btn-primary" id="btn-onb-card">Ajouter un patient</button>
+          <button type="button" class="btn btn-ghost" id="btn-onb-invite">Inviter un remplaçant (facultatif)</button>
+          <button type="button" class="linkish" id="btn-guide-card">Guide de démarrage : installer, PIN, invitations…</button>
+          <button type="button" class="linkish" id="btn-souci-card">J’ai besoin d’aide</button>
         </div>
         <section id="tx-resume" class="tx-resume" hidden></section>
 
@@ -609,6 +641,7 @@
         <button type="button" class="btn btn-ghost" id="btn-tuto">Mode d’emploi</button>
         <button type="button" class="btn btn-ghost" id="btn-feedback">Question SAV</button>
         <button type="button" class="btn btn-ghost" id="btn-import-open">Importer mes patients</button>
+        <button type="button" class="btn btn-ghost" id="btn-souci-menu">Un souci ?</button>
       </details>
       <details id="menu-donnees" class="menu-archives menu-fold">
         <summary>Données et conditions</summary>
@@ -655,7 +688,7 @@
   <!-- Fin d’essai (1.99.8) : appli bloquée, export des données 30 jours, abonnement -->
   <div id="modal-essai-fin" class="modal modal-center modal-essai" hidden>
     <div class="sheet" role="dialog" aria-labelledby="essai-fin-title">
-      <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.53-app" alt="">
+      <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.54-app" alt="">
       <h2 id="essai-fin-title">Votre essai de 14 jours est terminé</h2>
       <p id="essai-fin-text" class="hint"></p>
       <button type="button" class="btn btn-primary" id="btn-essai-fin-sub">Souscrire — 14,99 € par mois</button>
@@ -716,6 +749,7 @@
       <h3 class="membres-h">Inviter un remplaçant</h3>
       <p class="hint" id="remp-count"></p>
       <p class="hint">Génère une invitation à envoyer (WhatsApp, SMS…). Le PIN se donne en personne, jamais dans le message.</p>
+      <p class="onb-box invite-ttl-note" id="invite-ttl-note">L’invitation est valable <strong>10 minutes</strong>. Passé ce délai, elle s’annule toute seule et la place est libérée : envoyez-la quand la personne est disponible.</p>
       <label for="invite-for" class="invite-for-label">Pour qui ? (facultatif)</label>
       <input id="invite-for" maxlength="24" autocomplete="off" autocapitalize="words" placeholder="Prénom (ex. Léa)">
       <label for="invite-role" class="invite-for-label">Rôle</label>
@@ -725,13 +759,21 @@
       </select>
       <button type="button" class="btn btn-primary" id="btn-invite">Créer une invitation</button>
       <p id="invite-error" class="error" hidden></p>
+      <div id="invite-timer" class="invite-timer" hidden>
+        <p class="invite-timer-row"><span class="invite-timer-badge" id="invite-timer-txt">Valable encore 10:00</span></p>
+        <div class="invite-timer-bar" aria-hidden="true"><span id="invite-timer-bar"></span></div>
+        <p class="hint" id="invite-timer-hint">Elle s’annule toute seule si la personne ne l’utilise pas à temps.</p>
+      </div>
       <p id="invite-preview" class="invite-preview" hidden></p>
       <div class="row-btns" id="invite-actions" hidden>
         <button type="button" class="btn btn-ghost" id="btn-invite-copy">Copier</button>
         <button type="button" class="btn btn-primary" id="btn-invite-share">Envoyer</button>
       </div>
+      <p class="onb-box" id="invite-pin-note" hidden>Donnez le PIN <strong>en personne</strong>, pas dans le message.</p>
+      <button type="button" class="btn btn-ghost btn-danger-ghost" id="btn-invite-cancel" hidden>Annuler l’invitation</button>
       <div id="invite-list" class="invite-list"></div>
       <h3 class="membres-h" id="role-h" hidden>Arrivées : associés et remplaçants</h3>
+      <p class="hint" id="role-h-hint" hidden>Vous pouvez changer d’avis à tout moment : « Une erreur avec … ? » sous chaque personne.</p>
       <div id="role-list" class="staff-list" hidden></div>
       <h3 class="membres-h">Personnes</h3>
       <div id="staff-list" class="staff-list"></div>
@@ -742,13 +784,50 @@
   <!-- 1.99.12 : arrivée dans un cabinet — remplaçant en attente de validation, associé en attente de paiement -->
   <div id="modal-role" class="modal modal-center modal-essai" hidden>
     <div class="sheet" role="dialog" aria-labelledby="role-title">
-      <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.53-app" alt="">
+      <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.54-app" alt="">
       <h2 id="role-title">En attente de validation</h2>
       <p id="role-text" class="hint"></p>
       <p id="role-error" class="error" hidden></p>
       <button type="button" class="btn btn-primary" id="btn-role-pay" hidden>Payer 14,99 € par mois</button>
+      <ul class="onb-checks" id="role-steps" hidden></ul>
       <button type="button" class="btn btn-ghost" id="btn-role-check">Vérifier</button>
+      <button type="button" class="btn btn-ghost" id="btn-role-wrong" hidden>J’ai choisi le mauvais rôle</button>
+      <button type="button" class="linkish" id="btn-role-help" hidden>J’ai besoin d’aide</button>
       <button type="button" class="btn btn-ghost btn-small" id="btn-role-lock">Fermer le cabinet</button>
+    </div>
+  </div>
+
+  <!-- 1.99.54 : « Un souci ? » -->
+  <div id="modal-souci" class="modal" hidden>
+    <div class="sheet" role="dialog" aria-labelledby="souci-title">
+      <h2 id="souci-title">Un souci ?</h2>
+      <p class="hint">Choisissez le plus proche. La réponse s’affiche ici, en deux lignes.</p>
+      <div id="souci-list" class="onb-list"></div>
+      <button type="button" class="btn btn-ghost" id="btn-souci-close">Fermer</button>
+    </div>
+  </div>
+
+  <!-- 1.99.54 : « Une erreur avec … ? » -->
+  <div id="modal-erreur" class="modal" hidden>
+    <div class="sheet" role="dialog" aria-labelledby="erreur-title">
+      <h2 id="erreur-title">Une erreur ?</h2>
+      <p class="hint">Choisissez ce qui s’est passé. Rien n’est effacé sans votre accord.</p>
+      <div id="erreur-list" class="onb-list"></div>
+      <button type="button" class="btn btn-ghost" id="btn-erreur-close">Fermer</button>
+    </div>
+  </div>
+
+  <!-- 1.99.54 : renommer un cabinet (sur ce téléphone) -->
+  <div id="modal-cab-rename" class="modal modal-center" hidden>
+    <div class="sheet" role="dialog" aria-labelledby="cab-rename-title">
+      <h2 id="cab-rename-title">Renommer le cabinet</h2>
+      <p class="hint">Le nouveau nom s’affiche seulement sur ce téléphone.</p>
+      <label for="cab-rename-input">Nom</label>
+      <input id="cab-rename-input" maxlength="28" autocomplete="off" placeholder="Ex. Cabinet du Port">
+      <div class="row-btns">
+        <button type="button" class="btn btn-primary" id="btn-cab-rename-ok">Enregistrer</button>
+        <button type="button" class="btn btn-ghost" id="btn-cab-rename-no">Annuler</button>
+      </div>
     </div>
   </div>
 
@@ -1033,10 +1112,15 @@
   <!-- Prénom (ce téléphone) -->
   <div id="modal-prenom" class="modal" hidden>
     <div class="sheet" role="dialog" aria-labelledby="prenom-title">
+      <div id="prenom-onb" hidden><div class="onb-progress" aria-hidden="true"><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span></span></div><p class="onb-step">Étape 4 sur 5 · Vous</p></div>
       <h2 id="prenom-title">Mon prénom</h2>
       <p class="hint" id="prenom-hint">Affiché dans le fil du cabinet, sur ce téléphone.</p>
       <label for="f-display-name">Prénom</label>
       <input id="f-display-name" maxlength="24" placeholder="Prénom" autocomplete="given-name">
+      <div id="prenom-rec" class="onb-rec" hidden>
+        <p><strong>Votre code de secours</strong><br>Si vous oubliez le PIN, il permet d’en choisir un nouveau. À noter une fois, en 30 secondes.</p>
+        <button type="button" class="btn btn-ghost" id="btn-prenom-rec">Enregistrer et noter mon code</button>
+      </div>
       <div class="row-btns">
         <button type="button" class="btn btn-primary" id="btn-save-prenom">Enregistrer</button>
         <button type="button" class="btn btn-ghost" id="btn-cancel-prenom">Annuler</button>
@@ -1160,13 +1244,13 @@
 
 <div id="toast" class="toast" hidden role="status"></div>
 
-  <script src="./js/leaflet.js?v=1.99.53-app"></script>
-  <script src="./js/mqtt.min.js?v=1.99.53-app"></script>
-  <script src="./js/mqtt-lite.js?v=1.99.53-app"></script>
-  <script src="./js/import.js?v=1.99.53-app"></script>
-  <script src="./js/app.js?v=1.99.53-app" defer></script>
-  <script src="./js/drag-reorder.js?v=1.99.53-app" defer></script>
-  <script src="./js/photo-sync.js?v=1.99.53-app" defer></script>
+  <script src="./js/leaflet.js?v=1.99.54-app"></script>
+  <script src="./js/mqtt.min.js?v=1.99.54-app"></script>
+  <script src="./js/mqtt-lite.js?v=1.99.54-app"></script>
+  <script src="./js/import.js?v=1.99.54-app"></script>
+  <script src="./js/app.js?v=1.99.54-app" defer></script>
+  <script src="./js/drag-reorder.js?v=1.99.54-app" defer></script>
+  <script src="./js/photo-sync.js?v=1.99.54-app" defer></script>
 </body>
 </html>
 

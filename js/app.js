@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.53-app";
+  var APP_VER = "1.99.54-app";
   var CGU_VER = "12"; /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -756,6 +756,7 @@
       if ($(s)) $(s).hidden = s !== id;
     });
     if (id === "screen-join") syncJoinRole();
+    if (id === "screen-welcome") { try { renderWelcomeOnb(); } catch (eW) {} }
   }
   /* 1.99.25 : « Rejoindre » en deux temps : d’abord le PIN (et le lien), le choix du rôle apparaît ensuite */
   function syncJoinRole() {
@@ -782,6 +783,7 @@
       if (i < pinBuf.length) s.className = "on";
       el.appendChild(s);
     }
+    try { onbPinSync(); } catch (eO) {}
   }
 
   function openPin(mode, title, hint) {
@@ -1596,6 +1598,7 @@
     return hit;
   }
   function cabLabel(c) {
+    if (c && c.nick) return c.nick; /* 1.99.54 : nom choisi sur ce téléphone (« Renommer ») */
     if (c && c.name) return c.name;
     if (c && c.id === CAB_MAIN) return "Votre cabinet";
     return c && c.kind === "creation" ? "Nouveau cabinet" : "Autre cabinet";
@@ -1621,6 +1624,7 @@
       c.name = nm;
     });
     try { localStorage.setItem(LS_ACTIVE, CAB_BOUND); } catch (e) {}
+    try { renderCabPill(); } catch (eP) {}
   }
 
   function renderCabList() {
@@ -1648,7 +1652,7 @@
       b.appendChild(sw);
       b.appendChild(tx);
       b.addEventListener("click", function () { pickCab(c.id); });
-      box.appendChild(b);
+      box.appendChild(onbCabRow(b, c));
     });
   }
   function showCabList() {
@@ -2134,6 +2138,11 @@
      rien ouvrir (il n’a pas « a »). Les liens « #vj= » déjà envoyés restent acceptés (usage unique dans le cabinet). */
   var INV_ITERS = 600000;
   var INV_TTL_MS = 48 * 3600000;
+  /* 1.99.54 : une invitation non utilisée s’annule toute seule 10 minutes après son envoi (création du lien).
+     Le relais reçoit la même durée (ttl) : passé ce délai, il ne rend plus la clé, même avec le bon PIN.
+     Côté téléphone qui rejoint, une marge de 2 minutes couvre les horloges un peu décalées. */
+  var INV_LIVE_MS = 10 * 60000;
+  var INV_SKEW_MS = 2 * 60000;
   var LS_INV_CLAIM = "tournee.invClaim";
   function hexOf(bytes) {
     var u = new Uint8Array(bytes), t = "";
@@ -2162,13 +2171,14 @@
     if (!inv.vi) {
       var ck0;
       try { ck0 = await unwrapWithPin(inv.w, pin); } catch (eW) { ep = new Error("pin"); ep.code = "pin"; throw ep; }
-      return { ckRaw: ck0, inv: inv };
+      return { ckRaw: ck0, inv: inv, at: Date.now() };
     }
     var h = hexOf(await crypto.subtle.digest("SHA-256", inv.id));
     var ip = await invParts(pin, inv.a);
     var b = null, cached = null;
     try { cached = JSON.parse(localStorage.getItem(LS_INV_CLAIM) || "null"); } catch (eC) { cached = null; }
-    if (cached && cached.h === h && Date.now() - (cached.at || 0) < INV_TTL_MS) b = cached.b;
+    var claimAt = Date.now();
+    if (cached && cached.h === h && Date.now() - (cached.at || 0) < INV_TTL_MS) { b = cached.b; claimAt = Number(cached.at) || claimAt; }
     if (!b) {
       if (!RELAIS_HTTP) throw joinErr("net");
       var r, j = null;
@@ -2188,7 +2198,7 @@
     if (!o || !/^[0-9a-f]{32}$/.test(String(o.t || "")) || !o.k) throw joinErr("key");
     var ckRaw = unb64(o.k);
     relaisRemember(String(o.t), ckRaw);
-    return { ckRaw: ckRaw, inv: { topic: String(o.t), code: normInviteCode(o.c), vi: true } };
+    return { ckRaw: ckRaw, inv: { topic: String(o.t), code: normInviteCode(o.c), vi: true }, at: claimAt };
   }
 
   async function makeInviteLink(code) {
@@ -2198,7 +2208,7 @@
       var a = crypto.getRandomValues(new Uint8Array(32));
       var ip = await invParts(sessionPin, a);
       var blob = await sealBytes(new TextEncoder().encode(JSON.stringify({ t: secu.topic, k: b64(secu.ckRaw), c: normInviteCode(code) })), ip.k);
-      var res = await invPost("/inv/new", { h: hexOf(await crypto.subtle.digest("SHA-256", id)), v: ip.v, b: JSON.stringify(blob) });
+      var res = await invPost("/inv/new", { h: hexOf(await crypto.subtle.digest("SHA-256", id)), v: ip.v, b: JSON.stringify(blob), ttl: INV_LIVE_MS });
       if (!res.ok) throw joinErr("net");
       var linkVi = appBaseUrl() + "#vi=" + b64url(id) + "." + b64url(a);
       var scNew = "";
@@ -2214,7 +2224,7 @@
   }
 
   /* —— Code court d’invitation (1.99.20 / 1.99.31) ——
-     Même invitation que le lien, sous une forme qu’on tape : 8 caractères sans ambiguïté (pas de I, O, 0, 1), 48 h, usage unique
+     Même invitation que le lien, sous une forme qu’on tape : 8 caractères sans ambiguïté (pas de I, O, 0, 1), 10 minutes depuis la 1.99.54 (48 h avant), usage unique
      (l’usage unique et les 5 essais de PIN restent ceux de /inv/claim). Le relais ne voit jamais le code : il garde
      « identifiant + sel du lien » chiffrés avec une clé tirée du code (PBKDF2 600 000 tours), rangés sous l’empreinte de ce même code. */
   var SC_ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -2243,7 +2253,7 @@
     var code = randomShortCode();
     var sp = await scParts(code);
     var w = await sealBytes(concat(id, a), sp.k);
-    var res = await invPost("/inv/sc/new", { s: sp.s, w: JSON.stringify(w) });
+    var res = await invPost("/inv/sc/new", { s: sp.s, w: JSON.stringify(w), ttl: INV_LIVE_MS });
     return res.ok ? code : "";
   }
   async function scResolve(codeNorm) {
@@ -2288,7 +2298,7 @@
   }
   function joinInviteErrMsg(e) {
     var c = e && e.code;
-    if (c === "scgone") return "Ce code n’est plus valable : 48 h dépassées ou déjà utilisé. Demandez-en un nouveau à la personne qui vous a invité(e).";
+    if (c === "scgone") return "Ce code n’est plus valable : 10 minutes dépassées ou déjà utilisé. Demandez-en un nouveau à la personne qui vous a invité(e).";
     if (c === "sclimit") return "Trop d’essais de code depuis ce réseau aujourd’hui. Collez plutôt le lien d’invitation, ou réessayez demain.";
     if (c === "badinv") return "Invitation non reconnue. Collez le lien complet, ou tapez le code à 8 caractères (lettres et chiffres) du message d’invitation.";
     return JOIN_MSG[c] || JOIN_MSG.other;
@@ -2348,13 +2358,21 @@
     });
   }
 
+  function inviteExpiredErr() { var e = new Error("expired"); e.code = "expired"; return e; }
+  /* Invitation (état du cabinet) ouverte trop tard : plus de 10 minutes entre son envoi et l’ouverture du lien. */
+  function inviteTooLate(inv, at) {
+    if (!inv || inv.usedAt) return false;
+    var t = Math.max(inviteLinkAt(inv), Number(inv.linkAt) || 0, Number(inv.lastSentAt) || 0, Number(inv.createdAt) || 0);
+    return t > 0 && (Number(at) - t) > INV_LIVE_MS + INV_SKEW_MS;
+  }
+  var INVITE_EXPIRED_MSG = "Cette invitation n’est plus valable : une invitation vaut 10 minutes après son envoi, puis elle s’annule toute seule. Demandez à la personne qui vous a invité(e) de vous réinviter : c’est un seul geste de son côté.";
   function inviteRefused() {
     var e = new Error("used");
     e.code = "used";
     return e;
   }
 
-  var INVITE_REFUSED_MSG = "Cette invitation a déjà servi ou n’est plus valable. Demandez-en une nouvelle à un administrateur du cabinet. Si le lien vient d’être créé : la personne qui l’a envoyé ouvre Vydel avec Internet quelques secondes, puis réessayez.";
+  var INVITE_REFUSED_MSG = "Cette invitation a déjà servi ou n’est plus valable (une invitation vaut 10 minutes après son envoi, une seule fois). Demandez à la personne qui vous a invité(e) de vous réinviter. Si le lien vient d’être créé : la personne qui l’a envoyé ouvre Vydel avec Internet quelques secondes, puis réessayez.";
   /* 1.99.4 : causes distinguées quand on rejoint avec une invitation */
   var JOIN_MSG = {
     net: "Impossible de rejoindre : aucun relais Vydel joignable depuis ce téléphone. Vérifiez Internet (essayez en 4G si vous êtes en Wi-Fi), puis réessayez.",
@@ -2516,7 +2534,10 @@
     var data;
     try { data = normState(await decryptEnvelope(env, ck)); } catch (eD) { throw joinErr("key"); }
     /* Usage unique : rien n’est enregistré sur ce téléphone si l’invitation est absente, utilisée ou révoquée. */
-    if (!findLiveInvite(data, inv.code)) { invClaimClear(); throw inviteRefused(); }
+    var liveHit = findLiveInvite(data, inv.code);
+    if (!liveHit) { invClaimClear(); throw inviteRefused(); }
+    /* 1.99.54 : invitation ouverte plus de 10 minutes après son envoi → refusée ici aussi (le relais la refuse déjà). */
+    if (inviteTooLate(liveHit, opened.at || Date.now())) { invClaimClear(); throw inviteExpiredErr(); }
     if (occupied) {
       var m2side = { v: 2, topic: inv.topic, at: (data.secu && data.secu.at) || Date.now(), wrap: await wrapWithPin(ckRaw, pin), old: null, closed: true };
       var metaSide = { salt: b64(crypto.getRandomValues(new Uint8Array(16))), pinHash: "", blobId: inv.topic, blobUrl: "mqtt:" + inv.topic, shareOk: true };
@@ -3515,6 +3536,8 @@
         if (!(eI && (eI.code === "same" || eI.code === "added"))) stopMqtt();
         err.textContent = (eI && eI.code === "pin")
           ? "PIN incorrect pour cette invitation." + (eI.left ? " Encore " + eI.left + " essai" + (eI.left > 1 ? "s" : "") + " avec ce lien." : "")
+          : (eI && eI.code === "expired")
+            ? INVITE_EXPIRED_MSG
           : (eI && eI.code === "used")
             ? INVITE_REFUSED_MSG
             : (eI && eI.code === "same")
@@ -5787,11 +5810,11 @@
   function inviteLinkAt(inv) {
     return Number((inv && (inv.linkAt || inv.lastSentAt || inv.createdAt)) || 0);
   }
-  /* Lien #vi= : valable 48 h côté relais. Une invitation en attente au-delà ne compte plus pour la limite des remplaçants. */
+  /* Lien #vi= : 1.99.54 → valable 10 minutes (ttl envoyé au relais, qui garde 48 h au plus). Une invitation en attente au-delà ne compte plus pour la limite des remplaçants. */
   function isInviteExpired(inv) {
     if (!inv || inv.usedAt || inv.revokedAt) return false;
     var t = inviteLinkAt(inv);
-    return t > 0 && (nowMs() - t) > INV_TTL_MS;
+    return t > 0 && (nowMs() - t) > INV_LIVE_MS;
   }
   function markInviteLinkAt(code) {
     code = normInviteCode(code);
@@ -5808,9 +5831,9 @@
     var pin = "Puis tape le PIN du cabinet. Le PIN se donne en personne, pas par message.";
     if (link) {
       var vi = link.indexOf("#vi=") !== -1;
-      return "Vydel — invitation\n\nOuvre ton appli Vydel, touche « Rejoindre avec une invitation », puis colle ce lien" + (sc ? " ou tape ce code" : "") + " :\n" + link + (sc ? "\nCode : " + fmtShortCode(sc) : "") + (vi ? "\nInvitation valable 48 h, une seule fois." : "") + "\n\nTu n’as pas encore l’appli ? Touche le lien pour l’ouvrir.\n" + pin + (sc ? "" : "\nInvitation : " + code);
+      return "Vydel — invitation\n\nOuvre ton appli Vydel, touche « J’ai reçu une invitation » (ou « Rejoindre avec une invitation »), puis colle ce lien" + (sc ? " ou tape ce code" : "") + " :\n" + link + (sc ? "\nCode : " + fmtShortCode(sc) : "") + (vi ? "\nInvitation valable 10 minutes, une seule fois : passé ce délai, elle s’annule toute seule." : "") + "\n\nTu n’as pas encore l’appli ? Touche le lien pour l’ouvrir.\n" + pin + (sc ? "" : "\nInvitation : " + code);
     }
-    return "Vydel — invitation\n\nOuvre ton appli Vydel, touche « Rejoindre avec une invitation », puis tape le PIN du cabinet. Le PIN se donne en personne, pas par message.\nAppli : " + inviteAppUrl() + "\nInvitation : " + code;
+    return "Vydel — invitation\n\nOuvre ton appli Vydel, touche « J’ai reçu une invitation » (ou « Rejoindre avec une invitation »), puis tape le PIN du cabinet. Le PIN se donne en personne, pas par message.\nAppli : " + inviteAppUrl() + "\nInvitation : " + code;
   }
 
   var lastInviteCode = "";
@@ -6256,8 +6279,8 @@
     var r = myRole() || {};
     var ttl = $("role-title"), txt = $("role-text"), pay = $("btn-role-pay");
     if (g === "wait") {
-      ttl.textContent = "En attente de validation";
-      txt.textContent = "Vous avez indiqué être remplaçant(e). L’administrateur du cabinet doit valider votre accès dans « Personnes du cabinet ». En attendant, la tournée n’est pas visible sur ce téléphone.";
+      ttl.textContent = "Vous y êtes presque" + (localDisplayName() ? ", " + localDisplayName() : "");
+      txt.textContent = onbAdminName() + " doit valider votre accès (Personnes du cabinet). En attendant, la tournée n’est pas visible sur ce téléphone. Vous pouvez fermer l’appli et revenir plus tard.";
     } else if (g === "no") {
       ttl.textContent = "Accès non validé";
       txt.textContent = "L’administrateur du cabinet n’a pas validé votre accès comme remplaçant(e). Rapprochez-vous de lui.";
@@ -6276,6 +6299,7 @@
     }
     if (pay) pay.hidden = !(g === "pay" || g === "ended");
     if ($("btn-role-check")) $("btn-role-check").textContent = (g === "pay" || g === "ended") ? "Déjà payé ? Vérifier" : "Vérifier";
+    try { onbRoleSync(g); } catch (eR) {}
   }
   /* Place d’associé sur le serveur (créée une fois, partagée dans l’état chiffré du cabinet). */
   /* 1.99.16 : preuve de place (sk), remise par le serveur au seul téléphone qui crée la place ; gardée sur CE téléphone
@@ -6405,6 +6429,7 @@
         if (r.role === "remp" && r.st === "no") b("Retirer", "btn-danger", function () { removePerson(r.name); }); /* 1.99.49 */
         if (r.role === "assoc" && !((Number(r.paidUntil) || 0) > Date.now())) b("Passer remplaçant", "btn-ghost", function () { toRemp(r.name); });
         row.appendChild(acts);
+        onbErrLink(row, r.name);
       }
       box.appendChild(row);
     });
@@ -7085,7 +7110,7 @@
     ensureTx();
     var token = randomInvite();
     var label = String(($("invite-for") && $("invite-for").value) || "").replace(/\s+/g, " ").trim().slice(0, 24);
-    var rec = { code: token, createdAt: Date.now(), usedAt: null, v: 2 };
+    var rec = { code: token, createdAt: nowMs(), usedAt: null, v: 2 };
     if (label) rec.label = label;
     if (invRole === "assoc") rec.role = "assoc"; /* 1.99.12 : invitation d’associé (hors limite des remplaçants) */
     state.invites.push(rec);
@@ -7187,15 +7212,15 @@
   function liveInvites() {
     ensureTx();
     return (state.invites || []).filter(function (inv) {
-      return inv && inv.code && !inv.usedAt && !inv.revokedAt && !isLegacyInvite(inv);
+      return inv && inv.code && !inv.usedAt && !inv.revokedAt && !isLegacyInvite(inv) && !isInviteExpired(inv);
     }).sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
   }
 
   function pastInvites() {
     ensureTx();
     return (state.invites || []).filter(function (inv) {
-      return inv && inv.code && (inv.usedAt || inv.revokedAt) && !isGhostInvite(inv);
-    }).sort(function (a, b) { return (b.usedAt || b.revokedAt || 0) - (a.usedAt || a.revokedAt || 0); });
+      return inv && inv.code && (inv.usedAt || inv.revokedAt || (isInviteExpired(inv) && !isExpiredRecent(inv))) && !isGhostInvite(inv);
+    }).sort(function (a, b) { return inviteEndAt(b) - inviteEndAt(a); });
   }
 
   function revokeInvite(code) {
@@ -7229,9 +7254,10 @@
     who.className = "invite-who" + (inv.label ? "" : " invite-who-none");
     who.textContent = (inv.label || "Sans nom") + (inv.role === "assoc" ? " · associé(e)" : "");
     var st = document.createElement("span");
-    var expired = !past && isInviteExpired(inv);
+    var expired = isInviteExpired(inv);
     st.className = "invite-state " + (inv.usedAt ? "is-used" : inv.revokedAt ? "is-revoked" : expired ? "is-revoked" : "is-wait");
-    st.textContent = inv.usedAt ? "Utilisée le " + inviteDateLabel(inv.usedAt) : inv.revokedAt ? "Révoquée" : expired ? "Expirée, à renvoyer" : "En attente";
+    st.textContent = inv.usedAt ? "Utilisée le " + inviteDateLabel(inv.usedAt) : inv.revokedAt ? (inv.reinvAt ? "Expirée, réinvitée" : "Révoquée") : expired ? "Expirée, place libérée" : "En attente · " + inviteLeftLabel(inv);
+    if (!inv.usedAt && !inv.revokedAt && !expired) { st.setAttribute("data-inv-code", inv.code); st.classList.add("invite-left"); }
     head.appendChild(who);
     head.appendChild(st);
     var code = document.createElement("p");
@@ -7247,7 +7273,10 @@
     card.appendChild(head);
     card.appendChild(code);
     card.appendChild(meta);
-    if (!past) {
+    if (!inv.usedAt && !inv.revokedAt && expired) {
+      if (!past) { card.classList.add("invite-card-expired"); onbExpiredActs(card, inv); }
+    } else if (!past) {
+      onbInviteSteps(card, inv);
       var acts = document.createElement("div");
       acts.className = "invite-acts";
       var btn = document.createElement("button");
@@ -7288,6 +7317,7 @@
       acts2.appendChild(free);
       card.appendChild(acts2);
     }
+    if (past && inv.usedAt && inv.usedBy) onbErrLink(card, inv.usedBy);
     return card;
   }
 
@@ -7306,6 +7336,11 @@
       box.appendChild(empty);
     }
     list.forEach(function (inv) { box.appendChild(inviteCard(inv, false)); });
+    expiredRecentInvites().forEach(function (inv) { box.appendChild(inviteCard(inv, false)); });
+    var ttlFoot = document.createElement("p");
+    ttlFoot.className = "hint invite-ttl-foot";
+    ttlFoot.textContent = "Une invitation non utilisée s’annule toute seule 10 minutes après son envoi, et ne compte plus dans la limite de 2 remplaçants. Les invitations expirées passent dans l’historique : la liste reste courte.";
+    box.appendChild(ttlFoot);
     var past = pastInvites().slice(0, 15);
     if (past.length) {
       var det = document.createElement("details");
@@ -8112,6 +8147,8 @@
         if (inv.lastSentAt) prev.lastSentAt = inv.lastSentAt;
         if (inv.v === 2) prev.v = 2;
         if (inv.role === "assoc") prev.role = "assoc"; /* 1.99.12 : invitation d’associé */
+        if (inv.linkAt) prev.linkAt = inv.linkAt; /* 1.99.54 : date du lien (décompte de 10 minutes) */
+        if (inv.reinvAt) prev.reinvAt = inv.reinvAt;
         return;
       }
       if (inv.v === 2) prev.v = 2;
@@ -8125,6 +8162,8 @@
         if (inv.usedBy) prev.usedBy = inv.usedBy; else delete prev.usedBy;
       } else if (inv.usedAt && inv.usedAt === prev.usedAt && inv.usedBy && !prev.usedBy) prev.usedBy = inv.usedBy; /* 1.99.12 : prénom connu après l’arrivée */
       if (inv.revokedAt && (!prev.revokedAt || inv.revokedAt < prev.revokedAt)) prev.revokedAt = inv.revokedAt;
+      if ((inv.linkAt || 0) > (prev.linkAt || 0)) prev.linkAt = inv.linkAt;
+      if (inv.reinvAt && !prev.reinvAt) prev.reinvAt = inv.reinvAt;
     });
     return Object.keys(map).map(function (k) { return map[k]; });
   }
@@ -8806,6 +8845,7 @@
     // Ouvert depuis l'icône installée : les deux boutons sont toujours masqués.
     if (btn) btn.hidden = standalone;
     if (welcome) welcome.hidden = standalone || !(deferredInstall || isIosDevice());
+    try { if ($("screen-welcome") && !$("screen-welcome").hidden) renderWelcomeOnb(); } catch (eW) {}
   }
   function showInstallBanner() {
     if ($("install-banner")) $("install-banner").hidden = true;
@@ -9389,7 +9429,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.53-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.54-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -9585,6 +9625,7 @@
     if (inp) inp.value = localDisplayName();
     if ($("modal-menu")) $("modal-menu").hidden = true;
     if ($("modal-prenom")) $("modal-prenom").hidden = false;
+    try { onbPrenomSync(); } catch (eO) {}
     if (inp) setTimeout(function () { try { inp.focus(); } catch (e) {} }, 80);
   }
 
@@ -15391,6 +15432,7 @@
     if (on && livingPatients().length) { lsSet(LS_ONB_CARD, ""); on = false; }
     renderRecTodo();
     el.hidden = !(on && currentTab === "tournee");
+    try { if (on) renderOnbChecks(); } catch (eC) {}
   }
 
   /* 1.99.25 : sur un téléphone sans cabinet, ni invitation, ni lien d’essai : l’accueil d’abord (« Démarrer l’essai de 14 jours »),
@@ -15403,4 +15445,396 @@
   } else {
     continueAfterCgu();
   }
+
+  /* —— 1.99.54 : installation et prise en main guidées (maquettes validées par Fabien le 9 décembre 2026) ——
+     Accueil en étapes (installer d’abord, sans empêcher de continuer dans le navigateur), choix « créer / invitation »,
+     PIN et prénom avec code de secours, carte « Votre cabinet est prêt », invitation de 10 minutes avec décompte,
+     « Réinviter » en un geste, « Une erreur avec … ? », « Un souci ? », « Mes cabinets » avec « Renommer » et pastille. */
+  var ONB_VAPP = true;
+  function onbShow(id, on) { var e = $(id); if (e) e.hidden = !on; }
+  function onbIsAndroid() { return /Android/i.test(navigator.userAgent || ""); }
+  function invByCode(code) {
+    var hit = null;
+    ((state && state.invites) || []).forEach(function (x) { if (!hit && x && x.code === code) hit = x; });
+    return hit;
+  }
+  function inviteEndAt(inv) {
+    if (!inv) return 0;
+    var t = inviteLinkAt(inv);
+    return Number(inv.usedAt || inv.revokedAt || (t ? t + INV_LIVE_MS : 0)) || 0;
+  }
+  function isExpiredRecent(inv) {
+    return !!inv && !inv.usedAt && !inv.revokedAt && isInviteExpired(inv) && (nowMs() - inviteEndAt(inv)) < 86400000;
+  }
+  function expiredRecentInvites() {
+    return ((state && state.invites) || []).filter(function (x) {
+      return x && x.code && !isLegacyInvite(x) && isExpiredRecent(x);
+    }).sort(function (a, b) { return inviteEndAt(b) - inviteEndAt(a); });
+  }
+  function inviteLeftMs(inv) { return Math.min(INV_LIVE_MS, Math.max(0, inviteLinkAt(inv) + INV_LIVE_MS - nowMs())); } /* horloge en avance : jamais plus de 10:00 */
+  function inviteLeftLabel(inv) {
+    var ms = inviteLeftMs(inv), m = Math.floor(ms / 60000), s = Math.floor((ms % 60000) / 1000);
+    return m + ":" + (s < 10 ? "0" : "") + s;
+  }
+  function onbLi(ul, label, st, act) {
+    var li = document.createElement("li");
+    li.className = "onb-li is-" + st;
+    var ic = document.createElement("span");
+    ic.className = "onb-li-ic";
+    ic.setAttribute("aria-hidden", "true");
+    ic.textContent = st === "done" ? "✓" : st === "no" ? "×" : st === "cur" ? "•" : "";
+    var tx = document.createElement("span");
+    tx.className = "onb-li-tx";
+    tx.textContent = label;
+    li.appendChild(ic);
+    li.appendChild(tx);
+    if (act) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "linkish onb-li-act";
+      b.textContent = act[0];
+      b.addEventListener("click", act[1]);
+      li.appendChild(b);
+    }
+    ul.appendChild(li);
+    return li;
+  }
+  /* Suivi d’une invitation en attente : frise et barre du temps qui reste. */
+  function onbInviteSteps(card, inv) {
+    var ul = document.createElement("ul");
+    ul.className = "onb-checks invite-steps";
+    var sent = !!(inv.lastSentAt || inv.linkAt);
+    onbLi(ul, sent ? "Invitation envoyée" : "Invitation prête, à envoyer", sent ? "done" : "cur");
+    onbLi(ul, (inv.label || "La personne") + " l’ouvre et saisit le PIN", sent ? "cur" : "todo");
+    if (ONB_VAPP && inv.role !== "assoc") onbLi(ul, "Vous validez son arrivée", "todo");
+    card.appendChild(ul);
+    var bar = document.createElement("div");
+    bar.className = "invite-timer-bar";
+    var sp = document.createElement("span");
+    sp.setAttribute("data-inv-bar", inv.code);
+    sp.style.width = Math.round(inviteLeftMs(inv) / INV_LIVE_MS * 100) + "%";
+    bar.appendChild(sp);
+    card.appendChild(bar);
+  }
+  /* Invitation expirée (10 minutes) : place libérée, « Réinviter » en un geste. */
+  function onbExpiredActs(card, inv) {
+    var p = document.createElement("p");
+    p.className = "invite-exp-text";
+    p.textContent = (inv.label || "La personne") + " n’a pas utilisé l’invitation à temps. Rien n’est perdu : " + (ONB_VAPP && inv.role !== "assoc" ? "la place est libre et " : "") + "vous pouvez réinviter en un geste.";
+    card.appendChild(p);
+    if (!isAdmin() || isKicked()) return;
+    var acts = document.createElement("div");
+    acts.className = "invite-acts";
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn btn-primary invite-reinvite";
+    b.textContent = "Réinviter" + (inv.label ? " " + inv.label : "");
+    b.addEventListener("click", function () { reinviteFrom(inv.code); });
+    acts.appendChild(b);
+    card.appendChild(acts);
+  }
+  function onbFocusInvite() {
+    setTimeout(function () { try { var t = $("invite-timer"); if (t && !t.hidden) t.scrollIntoView({ block: "center" }); } catch (eS) {} }, 200);
+  }
+  async function reinviteFrom(code) {
+    if (!isAdmin() || isKicked()) return;
+    var inv = invByCode(code);
+    if (!inv) return;
+    var role = ONB_VAPP && inv.role === "assoc" ? "assoc" : "remp";
+    if ($("invite-for")) $("invite-for").value = inv.label || "";
+    if ($("invite-role")) $("invite-role").value = role;
+    if (ONB_VAPP && role === "remp" && rempSeatsUsed() >= REMP_MAX) { await createInvite(); return; }
+    if (!inv.usedAt && !inv.revokedAt) { inv.revokedAt = Date.now(); inv.reinvAt = inv.revokedAt; }
+    await createInvite();
+    onbFocusInvite();
+  }
+  async function reinviteName(name) {
+    if (!isAdmin() || isKicked()) return;
+    onbShow("modal-erreur", false);
+    if ($("modal-staff") && $("modal-staff").hidden) openStaffModal(false);
+    if ($("invite-for")) $("invite-for").value = String(name || "").slice(0, 24);
+    if (ONB_VAPP && $("invite-role")) { var r = roleOf(name); $("invite-role").value = r && r.role === "assoc" ? "assoc" : "remp"; }
+    await createInvite();
+    onbFocusInvite();
+  }
+  /* Décompte de l’invitation qui vient d’être créée (fenêtre « Personnes du cabinet »). */
+  function renderInviteTimer() {
+    var box = $("invite-timer"), acts = $("invite-actions");
+    if (!box) return;
+    var inv = lastInviteCode ? invByCode(lastInviteCode) : null;
+    var show = !!inv && !!acts && !acts.hidden;
+    box.hidden = !show;
+    onbShow("invite-pin-note", show);
+    if (!show) { onbShow("btn-invite-cancel", false); return; }
+    var txt = $("invite-timer-txt"), bar = $("invite-timer-bar"), hint = $("invite-timer-hint");
+    var live = !inv.usedAt && !inv.revokedAt && !isInviteExpired(inv);
+    box.classList.toggle("is-over", !live);
+    onbShow("btn-invite-cancel", live && isAdmin() && !isKicked());
+    if (live) {
+      txt.textContent = "Valable encore " + inviteLeftLabel(inv);
+      bar.style.width = Math.round(inviteLeftMs(inv) / INV_LIVE_MS * 100) + "%";
+      hint.textContent = "Elle s’annule toute seule si " + (inv.label || "la personne") + " ne l’utilise pas à temps.";
+      return;
+    }
+    bar.style.width = "0%";
+    ["btn-invite-copy", "btn-invite-share"].forEach(function (id) { if ($(id)) $(id).disabled = true; });
+    if (inv.usedAt) { txt.textContent = "Invitation utilisée"; hint.textContent = "Elle ne peut plus servir."; }
+    else if (inv.revokedAt && !inv.reinvAt) { txt.textContent = "Invitation annulée"; hint.textContent = "Le lien ne permet plus de rejoindre le cabinet."; }
+    else { txt.textContent = "Annulée toute seule : 10 minutes passées"; hint.textContent = "Touchez « Réinviter » dans la liste ci-dessous pour en envoyer une nouvelle."; }
+  }
+  var onbInvSig = "", onbChkSig = "";
+  function onbTick() {
+    if (!unlocked || !state) return;
+    var oc = $("onb-card");
+    if (oc && !oc.hidden) {
+      var cs = [isStandalone(), !!localDisplayName(), !!(state.rec && state.rec.id), isAdmin()].join("|");
+      if (cs !== onbChkSig) { onbChkSig = cs; renderOnbChecks(); }
+    }
+    var ms = $("modal-staff");
+    if (!ms || ms.hidden) { onbInvSig = ""; return; }
+    var sig = ((state && state.invites) || []).map(function (x) { return x ? x.code + (x.usedAt ? "u" : "") + (x.revokedAt ? "r" : "") + (isInviteExpired(x) ? "e" : "") + (x.linkAt || "") : ""; }).join(",");
+    var need = !!onbInvSig && sig !== onbInvSig;
+    onbInvSig = sig;
+    Array.prototype.forEach.call(document.querySelectorAll("#invite-list [data-inv-code]"), function (el) {
+      var inv = invByCode(el.getAttribute("data-inv-code"));
+      if (!inv || inv.usedAt || inv.revokedAt || isInviteExpired(inv)) { need = true; return; }
+      el.textContent = "En attente · " + inviteLeftLabel(inv);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("#invite-list [data-inv-bar]"), function (el) {
+      var inv = invByCode(el.getAttribute("data-inv-bar"));
+      if (inv) el.style.width = Math.round(inviteLeftMs(inv) / INV_LIVE_MS * 100) + "%";
+    });
+    if (need) { try { renderInviteList(); } catch (eL) {} onbInvSig = sig; }
+    renderInviteTimer();
+    if ($("role-h-hint") && $("role-h")) $("role-h-hint").hidden = $("role-h").hidden;
+  }
+  setInterval(onbTick, 1000);
+  if ($("btn-invite")) $("btn-invite").addEventListener("click", function () { setTimeout(renderInviteTimer, 50); });
+  if ($("btn-invite-cancel")) $("btn-invite-cancel").addEventListener("click", function () {
+    var code = lastInviteCode;
+    if (!code) return;
+    revokeInvite(code);
+    onbShow("invite-preview", false);
+    onbShow("invite-actions", false);
+    renderInviteTimer();
+  });
+
+  /* Accueil : étape 1 « installer » (iPhone : 3 touches ; Android : bouton), puis « créer » ou « invitation ». */
+  function renderWelcomeOnb() {
+    var sa = isStandalone(), ios = isIosDevice(), andr = onbIsAndroid();
+    var di = typeof deferredInstall !== "undefined" && !!deferredInstall;
+    var inst = !sa && (ios || andr || di);
+    onbShow("onb-install", inst);
+    onbShow("onb-ios", ios);
+    onbShow("onb-android", !ios);
+    var step = $("onb-step-welcome");
+    if (step) step.textContent = sa ? "Étape 2 sur 5 · Votre accès" : (inst ? "Étape 1 sur 5 · Installer" : "Étape 1 sur 5 · Votre accès");
+    var spans = document.querySelectorAll("#onb-progress-welcome span");
+    Array.prototype.forEach.call(spans, function (s, i) { s.className = i < (sa ? 2 : 1) ? "on" : ""; });
+    var t = $("welcome-title"), l = $("welcome-lede");
+    if (l && !l.getAttribute("data-orig")) l.setAttribute("data-orig", l.textContent);
+    if (t) t.textContent = sa ? "Bien joué, vous êtes dans l’appli" : (inst ? "Que souhaitez-vous faire ?" : "Vydel");
+    if (l) { l.textContent = sa ? "Que souhaitez-vous faire ?" : l.getAttribute("data-orig"); l.hidden = inst; }
+  }
+  if ($("btn-onb-installed")) $("btn-onb-installed").addEventListener("click", function () { onbShow("onb-installed-msg", true); });
+  if ($("btn-onb-noway")) $("btn-onb-noway").addEventListener("click", function () { openSouci("install"); });
+  if ($("btn-souci-welcome")) $("btn-souci-welcome").addEventListener("click", function () { openSouci(""); });
+
+  /* PIN de création : étape 3 sur 5, « en personne, jamais par message ». */
+  function onbPinSync() {
+    var on = isCreatePinMode() && !unlocked;
+    onbShow("pin-onb", on);
+    onbShow("pin-onb-step", on);
+    onbShow("pin-onb-note", on);
+  }
+  /* Prénom (nouveau cabinet) : étape 4 sur 5 et code de secours. */
+  function onbNewCab() {
+    try { var t = cabTopic(); return !!t && lsGet(LS_ONB_CARD) === t; } catch (e) { return false; }
+  }
+  function onbPrenomSync() {
+    var on = !!prenomRequired && onbNewCab();
+    onbShow("prenom-onb", on);
+    if ($("prenom-title")) $("prenom-title").textContent = on ? "Comment vous appelez-vous ?" : "Mon prénom";
+    onbShow("prenom-rec", on && !!secu && !(state && state.rec && state.rec.id));
+  }
+  if ($("btn-prenom-rec")) $("btn-prenom-rec").addEventListener("click", function () {
+    savePrenom();
+    if (localDisplayName() && $("modal-prenom") && $("modal-prenom").hidden) createRecoveryCode(true);
+  });
+
+  /* Carte « Votre cabinet est prêt » : étapes cochées. */
+  function renderOnbChecks() {
+    var ul = $("onb-checks");
+    if (!ul) return;
+    ul.innerHTML = "";
+    var sa = isStandalone();
+    onbLi(ul, sa ? "Vydel installée" : "Vydel à installer sur l’écran d’accueil", sa ? "done" : "todo", sa ? null : ["Comment ?", function () { openSouci("install"); }]);
+    onbLi(ul, "PIN choisi", "done");
+    var rec = !!(state && state.rec && state.rec.id);
+    onbLi(ul, "Prénom et code de secours", localDisplayName() && rec ? "done" : "todo", !rec && secu ? ["Noter mon code", function () { createRecoveryCode(true); }] : null);
+    onbLi(ul, ONB_VAPP ? "Ajouter un premier patient" : "Ajouter vos patients", "cur");
+    onbShow("btn-onb-invite", isAdmin() && !isKicked());
+  }
+  if ($("btn-onb-invite")) $("btn-onb-invite").addEventListener("click", function () { openStaffModal(true); });
+  if ($("btn-souci-card")) $("btn-souci-card").addEventListener("click", function () { openSouci(""); });
+  if ($("btn-souci-menu")) $("btn-souci-menu").addEventListener("click", function () { if ($("modal-menu")) $("modal-menu").hidden = true; openSouci(""); });
+
+  function onbAdminName() {
+    var n = "";
+    try { n = String(cabNameOf(state) || "").replace(/^Cabinet /, ""); } catch (e) { n = ""; }
+    return n || "L’administrateur du cabinet";
+  }
+  /* Côté remplaçante : où elle en est, et quoi faire en cas d’erreur. */
+  function onbRoleSync(g) {
+    var on = g === "wait" || g === "no";
+    var ul = $("role-steps");
+    if (ul) {
+      ul.innerHTML = "";
+      ul.hidden = !on;
+      if (on) {
+        onbLi(ul, "Invitation reçue", "done");
+        onbLi(ul, "PIN saisi", "done");
+        onbLi(ul, onbAdminName() + (g === "no" ? " n’a pas validé votre accès" : " valide votre accès"), g === "no" ? "no" : "cur");
+        onbLi(ul, "Vous voyez la tournée", "todo");
+      }
+    }
+    onbShow("btn-role-wrong", on);
+    onbShow("btn-role-help", !!g);
+  }
+  if ($("btn-role-wrong")) $("btn-role-wrong").addEventListener("click", function () {
+    var me = localDisplayName() || "vous";
+    askConfirm("J’ai choisi le mauvais rôle", "Rien n’est perdu. Seul " + onbAdminName() + " peut changer votre rôle : demandez-lui d’ouvrir Menu → Personnes du cabinet → « Une erreur avec " + me + " ? ». Vous n’avez rien à refaire de votre côté.", null);
+  });
+  if ($("btn-role-help")) $("btn-role-help").addEventListener("click", function () { openSouci(""); });
+
+  /* « Une erreur avec … ? » : une action claire par situation. */
+  function onbErrLink(parent, name) {
+    if (!name || !isAdmin() || isKicked()) return;
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "linkish onb-err-link";
+    b.textContent = "Une erreur avec " + name + " ?";
+    b.addEventListener("click", function () { openErrSheet(name); });
+    parent.appendChild(b);
+  }
+  function onbOpt(box, title, sub, fn) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "onb-item";
+    var s = document.createElement("strong"); s.textContent = title;
+    var m = document.createElement("small"); m.textContent = sub;
+    b.appendChild(s); b.appendChild(m);
+    b.addEventListener("click", fn);
+    box.appendChild(b);
+    return b;
+  }
+  function openErrSheet(name) {
+    if (!isAdmin() || isKicked()) return;
+    var box = $("erreur-list");
+    if (!box) return;
+    box.innerHTML = "";
+    if ($("erreur-title")) $("erreur-title").textContent = "Une erreur avec " + name + " ?";
+    var close = function () { onbShow("modal-erreur", false); };
+    var r = ONB_VAPP ? roleOf(name) : null;
+    if (r && r.role === "remp" && r.st === "no") onbOpt(box, "Je l’ai refusée par erreur", "La remettre en attente de validation", function () {
+      close();
+      if (setRole(name, { st: "wait" })) toast(name + " est de nouveau en attente de validation.");
+    });
+    if (r && r.role === "remp") onbOpt(box, "Elle a choisi le mauvais rôle", "La passer associée", function () { close(); toAssoc(name); });
+    else if (r && r.role === "assoc") onbOpt(box, "Elle a choisi le mauvais rôle", "La passer remplaçante", function () { close(); toRemp(name); });
+    onbOpt(box, "Ce n’est pas la bonne personne", ONB_VAPP ? "La retirer : sa place est libérée" : "La retirer du cabinet", function () { close(); removePerson(name); });
+    onbOpt(box, "Elle n’a pas reçu ou a perdu l’invitation", "Lui envoyer une nouvelle invitation", function () { reinviteName(name); });
+    onbShow("modal-erreur", true);
+  }
+  if ($("btn-erreur-close")) $("btn-erreur-close").addEventListener("click", function () { onbShow("modal-erreur", false); });
+
+  /* « Un souci ? » : les situations connues, la réponse en deux lignes. */
+  function openSouci(open) {
+    var box = $("souci-list");
+    if (!box) return;
+    box.innerHTML = "";
+    var admin = unlocked && isAdmin() && !isKicked();
+    var items = [
+      ["install", "Je n’arrive pas à installer l’appli", "Pas à pas, iPhone ou Android",
+        "iPhone : dans Safari, touchez Partager (le carré avec une flèche), puis « Sur l’écran d’accueil », puis « Ajouter ». Ensuite, ouvrez l’icône Vydel. Android : dans Chrome, menu ⋮ → « Installer l’appli ».",
+        isStandalone() ? null : ["Installer l’appli", function () { tryInstallApp(); }]],
+      ["invite", "Mon invitation ne marche pas", "Elle vaut 10 minutes",
+        "Une invitation vaut 10 minutes après son envoi, une seule fois. Passé ce délai, elle s’annule toute seule : la personne qui invite touche « Réinviter » (Menu → Personnes du cabinet). Le PIN se donne en personne.", null],
+      ["erreur", "J’ai fait une erreur avec une personne", "Corriger sans rien casser",
+        admin ? "Ouvrez Personnes du cabinet, puis touchez « Une erreur avec … ? » sous la personne : une action claire pour chaque cas." : "Seul l’administrateur du cabinet peut corriger : demandez-lui d’ouvrir Menu → Personnes du cabinet → « Une erreur avec … ? ».",
+        admin ? ["Ouvrir Personnes du cabinet", function () { onbShow("modal-souci", false); openStaffModal(false); }] : null],
+      ["pin", "J’ai oublié mon PIN", "Utiliser le code de secours",
+        "Sur l’écran du PIN, touchez « PIN oublié ? », puis tapez votre code de secours. Sans code de secours, l’administrateur du cabinet peut vous réinviter.", null],
+      ["sav", "Écrire à Vydel", "Question SAV, sans information patient",
+        unlocked ? "Votre question part depuis l’appli. N’écrivez aucune information sur un patient." : "Une fois dans l’appli : Menu → Question SAV. N’écrivez aucune information sur un patient.",
+        unlocked ? ["Écrire", function () { onbShow("modal-souci", false); openFeedback(); }] : null]
+    ];
+    items.forEach(function (it) {
+      var wrap = document.createElement("div");
+      wrap.className = "onb-souci";
+      wrap.setAttribute("data-souci", it[0]);
+      var ans = document.createElement("div");
+      ans.className = "onb-answer";
+      ans.hidden = it[0] !== open;
+      var p = document.createElement("p"); p.textContent = it[3]; ans.appendChild(p);
+      if (it[4]) {
+        var b = document.createElement("button");
+        b.type = "button"; b.className = "btn btn-primary"; b.textContent = it[4][0];
+        b.addEventListener("click", it[4][1]);
+        ans.appendChild(b);
+      }
+      onbOpt(wrap, it[1], it[2], function () { ans.hidden = !ans.hidden; });
+      wrap.appendChild(ans);
+      box.appendChild(wrap);
+    });
+    onbShow("modal-souci", true);
+  }
+  if ($("btn-souci-close")) $("btn-souci-close").addEventListener("click", function () { onbShow("modal-souci", false); });
+
+  /* « Mes cabinets » : « Renommer » (sur ce téléphone) et pastille du cabinet ouvert. */
+  var onbRenameId = "";
+  function onbCabRow(btn, c) {
+    var row = document.createElement("div");
+    row.className = "choix-row";
+    row.appendChild(btn);
+    var r = document.createElement("button");
+    r.type = "button";
+    r.className = "choix-rename";
+    r.textContent = "Renommer";
+    r.setAttribute("aria-label", "Renommer " + cabLabel(c));
+    r.addEventListener("click", function (ev) { ev.stopPropagation(); openCabRename(c.id); });
+    row.appendChild(r);
+    return row;
+  }
+  function openCabRename(id) {
+    onbRenameId = id;
+    var c = cabEntry(id) || { id: id };
+    if ($("cab-rename-input")) $("cab-rename-input").value = cabLabel(c);
+    onbShow("modal-cab-rename", true);
+    setTimeout(function () { try { $("cab-rename-input").focus(); } catch (e) {} }, 80);
+  }
+  if ($("btn-cab-rename-ok")) $("btn-cab-rename-ok").addEventListener("click", function () {
+    var v = String(($("cab-rename-input") && $("cab-rename-input").value) || "").replace(/\s+/g, " ").trim().slice(0, 28);
+    updateCabEntry(onbRenameId, function (x) { if (v) x.nick = v; else delete x.nick; });
+    onbShow("modal-cab-rename", false);
+    renderCabList();
+    renderCabPill();
+    toast(v ? "Cabinet renommé : " + v + "." : "Nom d’origine remis.");
+  });
+  if ($("btn-cab-rename-no")) $("btn-cab-rename-no").addEventListener("click", function () { onbShow("modal-cab-rename", false); });
+  function renderCabPill() {
+    var p = $("cab-pill");
+    if (!p) return;
+    var on = !!unlocked && multiCab();
+    p.hidden = !on;
+    var head = document.querySelector("#screen-app .app-head");
+    if (!on) { if (head) head.style.removeProperty("border-top"); return; }
+    var c = cabEntry(CAB_BOUND) || { id: CAB_BOUND };
+    var col = cabColor(c);
+    if ($("cab-pill-name")) $("cab-pill-name").textContent = cabLabel(c);
+    if ($("cab-pill-dot")) $("cab-pill-dot").style.background = col.c;
+    p.style.borderColor = col.c;
+    if (head) head.style.borderTop = "4px solid " + col.c;
+  }
+  if ($("cab-pill")) $("cab-pill").addEventListener("click", function () { changeCabinet(); });
 })();

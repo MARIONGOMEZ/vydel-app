@@ -10408,6 +10408,18 @@
     return list;
   }
 
+  /* 1.99.51 : vrai si la personne a utilisé au moins une invitation de remplaçant (v2, pas d’invitation d’associé) et n’a pas d’entrée de rôle.
+     Sans cette preuve (ancien membre arrivé avec le PIN, collaborateur ajouté à la main), le libellé ne change pas. Ne modifie aucune donnée. */
+  function usedOnlyRempInvite(n) {
+    var f = foldName(n), remp = false, assoc = false;
+    if (!f) return false;
+    (state.invites || []).forEach(function (inv) {
+      if (!inv || !inv.code || !inv.usedAt || !inv.usedBy || isLegacyInvite(inv) || foldName(inv.usedBy) !== f) return;
+      if (inv.role === "assoc") assoc = true; else remp = true;
+    });
+    return remp && !assoc;
+  }
+
   function renderStaff() {
     var names = staffNames();
     function fill(box) {
@@ -10426,6 +10438,7 @@
       else if (p.role === "dev") meta.textContent = "Développeur";
       else if (isBlockedName(p.name)) meta.textContent = "Accès retiré";
       else if (roleOf(p.name)) meta.textContent = roleLabel(roleOf(p.name));
+      else if (usedOnlyRempInvite(p.name)) meta.textContent = "Remplaçant(e)"; /* 1.99.51 : pas d’entrée de rôle, mais arrivée avec une invitation de remplaçant (et aucune d’associé) : affichage seulement */
       else meta.textContent = seatPlanOn() ? "Collaborateur" : "Associé";
       left.appendChild(name);
       left.appendChild(meta);

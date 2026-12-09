@@ -2391,3 +2391,59 @@ textarea.tx-area.onb-paste { box-sizing: border-box; }
 
 /* « Lu » automatique (lot Lu). */
 .tx-lu { display: block; margin: 4px 0 2px; font-size: 12px; color: var(--muted); }
+
+/* Simplification (pistes 3 et 4) : menu regroupé + transmissions compactes. */
+.menu-sheet .menu-lab { margin: 8px 2px 4px; font-size: 12px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.menu-sheet .menu-group[hidden] { display: none; }
+.menu-sheet .menu-group .btn, .menu-sheet .menu-fold .btn { min-height: 42px; padding: 8px 12px; margin: 0 0 6px; border-radius: 14px; font-size: 15px; }
+.menu-sheet .menu-row { display: flex; gap: 8px; }
+.menu-sheet .menu-row .btn { flex: 1 1 0; min-width: 0; }
+.menu-sheet .menu-row .btn[hidden] { display: none; }
+.menu-sheet .menu-fold { margin: 6px 0 0; padding: 8px 14px; }
+.menu-sheet .menu-fold summary { font-size: 15.5px; }
+.menu-sheet .menu-fold[open] summary { margin-bottom: 8px; }
+.menu-sheet .menu-fold .menu-archives { margin: 4px 0 0; }
+.menu-sheet .menu-abo .hint { margin: 0 0 6px; }
+.menu-sheet .menu-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 2px 0; }
+.menu-sheet .menu-foot .hint { margin: 0; }
+.menu-sheet .btn-link.menu-update-link { width: auto; min-height: 36px; margin: 0; padding: 4px 6px; background: none; color: var(--teal-d); text-decoration: underline; font-size: 14px; font-weight: 700; }
+.menu-sheet #menu-copy { margin: 2px 2px 10px; }
+.menu-sheet #btn-close-menu { margin: 0; }
+/* Onglets Transmissions, Planning, Messages : pas de bandeau d’accueil (date conservée). */
+html:not(.tab-tournee) .hello-quote-line, html:not(.tab-tournee) #home-presence { display: none !important; }
+/* Transmissions : Répondre · Modifier · Supprimer sur une seule ligne ; la ligne « ✓ Lu par » reste au-dessus, entière. */
+.tx-post-actions.tx-actions-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 0; }
+.tx-actions-line .btn { width: auto; flex: 0 0 auto; min-height: 34px; margin: 0; padding: 4px 14px; border-radius: 999px; font-size: 14px; }
+.tx-actions-line .btn-danger { background: transparent; border: 0; box-shadow: none; color: var(--danger); padding: 4px 8px; }
+.tx-lu { white-space: normal; overflow: visible; }
+
+/* Simplification (piste 1, partielle) : carte patient sans « Modifier », Transmission rapide en icône,
+   Carte en icône à côté de Mode voiture, « + » flottant pour ajouter un patient. */
+.card > .card-main { grid-column: 1; grid-row: 1; }
+.card > .vydel-right, .card > .fait { grid-column: 2; grid-row: 1 / span 2; }
+.card > .fait { align-self: start; }
+.card > .card-actions { grid-column: 1; grid-row: 2; margin-top: 4px; }
+.card-tx-rapide {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 44px; min-width: 44px; height: 36px; min-height: 36px; padding: 0;
+}
+.card-tx-rapide svg { display: block; }
+.car-chip-map {
+  flex: 0 0 36px; width: 36px; height: 36px; margin: 0; padding: 0; border: 0;
+  border-radius: 999px; background: #1f3b39; color: #fff;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.fab-bar {
+  left: auto; right: 16px;
+  bottom: calc(62px + var(--safe-b));
+  padding: 0;
+  background: none;
+  z-index: 30;
+}
+.fab.fab-round {
+  flex: none; width: 56px; height: 56px; min-height: 56px; max-width: none;
+  padding: 0; border-radius: 50%;
+  font-size: 32px; font-weight: 600; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.list { padding-bottom: calc(140px + var(--safe-b)); }

@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.50-app";
+  var APP_VER = "1.99.53-app";
   var CGU_VER = "12"; /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -4591,23 +4591,17 @@
       cb.addEventListener("click", function () { toggleFait(p.id); });
       var actions = document.createElement("div");
       actions.className = "card-actions";
-      var edit = document.createElement("button");
-      edit.type = "button";
-      edit.className = "card-edit";
-      edit.textContent = "Modifier";
-      edit.addEventListener("click", function (e) {
-        e.stopPropagation();
-        openPatient(p.id);
-      });
+      /* Simplification : plus de bouton « Modifier » sur la carte, toucher la carte (nom) ouvre la fiche. */
       var rapide = document.createElement("button");
       rapide.type = "button";
       rapide.className = "card-tx-rapide";
-      rapide.textContent = "Transmission";
+      rapide.innerHTML = "<svg viewBox='0 0 24 24' width='20' height='20' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true' focusable='false'><path d='M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'/><path d='M8 9h8M8 13h5'/></svg>";
+      rapide.setAttribute("aria-label", "Transmission rapide");
+      rapide.title = "Transmission rapide";
       rapide.addEventListener("click", function (e) {
         e.stopPropagation();
         openTxRapide(p.id);
       });
-      actions.appendChild(edit);
       actions.appendChild(rapide);
       card.appendChild(main);
       card.appendChild(cb);
@@ -6049,7 +6043,9 @@
     var meAssoc = unlocked && state && assocOnTrialRules();
     /* 1.99.15 : un associé paie son abonnement depuis le menu (pendant l’essai aussi) et le gère / résilie lui-même */
     if (mb) {
-      mb.hidden = meAssoc ? !(essaiActive() && state.trial.bill && !mySeatPaid()) : !(essaiActive() && state.trial.bill && !essaiPaid());
+      /* Simplification (t959u) : bloc « Abonnement » en tête du menu ; « Souscrire à Vydel » n’y apparaît qu’à la fin de l’essai
+         (pendant l’essai : seulement le statut). Associé(e) : inchangé. */
+      mb.hidden = meAssoc ? !(essaiActive() && state.trial.bill && !mySeatPaid()) : !(essaiActive() && state.trial.bill && !essaiPaid() && Date.now() >= (Number(state.trial.end) || 0));
       mb.textContent = meAssoc ? "Payer mon abonnement d’associé(e)" : "Souscrire à Vydel";
     }
     /* abonné : gérer / résilier en libre-service (portail Stripe, depuis vydel.fr/resilier.html) */
@@ -9095,7 +9091,7 @@
     { guide: true, tab: "tournee", title: "Les notifications", info: guideNotifInfo },
     { guide: true, tab: "tournee", title: "Le PIN", text: "Le PIN (6 chiffres) ouvre Vydel sur ce téléphone : choisissez-le et retenez-le. On le donne à une collègue en personne, jamais par message. PIN oublié : le code de récupération (Menu → Sécurité)." },
     { guide: true, tab: "tournee", sel: "#btn-menu", soft: true, title: "Inviter des collègues", text: "Menu → Personnes du cabinet → Créer une invitation. Une invitation par personne : envoyez-la, puis donnez le PIN en personne.\nSans réponse ? Touchez « Renvoyer » sur l’invitation : n’en créez pas une seconde pour la même personne.\nUne invitation en trop se retire avec « Révoquer ».\nRemplaçants : 2 au plus, invitations en attente comprises. Si l’appli refuse une 3ᵉ invitation, révoquez d’abord une invitation en attente.\nLa personne invitée ouvre son appli Vydel, touche « Rejoindre avec une invitation », colle le lien ou tape le code, puis le PIN." },
-    { guide: true, tab: "tournee", sel: "#list .card-tx-rapide", soft: true, title: "Transmission rapide", text: "« Trans. rapide » sur la carte d’un patient : un mémo sur ce patient, visible par tout le cabinet dans Transmissions. Relais du passage, pas de diagnostic." },
+    { guide: true, tab: "tournee", sel: "#list .card-tx-rapide", soft: true, title: "Transmission rapide", text: "L’icône bulle (Transmission rapide) sur la carte d’un patient : un mémo sur ce patient, visible par tout le cabinet dans Transmissions. Relais du passage, pas de diagnostic." },
     { guide: true, tab: "tournee", sel: "#list .card-tx-rapide", soft: true, title: "Relevés", text: "Dans cette fenêtre, l’icône « Relevé » : choisissez tension, pouls, glycémie, poids, fréquence respiratoire ou saturation, puis tapez la valeur. Les relevés s’affichent par patient dans Transmissions, pour tout le cabinet. Valeurs brutes, sans interprétation. L’icône « Photo » joint une photo au mémo (elle peut montrer le patient) : elle reste dans le cabinet, protégée par sa clé, et s’efface au bout de 90 jours." }
   ];
   var tutoActFn = null;
@@ -9109,8 +9105,8 @@
     { tab: "tournee", sel: "#list .fait", title: "Fait", text: "Cochez quand le passage est fait. Ça se vide tout seul le lendemain. Pas obligatoire." },
     { tab: "tournee", sel: "#list .card-line.tel", title: "Téléphone", text: "Touchez le numéro : ça appelle (vous sortez un moment de l’appli)." },
     { tab: "tournee", sel: "#list .card-line.addr", title: "Adresse", text: "Touchez l’adresse : le GPS s’ouvre." },
-    { tab: "tournee", sel: "#list .card-edit", title: "Modifier", text: "Pour changer le nom, les jours, les n° ou l’adresse." },
-    { tab: "tournee", sel: "#btn-add", title: "+ Patient", text: "Ajouter une fiche. Décochez les jours sans passage, sinon la personne s’affiche tous les jours." },
+    { tab: "tournee", sel: "#list .card-main", title: "Modifier", text: "Touchez le nom : la fiche s’ouvre, pour changer le nom, les jours, les n° ou l’adresse." },
+    { tab: "tournee", sel: "#btn-add", title: "Ajouter un patient", text: "Le bouton rond « + » en bas à droite : ajouter une fiche. Décochez les jours sans passage, sinon la personne s’affiche tous les jours." },
     { tab: "transmissions", sel: "#tab-transmissions", title: "Transmissions", text: "Le relais du cabinet pour tout le monde. Pas un dossier médical, pas de diagnostic." },
     { tab: "transmissions", sel: "#tx-today", title: "Aujourd’hui", text: "Écris, puis Envoyer. Toi seule peux modifier ensuite. Vocal 2 min." },
     { tab: "planning", sel: "#tab-planning", title: "Planning", text: "Le mois du cabinet. Ça suit la date tout seul, rien à reset." },
@@ -9393,7 +9389,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.50-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.53-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -9419,6 +9415,26 @@
     top();
     requestAnimationFrame(function () { top(); requestAnimationFrame(top); });
   }
+  /* simplification (menu regroupé) : un groupe sans entrée visible est caché ; il réapparaît dès qu’une de ses entrées revient. */
+  function refreshMenuGroups() {
+    ["menu-admin", "menu-abo-block", "menu-cabinets", "menu-notifs"].forEach(function (id) {
+      var g = document.getElementById(id);
+      if (!g) return;
+      var any = Array.prototype.some.call(g.querySelectorAll("button, p.hint"), function (el) { return !el.hidden; });
+      if (g.hidden !== !any) g.hidden = !any;
+    });
+  }
+  (function () {
+    var mm = document.getElementById("modal-menu");
+    if (!mm || typeof MutationObserver === "undefined") return;
+    refreshMenuGroups();
+    new MutationObserver(function (recs) {
+      for (var i = 0; i < recs.length; i++) {
+        var t = recs[i].target;
+        if (t && t.classList && !t.classList.contains("menu-group") && t.id !== "menu-admin") { refreshMenuGroups(); return; }
+      }
+    }).observe(mm, { subtree: true, attributes: true, attributeFilter: ["hidden"] });
+  })();
   function setTab(name) {
     if (name !== "transmissions" && name !== "planning" && name !== "messages") name = "tournee";
     var prevTab = currentTab;
@@ -13713,17 +13729,19 @@
           if (post.photoId) renderItemPhoto(entry, post);
           renderTxLu(entry, day, post);
           renderReplies(entry, day, post);
+          /* simplification : Répondre · Modifier · Supprimer sur une seule ligne */
+          var txRow = document.createElement("div");
+          txRow.className = "tx-post-actions tx-actions-line";
           if (txReplyTo !== post.id) {
             var replyBtn = document.createElement("button");
             replyBtn.type = "button";
             replyBtn.className = "btn btn-ghost";
             replyBtn.textContent = "Répondre";
             replyBtn.addEventListener("click", function () { openTxReply(day, post); });
-            entry.appendChild(replyBtn);
+            txRow.appendChild(replyBtn);
           }
           if (mine) {
-            var actions2 = document.createElement("div");
-            actions2.className = "tx-post-actions";
+            var actions2 = txRow;
             var isVoiceOnly = !!(post.voiceId && (!String(post.text || "").trim() || String(post.text || "").trim() === "Vocal"));
             if (!isVoiceOnly) {
               var mod = document.createElement("button");
@@ -13760,8 +13778,8 @@
               }
             });
             actions2.appendChild(del);
-            entry.appendChild(actions2);
           }
+          if (txRow.childNodes.length) entry.appendChild(txRow);
         }
         block.appendChild(entry);
       });
@@ -13866,17 +13884,19 @@
       card.appendChild(wrap);
       renderTxLu(card, day, post);
       renderReplies(card, day, post);
+      /* simplification : Répondre · Modifier · Supprimer sur une seule ligne */
+      var txRow2 = document.createElement("div");
+      txRow2.className = "tx-post-actions tx-actions-line";
       if (txReplyTo !== post.id) {
         var replyBtn2 = document.createElement("button");
         replyBtn2.type = "button";
         replyBtn2.className = "btn btn-ghost";
         replyBtn2.textContent = "Répondre";
         replyBtn2.addEventListener("click", function () { openTxReply(day, post); });
-        card.appendChild(replyBtn2);
+        txRow2.appendChild(replyBtn2);
       }
       if (canEdit) {
-        var actions2 = document.createElement("div");
-        actions2.className = "tx-post-actions";
+        var actions2 = txRow2;
         var isVoiceOnly2 = !!(post.voiceId && (!String(post.text || "").trim() || String(post.text || "").trim() === "Vocal"));
         if (!isVoiceOnly2) {
           var mod = document.createElement("button");
@@ -13913,8 +13933,8 @@
           }
         });
         actions2.appendChild(del2);
-        card.appendChild(actions2);
       }
+      if (txRow2.childNodes.length) card.appendChild(txRow2);
     }
     box.appendChild(card);
   }

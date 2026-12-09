@@ -2,6 +2,7 @@
 
 Copie publique de l’appli Vydel pour l’essai gratuit de 14 jours, servie sur https://app.vydel.fr/ (GitHub Pages, branche `main`, racine).
 
+- 1.99.53 : Simplification de l'écran. Menu Cabinet regroupé (Mon compte, Notifications, Cabinets et invitations, puis Administration, Aide et Données repliés), aucune entrée retirée, bloc Abonnement en tête (Souscrire seulement à la fin de l'essai). Transmissions plus compactes : Répondre, Modifier et Supprimer sur une ligne (Supprimer en rouge, confirmation gardée), la ligne « ✓ Lu par … » reste affichée. Le bandeau d'accueil n'apparaît plus dans Transmissions, Planning et Messages. Cartes patients : plus de bouton « Modifier » (toucher le nom ouvre la fiche), Transmission rapide en icône ; Carte devient une icône à côté de Mode voiture ; « + Patient » devient un bouton rond « + » en bas à droite.
 - 1.99.50 : « Lu par ». Le prénom « Développeur » (et « Pepper ») n'apparaît plus dans la ligne « ✓ Lu par … » des transmissions, comme il est déjà absent de la présence. Les autres lecteurs restent affichés. Rien d'autre ne change.
 - 1.99.49 : remplaçants. Un remplaçant refusé (« Refuser ») ne prend plus de place dans la limite de 2 remplaçants par cabinet, et l'administrateur peut le « Retirer » depuis « Arrivées : associés et remplaçants ». Dans l'historique des invitations, une invitation utilisée qui prend encore une place (personne inconnue ou pas encore validée) a un bouton « Libérer la place » : elle ne compte plus dans la limite, sans retirer l'accès à personne. Rien d'autre ne change.
 - 1.99.48 : glisser-déposer de la tournée. Remonter (ou descendre) une carte dans une longue liste devient facile : la liste défile toute seule quand le doigt approche du haut (juste sous l'en-tête) ou du bas (au-dessus des onglets), même doigt immobile, de plus en plus vite près du bord ; la carte reste sous le doigt pendant le défilement. Rien d'autre ne change.
@@ -39,4 +40,4 @@ Copie publique de l’appli Vydel pour l’essai gratuit de 14 jours, servie sur
 
 Contact : contact@vydel.fr
 
-Version : 1.99.50-app. © 2026 Orva Labs.
+Version : 1.99.53-app. © 2026 Orva Labs.

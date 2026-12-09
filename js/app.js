@@ -6412,6 +6412,7 @@
       .filter(function (r) { return r && r.name && !isBlockedName(r.name); })
       .sort(function (a, b) { return (a.st === "wait" ? 0 : 1) - (b.st === "wait" ? 0 : 1) || (b.t || 0) - (a.t || 0); });
     box.hidden = !list.length; if (h) h.hidden = !list.length;
+    if ($("role-h-hint")) $("role-h-hint").hidden = !list.length; /* 1.99.54 : phrase « changer d’avis » en même temps que la liste */
     box.innerHTML = "";
     list.forEach(function (r) {
       var row = document.createElement("div");

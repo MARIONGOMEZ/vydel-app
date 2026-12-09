@@ -2,6 +2,7 @@
 
 Copie publique de l’appli Vydel pour l’essai gratuit de 14 jours, servie sur https://app.vydel.fr/ (GitHub Pages, branche `main`, racine).
 
+- 1.99.49 : remplaçants. Un remplaçant refusé (« Refuser ») ne prend plus de place dans la limite de 2 remplaçants par cabinet, et l'administrateur peut le « Retirer » depuis « Arrivées : associés et remplaçants ». Dans l'historique des invitations, une invitation utilisée qui prend encore une place (personne inconnue ou pas encore validée) a un bouton « Libérer la place » : elle ne compte plus dans la limite, sans retirer l'accès à personne. Rien d'autre ne change.
 - 1.99.48 : glisser-déposer de la tournée. Remonter (ou descendre) une carte dans une longue liste devient facile : la liste défile toute seule quand le doigt approche du haut (juste sous l'en-tête) ou du bas (au-dessus des onglets), même doigt immobile, de plus en plus vite près du bord ; la carte reste sous le doigt pendant le défilement. Rien d'autre ne change.
 - 1.99.47 : glisser-déposer de la tournée. Une poignée ⠿ sur le côté droit de la carte, sous « Fait » / « Prévu » : on la glisse directement (sans appui long) pour changer le créneau ; un simple tap dessus ne fait rien et ne coche jamais « Fait ». Pas de poignée sur un jour passé (Historique) ni sur un passage fait ; sur un créneau Impératif elle est grisée et affiche le message « reste en place ». L'appui long sur le nom marche toujours. iPhone : le glisser ne retombe plus quand le doigt bouge. Rien d'autre ne change.
 - 1.99.46 : glisser-déposer de la tournée. Un créneau Impératif ne se soulève plus : il reste en place, comme l'indique la fiche (« Impératif — reste en place »), et un appui long affiche « Créneau Impératif : il reste en place. Pour le changer, ouvrez la fiche. ». Sur un jour passé (Historique, lecture seule), le glisser-déposer ne démarre plus et ne peut plus réécrire un créneau. Rien d'autre ne change.
@@ -37,4 +38,4 @@ Copie publique de l’appli Vydel pour l’essai gratuit de 14 jours, servie sur
 
 Contact : contact@vydel.fr
 
-Version : 1.99.48-app. © 2026 Orva Labs.
+Version : 1.99.49-app. © 2026 Orva Labs.

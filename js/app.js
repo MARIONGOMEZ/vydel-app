@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.48-app";
+  var APP_VER = "1.99.49-app";
   var CGU_VER = "12"; /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -6366,7 +6366,7 @@
   }
   function validateRemp(name) {
     if (rempSeatsUsed(name) >= REMP_MAX) {
-      toast("Limite atteinte : 2 remplaçants au plus par cabinet. Retirez un remplaçant ou annulez une invitation, ou passez cette personne associée.");
+      toast("Limite atteinte : 2 remplaçants au plus par cabinet. Retirez un remplaçant, annulez une invitation ou libérez une place dans l’historique des invitations, ou passez cette personne associée.");
       return;
     }
     if (setRole(name, { role: "remp", st: "ok" })) toast(name + " validé(e) comme remplaçant(e).");
@@ -6406,6 +6406,7 @@
         if (r.role === "remp" && r.st !== "ok") b("Valider (remplaçant)", "btn-primary", function () { validateRemp(r.name); });
         if (r.role === "remp") b("Passer associé — 14,99 €/mois", "btn-ghost", function () { toAssoc(r.name); });
         if (r.role === "remp" && r.st === "wait") b("Refuser", "btn-ghost", function () { setRole(r.name, { st: "no" }); });
+        if (r.role === "remp" && r.st === "no") b("Retirer", "btn-danger", function () { removePerson(r.name); }); /* 1.99.49 */
         if (r.role === "assoc" && !((Number(r.paidUntil) || 0) > Date.now())) b("Passer remplaçant", "btn-ghost", function () { toRemp(r.name); });
         row.appendChild(acts);
       }
@@ -7079,7 +7080,7 @@
     /* 1.99.8 : 2 remplaçants au plus par cabinet (invitations en attente + remplaçants qui ont rejoint et ne sont pas retirés) */
     var invRole = $("invite-role") && $("invite-role").value === "assoc" ? "assoc" : "remp";
     if (invRole === "remp" && rempSeatsUsed() >= REMP_MAX) {
-      var em = "Limite atteinte : 2 remplaçants au plus par cabinet. Pour en inviter un autre, annulez une invitation en attente ou retirez un remplaçant dans « Personnes du cabinet ».";
+      var em = "Limite atteinte : 2 remplaçants au plus par cabinet. Pour en inviter un autre, annulez une invitation en attente, retirez un remplaçant dans « Personnes du cabinet » ou libérez une place dans l’historique des invitations.";
       if ($("invite-error")) { $("invite-error").hidden = false; $("invite-error").textContent = em; }
       toast(em);
       return;
@@ -7128,7 +7129,9 @@
   /* 1.99.8 : « Inviter un remplaçant » — 2 places par cabinet. Une place est prise par :
      - une invitation en attente (créée, ni utilisée, ni révoquée) ;
      - une invitation utilisée par une personne qui n’a pas été retirée (et qui n’est pas administrateur).
-     Une place se libère quand l’invitation en attente est révoquée (annulation) ou quand la personne est retirée. */
+     Une place se libère quand l’invitation en attente est révoquée (annulation) ou quand la personne est retirée.
+     1.99.49 : un remplaçant refusé (« Refuser », st « no ») ne prend plus de place ; l’administrateur peut aussi
+     « Libérer la place » d’une invitation utilisée dans l’historique (elle est marquée révoquée, l’accès de personne ne change). */
   var REMP_MAX = 2;
   function rempSeatsUsed(exceptName) {
     ensureTx();
@@ -7138,6 +7141,7 @@
       if (inv.role === "assoc") return;
       var rw = inv.usedBy ? roleOf(inv.usedBy) : null;
       if (rw && rw.role === "assoc") return;
+      if (rw && rw.role === "remp" && rw.st === "no") return; /* 1.99.49 : remplaçant refusé, place libre */
       if (ex && inv.usedBy && foldName(inv.usedBy) === ex) return;
       if (!inv.usedAt) { if (isInviteExpired(inv)) return; n++; return; }
       var who = String(inv.usedBy || "");
@@ -7152,6 +7156,30 @@
       n++;
     });
     return n;
+  }
+  /* 1.99.49 : invitation utilisée qui prend encore une place et que l’administrateur peut libérer dans l’historique
+     (personne inconnue ou pas encore validée ; un remplaçant validé se retire dans « Personnes du cabinet »). */
+  function inviteSeatFreeable(inv) {
+    if (!inv || !inv.code || !inv.usedAt || inv.revokedAt || isLegacyInvite(inv) || inv.role === "assoc") return false;
+    var who = String(inv.usedBy || "");
+    var rw = who ? roleOf(who) : null;
+    if (rw && (rw.role === "assoc" || rw.st === "no" || (rw.role === "remp" && rw.st === "ok"))) return false;
+    if (who && (isBlockedName(who) || rosterRole(who) === "admin")) return false;
+    return true;
+  }
+  function freeInviteSeat(code) {
+    if (!isAdmin() || isKicked()) { toast("Réservé à un administrateur."); return; }
+    code = normInviteCode(code);
+    ensureTx();
+    var now = Date.now(), n = 0;
+    state.invites.forEach(function (x) {
+      if (x && String(x.code || "").toUpperCase() === code && x.usedAt && !x.revokedAt) { x.revokedAt = now; n++; }
+    });
+    if (!n) return;
+    persist(true);
+    renderInviteList();
+    try { renderStaff(); } catch (eS) {}
+    toast("Place libérée.");
   }
   function renderRempCount() {
     var el = $("remp-count");
@@ -7218,7 +7246,7 @@
     var bits = ["Créée le " + inviteDateLabel(inv.createdAt)];
     if (inv.lastSentAt) bits.push("dernier envoi le " + inviteDateLabel(inv.lastSentAt));
     if (inv.usedAt && inv.usedBy) bits.push("par " + inv.usedBy);
-    if (inv.revokedAt) bits.push("révoquée le " + inviteDateLabel(inv.revokedAt));
+    if (inv.revokedAt) bits.push((inv.usedAt ? "place libérée le " : "révoquée le ") + inviteDateLabel(inv.revokedAt));
     meta.textContent = bits.join(" · ");
     card.appendChild(head);
     card.appendChild(code);
@@ -7246,6 +7274,23 @@
       acts.appendChild(btn);
       acts.appendChild(rev);
       card.appendChild(acts);
+    } else if (isAdmin() && !isKicked() && inviteSeatFreeable(inv)) {
+      var acts2 = document.createElement("div");
+      acts2.className = "invite-acts";
+      var free = document.createElement("button");
+      free.type = "button";
+      free.className = "btn btn-ghost invite-revoke invite-free";
+      free.textContent = "Libérer la place";
+      free.setAttribute("aria-label", "Libérer la place de l’invitation " + inv.code);
+      free.addEventListener("click", function () {
+        askConfirm(
+          "Libérer la place ?",
+          "L’invitation " + inv.code + (inv.usedBy ? " (utilisée par " + inv.usedBy + ")" : "") + " ne comptera plus dans la limite de 2 remplaçants. Cela ne retire l’accès à personne : pour cela, utilisez « Retirer » dans « Personnes du cabinet ».",
+          function () { freeInviteSeat(inv.code); }
+        );
+      });
+      acts2.appendChild(free);
+      card.appendChild(acts2);
     }
     return card;
   }
@@ -9347,7 +9392,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.48-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.49-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 

@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.54-app";
+  var APP_VER = "1.99.55-app";
   var CGU_VER = "12"; /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -4618,7 +4618,8 @@
       var rapide = document.createElement("button");
       rapide.type = "button";
       rapide.className = "card-tx-rapide";
-      rapide.innerHTML = "<svg viewBox='0 0 24 24' width='20' height='20' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true' focusable='false'><path d='M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'/><path d='M8 9h8M8 13h5'/></svg>";
+      /* t970u : le bouton « Transmission rapide » de la carte porte le même logo que l’onglet Transmissions (📝, même élément .tab-ico). */
+      rapide.innerHTML = "<span class='tab-ico' aria-hidden='true'>📝</span>";
       rapide.setAttribute("aria-label", "Transmission rapide");
       rapide.title = "Transmission rapide";
       rapide.addEventListener("click", function (e) {
@@ -9430,7 +9431,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.54-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.55-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 

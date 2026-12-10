@@ -2506,3 +2506,5 @@ html:not(.tab-tournee) .hello-quote-line, html:not(.tab-tournee) #home-presence 
 .cab-pill-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 
 .cab-pill[hidden] { display: none !important; }
+/* t970u : logo 📝 de l’onglet Transmissions dans le bouton « Transmission rapide » de la carte (même taille que dans la barre du bas). */
+.card-tx-rapide .tab-ico { font-size: 17px; line-height: 1; }

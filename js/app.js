@@ -3717,6 +3717,7 @@
     showScreen("screen-app");
     flushPendingVoix();
     purgeGhostInvites();
+    expireStaleInvites(); /* NOTE-LAETITIA */
     stripPatientPhotos(); /* anciennes photos synchronisées (1.76) uniquement : les photos 1.91 sont dans IndexedDB */
     purgePhotos().then(phAdoptLocal).catch(function () {});
     phStartSweep();
@@ -5815,7 +5816,7 @@
   function isInviteExpired(inv) {
     if (!inv || inv.usedAt || inv.revokedAt) return false;
     var t = inviteLinkAt(inv);
-    return t > 0 && (nowMs() - t) > INV_LIVE_MS;
+    return t <= 0 || (nowMs() - t) > INV_LIVE_MS; /* NOTE-LAETITIA : sans aucune date d’envoi, elle ne compte plus et n’est plus « en attente » */
   }
   function markInviteLinkAt(code) {
     code = normInviteCode(code);
@@ -7148,6 +7149,69 @@
     if (n && unlocked && key && meta) persist(true);
     return n;
   }
+  /* NOTE-LAETITIA : une invitation non utilisée est annulée pour de bon 10 minutes après l’envoi (marge d’horloge comprise),
+     dans l’état partagé du cabinet (revokedAt + expAt) : elle quitte la liste « en attente » sur tous les téléphones, même ceux
+     restés sur une ancienne version (qui la comptaient 48 h). Fait au chargement (anciennes invitations débloquées dès la mise à jour)
+     et chaque seconde, par un administrateur seulement. Ne touche à rien d’autre (aucune donnée patient). */
+  function expireStaleInvites() {
+    if (!state || !state.invites || !state.invites.length || !unlocked || !key || !meta) return 0;
+    try { if (!isAdmin() || isKicked()) return 0; } catch (eA) { return 0; }
+    var now = nowMs(), n = 0;
+    state.invites.forEach(function (x) {
+      if (!x || !x.code || x.usedAt || x.revokedAt || isLegacyInvite(x)) return;
+      var t = inviteLinkAt(x);
+      if (t > 0 && (now - t) <= INV_LIVE_MS + INV_SKEW_MS) return;
+      x.revokedAt = t > 0 ? Math.min(now, t + INV_LIVE_MS) : now;
+      x.expAt = x.revokedAt;
+      n++;
+    });
+    if (n) persist(true);
+    return n;
+  }
+  /* NOTE-LAETITIA : invitation que l’administrateur peut retirer de l’historique (elle ne compte déjà plus). */
+  function inviteHideable(inv) {
+    if (!inv || !inv.code || inv.hidAt || isGhostInvite(inv)) return false;
+    if (!inv.usedAt && !inv.revokedAt && !isInviteExpired(inv)) return false; /* en attente : « Révoquer » */
+    if (!inv.usedAt) return true;
+    var who = String(inv.usedBy || ""), rw = who ? roleOf(who) : null;
+    if (inv.revokedAt) return true; /* place déjà libérée */
+    if (rw && rw.role === "remp" && rw.st === "no") return true; /* remplaçant refusé */
+    if (who && isBlockedName(who)) return true; /* personne retirée */
+    return false; /* remplaçant actif, arrivée en attente, associé : jamais retiré d’ici */
+  }
+  function hideInvite(code) {
+    if (!isAdmin() || isKicked()) { toast("Réservé à un administrateur."); return; }
+    code = String(code || "").trim().toUpperCase();
+    ensureTx();
+    var now = Date.now(), n = 0;
+    (state.invites || []).forEach(function (x) {
+      if (x && String(x.code || "").toUpperCase() === code && inviteHideable(x)) {
+        if (!x.usedAt && !x.revokedAt) { x.revokedAt = now; x.expAt = now; }
+        x.hidAt = now; n++;
+      }
+    });
+    if (!n) return;
+    persist(true);
+    renderInviteList();
+    toast("Invitation retirée de la liste.");
+  }
+  function addHideBtn(card, inv) {
+    var acts = card.querySelector(".invite-acts");
+    if (!acts) { acts = document.createElement("div"); acts.className = "invite-acts"; card.appendChild(acts); }
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn btn-ghost invite-hide";
+    b.textContent = "Retirer de la liste";
+    b.setAttribute("aria-label", "Retirer l’invitation " + inv.code + " de la liste");
+    b.addEventListener("click", function () {
+      askConfirm(
+        "Retirer cette invitation de la liste ?",
+        "L’invitation " + inv.code + (inv.label ? " (" + inv.label + ")" : "") + " ne permet plus de rejoindre le cabinet. Elle ne compte plus dans la limite de 2 remplaçants. Cela ne retire l’accès à personne et ne touche à aucun patient.",
+        function () { hideInvite(inv.code); }
+      );
+    });
+    acts.appendChild(b);
+  }
 
   /* 1.99.8 : « Inviter un remplaçant » — 2 places par cabinet. Une place est prise par :
      - une invitation en attente (créée, ni utilisée, ni révoquée) ;
@@ -7221,7 +7285,7 @@
   function pastInvites() {
     ensureTx();
     return (state.invites || []).filter(function (inv) {
-      return inv && inv.code && (inv.usedAt || inv.revokedAt || (isInviteExpired(inv) && !isExpiredRecent(inv))) && !isGhostInvite(inv);
+      return inv && inv.code && (inv.usedAt || inv.revokedAt || isInviteExpired(inv)) && !isGhostInvite(inv) && !inv.hidAt; /* NOTE-LAETITIA : expirée = historique tout de suite */
     }).sort(function (a, b) { return inviteEndAt(b) - inviteEndAt(a); });
   }
 
@@ -7258,7 +7322,7 @@
     var st = document.createElement("span");
     var expired = isInviteExpired(inv);
     st.className = "invite-state " + (inv.usedAt ? "is-used" : inv.revokedAt ? "is-revoked" : expired ? "is-revoked" : "is-wait");
-    st.textContent = inv.usedAt ? "Utilisée le " + inviteDateLabel(inv.usedAt) : inv.revokedAt ? (inv.reinvAt ? "Expirée, réinvitée" : "Révoquée") : expired ? "Expirée, place libérée" : "En attente · " + inviteLeftLabel(inv);
+    st.textContent = inv.usedAt ? "Utilisée le " + inviteDateLabel(inv.usedAt) : inv.revokedAt ? (inv.reinvAt ? "Expirée, réinvitée" : inv.expAt ? "Expirée, place libérée" : "Révoquée") : expired ? "Expirée, place libérée" : "En attente · " + inviteLeftLabel(inv);
     if (!inv.usedAt && !inv.revokedAt && !expired) { st.setAttribute("data-inv-code", inv.code); st.classList.add("invite-left"); }
     head.appendChild(who);
     head.appendChild(st);
@@ -7270,13 +7334,13 @@
     var bits = ["Créée le " + inviteDateLabel(inv.createdAt)];
     if (inv.lastSentAt) bits.push("dernier envoi le " + inviteDateLabel(inv.lastSentAt));
     if (inv.usedAt && inv.usedBy) bits.push("par " + inv.usedBy);
-    if (inv.revokedAt) bits.push((inv.usedAt ? "place libérée le " : "révoquée le ") + inviteDateLabel(inv.revokedAt));
+    if (inv.revokedAt) bits.push((inv.usedAt ? "place libérée le " : inv.expAt && !inv.reinvAt ? "expirée le " : "révoquée le ") + inviteDateLabel(inv.revokedAt));
     meta.textContent = bits.join(" · ");
     card.appendChild(head);
     card.appendChild(code);
     card.appendChild(meta);
-    if (!inv.usedAt && !inv.revokedAt && expired) {
-      if (!past) { card.classList.add("invite-card-expired"); onbExpiredActs(card, inv); }
+    if (!inv.usedAt && (expired || (inv.revokedAt && inv.expAt && !inv.reinvAt))) {
+      card.classList.add("invite-card-expired"); onbExpiredActs(card, inv); /* NOTE-LAETITIA : expirée = dans l’historique, avec « Réinviter » */
     } else if (!past) {
       onbInviteSteps(card, inv);
       var acts = document.createElement("div");
@@ -7319,6 +7383,7 @@
       acts2.appendChild(free);
       card.appendChild(acts2);
     }
+    if (past && isAdmin() && !isKicked() && inviteHideable(inv)) addHideBtn(card, inv); /* NOTE-LAETITIA */
     if (past && inv.usedAt && inv.usedBy) onbErrLink(card, inv.usedBy);
     return card;
   }
@@ -7338,7 +7403,6 @@
       box.appendChild(empty);
     }
     list.forEach(function (inv) { box.appendChild(inviteCard(inv, false)); });
-    expiredRecentInvites().forEach(function (inv) { box.appendChild(inviteCard(inv, false)); });
     var ttlFoot = document.createElement("p");
     ttlFoot.className = "hint invite-ttl-foot";
     ttlFoot.textContent = "Une invitation non utilisée s’annule toute seule 10 minutes après son envoi, et ne compte plus dans la limite de 2 remplaçants. Les invitations expirées passent dans l’historique : la liste reste courte.";
@@ -8151,6 +8215,8 @@
         if (inv.role === "assoc") prev.role = "assoc"; /* 1.99.12 : invitation d’associé */
         if (inv.linkAt) prev.linkAt = inv.linkAt; /* 1.99.54 : date du lien (décompte de 10 minutes) */
         if (inv.reinvAt) prev.reinvAt = inv.reinvAt;
+        if (inv.expAt) prev.expAt = inv.expAt; /* NOTE-LAETITIA : annulée toute seule (10 minutes) */
+        if (inv.hidAt) prev.hidAt = inv.hidAt; /* NOTE-LAETITIA : retirée de la liste par l’administrateur */
         return;
       }
       if (inv.v === 2) prev.v = 2;
@@ -8166,6 +8232,8 @@
       if (inv.revokedAt && (!prev.revokedAt || inv.revokedAt < prev.revokedAt)) prev.revokedAt = inv.revokedAt;
       if ((inv.linkAt || 0) > (prev.linkAt || 0)) prev.linkAt = inv.linkAt;
       if (inv.reinvAt && !prev.reinvAt) prev.reinvAt = inv.reinvAt;
+      if (inv.expAt && (!prev.expAt || inv.expAt < prev.expAt)) prev.expAt = inv.expAt;
+      if (inv.hidAt && !prev.hidAt) prev.hidAt = inv.hidAt;
     });
     return Object.keys(map).map(function (k) { return map[k]; });
   }
@@ -15559,7 +15627,7 @@
     if ($("invite-for")) $("invite-for").value = inv.label || "";
     if ($("invite-role")) $("invite-role").value = role;
     if (ONB_VAPP && role === "remp" && rempSeatsUsed() >= REMP_MAX) { await createInvite(); return; }
-    if (!inv.usedAt && !inv.revokedAt) { inv.revokedAt = Date.now(); inv.reinvAt = inv.revokedAt; }
+    if (!inv.usedAt && !inv.reinvAt && (!inv.revokedAt || inv.expAt)) { if (!inv.revokedAt) inv.revokedAt = Date.now(); inv.reinvAt = Date.now(); }
     await createInvite();
     onbFocusInvite();
   }
@@ -15594,12 +15662,13 @@
     bar.style.width = "0%";
     ["btn-invite-copy", "btn-invite-share"].forEach(function (id) { if ($(id)) $(id).disabled = true; });
     if (inv.usedAt) { txt.textContent = "Invitation utilisée"; hint.textContent = "Elle ne peut plus servir."; }
-    else if (inv.revokedAt && !inv.reinvAt) { txt.textContent = "Invitation annulée"; hint.textContent = "Le lien ne permet plus de rejoindre le cabinet."; }
-    else { txt.textContent = "Annulée toute seule : 10 minutes passées"; hint.textContent = "Touchez « Réinviter » dans la liste ci-dessous pour en envoyer une nouvelle."; }
+    else if (inv.revokedAt && !inv.reinvAt && !inv.expAt) { txt.textContent = "Invitation annulée"; hint.textContent = "Le lien ne permet plus de rejoindre le cabinet."; }
+    else { txt.textContent = "Annulée toute seule : 10 minutes passées"; hint.textContent = "Touchez « Réinviter » dans l’historique des invitations, ci-dessous, pour en envoyer une nouvelle."; }
   }
   var onbInvSig = "", onbChkSig = "";
   function onbTick() {
     if (!unlocked || !state) return;
+    try { expireStaleInvites(); } catch (eX) {} /* NOTE-LAETITIA */
     var oc = $("onb-card");
     if (oc && !oc.hidden) {
       var cs = [isStandalone(), !!localDisplayName(), !!(state.rec && state.rec.id), isAdmin()].join("|");
@@ -15607,7 +15676,7 @@
     }
     var ms = $("modal-staff");
     if (!ms || ms.hidden) { onbInvSig = ""; return; }
-    var sig = ((state && state.invites) || []).map(function (x) { return x ? x.code + (x.usedAt ? "u" : "") + (x.revokedAt ? "r" : "") + (isInviteExpired(x) ? "e" : "") + (x.linkAt || "") : ""; }).join(",");
+    var sig = ((state && state.invites) || []).map(function (x) { return x ? x.code + (x.usedAt ? "u" : "") + (x.revokedAt ? "r" : "") + (isInviteExpired(x) ? "e" : "") + (x.linkAt || "") + (x.hidAt ? "h" : "") : ""; }).join(",");
     var need = !!onbInvSig && sig !== onbInvSig;
     onbInvSig = sig;
     Array.prototype.forEach.call(document.querySelectorAll("#invite-list [data-inv-code]"), function (el) {

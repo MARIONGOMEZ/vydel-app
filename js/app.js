@@ -4556,22 +4556,7 @@
         fa.textContent = (f.label ? f.label + " · " : "Famille · ") + f.tel;
         main.appendChild(fa);
       });
-      if (p.medecin || p.medecinTel) {
-        var mdName = (p.medecin || "").trim();
-        var mdTel = (p.medecinTel || "").trim();
-        if (mdTel) {
-          var md = document.createElement("a");
-          md.className = "card-line fam tel";
-          md.href = telHref(mdTel);
-          md.textContent = (mdName || "Médecin") + " · " + mdTel;
-          main.appendChild(md);
-        } else {
-          var mdn = document.createElement("p");
-          mdn.className = "card-line";
-          mdn.textContent = mdName;
-          main.appendChild(mdn);
-        }
-      }
+      /* t989u : le médecin n’apparaît plus sur la carte de la tournée (place) ; il reste dans la fiche, champ « Médecin traitant ». */
       if (p.adresse) {
         var m = document.createElement("a");
         m.className = "card-line addr";

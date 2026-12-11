@@ -1,25 +1,25 @@
 /* Vydel — cache de l’appli + veille du blob chiffré (aucun nom hors appareil). */
-const CACHE = "tournee-shell-1.99.58-app";
+const CACHE = "tournee-shell-1.99.59-app";
 const SHELL = [
   "./",
   "./index.html",
-  "./css/app.css?v=1.99.58-app",
+  "./css/app.css?v=1.99.59-app",
   "./css/leaflet.css",
-  "./css/leaflet.css?v=1.99.58-app",
+  "./css/leaflet.css?v=1.99.59-app",
   "./js/app.js",
-  "./js/app.js?v=1.99.58-app",
+  "./js/app.js?v=1.99.59-app",
   "./js/drag-reorder.js",
-  "./js/drag-reorder.js?v=1.99.58-app",
+  "./js/drag-reorder.js?v=1.99.59-app",
   "./js/photo-sync.js",
-  "./js/photo-sync.js?v=1.99.58-app",
+  "./js/photo-sync.js?v=1.99.59-app",
   "./js/import.js",
-  "./js/import.js?v=1.99.58-app",
+  "./js/import.js?v=1.99.59-app",
   "./js/leaflet.js",
-  "./js/leaflet.js?v=1.99.58-app",
+  "./js/leaflet.js?v=1.99.59-app",
   "./js/mqtt.min.js",
-  "./js/mqtt.min.js?v=1.99.58-app",
+  "./js/mqtt.min.js?v=1.99.59-app",
   "./js/mqtt-lite.js",
-  "./js/mqtt-lite.js?v=1.99.58-app",
+  "./js/mqtt-lite.js?v=1.99.59-app",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
@@ -105,7 +105,7 @@ self.addEventListener("activate", (event) => {
                     body: "Nouvelle version installée — touchez pour l'ouvrir",
                     icon: "./icons/icon-192.png",
                     badge: "./icons/icon-192.png",
-                    tag: "vydel-update-1.99.58-app",
+                    tag: "vydel-update-1.99.59-app",
                     renotify: false,
                     data: { k: "", tab: "tournee" }
                   });
@@ -194,6 +194,10 @@ const PUSH_TEXT = {
   msg: "Nouveau message dans ton cabinet",
   fait: "Passage fait dans ton cabinet",
   alerte: "Nouvelle alerte dans ton cabinet",
+  /* 1.99.61 : photo ajoutée (fiche : ordonnance, plaie… ; ou transmission avec photo), transmission modifiée — type seul, aucun nom */
+  photo: "Nouvelle photo dans ton cabinet",
+  txphoto: "Nouvelle photo dans les transmissions de ton cabinet",
+  txmod: "Transmission modifiée dans ton cabinet",
   /* 1.99.8 : envoyé par le serveur des essais deux jours avant la fin de l’essai de 14 jours */
   essai2: "Attention, il vous reste deux jours pour utiliser Vydel. Notez qu'à la fin de ces deux jours, l'application sera bloquée et vous avez 30 jours pour récupérer vos données."
 };
@@ -201,7 +205,7 @@ const PUSH_TEXT = {
    L'alerte s'affiche en rouge sur la carte du passage, dans la Tournée ;
    la transmission va dans Transmissions, le message dans Messages.
    Aucun nom ni texte patient n'est ajouté : seul le type (k) voyage. */
-const TAB_FOR_K = { tx: "transmissions", msg: "messages", fait: "tournee", alerte: "tournee", essai2: "tournee" };
+const TAB_FOR_K = { tx: "transmissions", msg: "messages", fait: "tournee", alerte: "tournee", essai2: "tournee", photo: "tournee", txphoto: "transmissions", txmod: "transmissions" };
 function tabForNotif(data) {
   const d = (data && typeof data === "object") ? data : {};
   const t = String(d.tab || "");

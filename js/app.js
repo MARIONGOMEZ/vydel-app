@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.58-app";
+  var APP_VER = "1.99.59-app";
   var CGU_VER = "12"; /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -8296,7 +8296,7 @@
 
   /* ---- Notifications push (Web Push) ----
      Le serveur ne reçoit qu’un identifiant opaque du cabinet (HMAC de la clé du cabinet),
-     l’abonnement push du téléphone et le type d’événement ("tx" | "msg"). Aucun nom, aucun texte :
+     l’abonnement push du téléphone et le type d’événement ("tx" | "msg" | "fait" | "alerte" | "photo" | "txphoto" | "txmod"). Aucun nom, aucun texte :
      le texte affiché est fixe, dans sw.js. */
   function pushSupported() {
     return !!PUSH_URL && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -9523,7 +9523,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.58-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.59-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -12956,6 +12956,7 @@
       if (i >= files.length) {
         if (saved) {
           var sync = phSyncOn();
+          if (sync) pushPing("photo"); /* 1.99.61 : photo ajoutée dans la fiche (ordonnance, plaie…) → notification (type seul) */
           var cl = sync && phCloudOn();
           var one = sync ? "Photo enregistrée (chiffrée). Une copie chiffrée est gardée en ligne pour tout le cabinet." : "Photo enregistrée sur ce téléphone (chiffrée).";
           var many = sync ? saved + " photos enregistrées (chiffrées). Une copie chiffrée est gardée en ligne pour tout le cabinet." : saved + " photos enregistrées sur ce téléphone (chiffrées).";
@@ -13398,12 +13399,13 @@
       voiceId: "",
       photoId: txPhotoId || ""
     });
+    var nfPhoto = !!txPhotoId; /* 1.99.61 : transmission avec photo → notification « photo » (type seul) */
     if (!txPhotoId) delete rec.items[rec.items.length - 1].photoId;
     if (rec.items.length > 80) rec.items = rec.items.slice(rec.items.length - 80);
     bumpDayTx(day);
     closeTxRapide();
     persist(true);
-    pushPing("tx");
+    pushPing(nfPhoto ? "txphoto" : "tx");
     syncWatchToIdb();
     renderTransmissions();
     if (currentTab !== "transmissions") updateTxBadge();
@@ -13659,6 +13661,8 @@
       if (it.replyTo) rec.items[i].replyTo = it.replyTo;
       bumpDayTx(day);
       persist(true);
+      /* 1.99.61 : transmission modifiée → prévenir les autres téléphones (type seul, aucun nom ni texte) */
+      if (String(it.text || "") !== text) pushPing("txmod");
       syncWatchToIdb();
       return true;
     }

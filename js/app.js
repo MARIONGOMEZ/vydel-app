@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.57-app";
+  var APP_VER = "1.99.58-app";
   var CGU_VER = "12"; /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -3016,18 +3016,24 @@
     var hid = "";
     try { hid = localStorage.getItem(LS_ORDO_BANNER) || ""; } catch (e) {}
     if (!list.length || hid === todayISO()) { b.hidden = true; return; }
-    var text;
+    /* Piste 3 : une seule ligne, courte (le texte complet reste en infobulle). */
+    var text, longText;
     if (list.length === 1) {
       var alertDates = ordoDateList(list[0]).filter(ordoInAlertWindow);
       if (alertDates.length === 1) {
-        text = "Ordonnance à renouveler : fin " + ordoAlertWhen(alertDates[0]) + " pour " + displayName(list[0]) + ".";
+        var dl = ordoDaysLeft(alertDates[0]);
+        text = "📄 Ordo à renouveler : " + displayName(list[0]) + " · " + (dl === 0 ? "aujourd’hui" : dl === 1 ? "demain" : dl + " j");
+        longText = "Ordonnance à renouveler : fin " + ordoAlertWhen(alertDates[0]) + " pour " + displayName(list[0]) + ".";
       } else {
-        text = "Ordonnances à renouveler cette semaine pour " + displayName(list[0]) + ".";
+        text = "📄 Ordo à renouveler : " + displayName(list[0]) + " · cette semaine";
+        longText = "Ordonnances à renouveler cette semaine pour " + displayName(list[0]) + ".";
       }
     } else {
-      text = "Ordonnance à renouveler cette semaine pour " + list.map(displayName).join(", ") + ".";
+      text = "📄 Ordo à renouveler cette semaine : " + list.map(displayName).join(", ");
+      longText = "Ordonnance à renouveler cette semaine pour " + list.map(displayName).join(", ") + ".";
     }
     $("ordo-banner-text").textContent = text;
+    $("ordo-banner-text").title = longText;
     b.hidden = false;
     maybeOrdoNotif(list.length);
   }
@@ -5153,6 +5159,7 @@
     if (d.creneaux) { crForm = { am: validCr(d.creneaux.am), pm: validCr(d.creneaux.pm) }; paintCreneauForm(); }
     if ($("f-alerte") && d.alerte != null) $("f-alerte").value = d.alerte;
     if ($("f-alerte-jour") && d.alerteJour != null) $("f-alerte-jour").value = d.alerteJour;
+    syncAlerteWhen(true);
     if (d.tab) setFicheTab(d.tab, false);
     syncFicheDots();
     fillingFiche = false;
@@ -5514,6 +5521,19 @@
     add(od, hasBoth ? "Ordonnance 1" : "");
     add(od2, hasBoth ? "Ordonnance 2" : "");
   }
+  /* Piste 3 : « À partir de » = Aujourd’hui / Demain / Autre date… ; le champ date (#f-alerte-jour) reste la source (vide = aujourd’hui). */
+  var alerteWhenOther = false;
+  function syncAlerteWhen(fromLoad) {
+    var inp = $("f-alerte-jour");
+    if (!inp || !$("al-when-today")) return;
+    var v = inp.value, t = todayISO();
+    if (fromLoad) alerteWhenOther = !!v && v !== t && v !== addDaysISO(t, 1);
+    var mode = alerteWhenOther ? "other" : (v && v === addDaysISO(t, 1) ? "tomorrow" : "today");
+    $("al-when-today").setAttribute("aria-pressed", mode === "today" ? "true" : "false");
+    $("al-when-tomorrow").setAttribute("aria-pressed", mode === "tomorrow" ? "true" : "false");
+    $("al-when-other").setAttribute("aria-pressed", mode === "other" ? "true" : "false");
+    inp.hidden = mode !== "other";
+  }
   function syncFicheDots() {
     var al = ($("f-alerte") ? $("f-alerte").value : "").trim();
     var aj = $("f-alerte-jour") ? $("f-alerte-jour").value : "";
@@ -5522,7 +5542,8 @@
     if ($("ft-dot-alerte")) $("ft-dot-alerte").hidden = !alerteActive({ t: al, d: aj }, todayISO());
     if ($("ft-dot-ordo")) $("ft-dot-ordo").hidden = !(ordoInAlertWindow(od) || ordoInAlertWindow(od2));
     if ($("f-alerte-count")) $("f-alerte-count").textContent = String(al.length);
-    if ($("btn-alerte-del")) $("btn-alerte-del").hidden = !(al || aj); /* 1.99.25 : « Supprimer l’alerte » seulement s’il y a une alerte */
+    if ($("btn-alerte-del")) $("btn-alerte-del").hidden = !al; /* « Supprimer l’alerte » seulement s’il y a une alerte */
+    syncAlerteWhen(false);
     fillOrdoStates(od, od2);
   }
   ["f-alerte", "f-alerte-jour", "f-ordo", "f-ordo2"].forEach(function (id) {
@@ -5532,8 +5553,25 @@
   if ($("btn-alerte-del")) $("btn-alerte-del").addEventListener("click", function () {
     $("f-alerte").value = "";
     $("f-alerte-jour").value = "";
+    alerteWhenOther = false;
     syncFicheDots();
     snapshotPatientDraft();
+  });
+  [["al-when-today", 0], ["al-when-tomorrow", 1], ["al-when-other", -1]].forEach(function (c) {
+    var b = $(c[0]);
+    if (!b) return;
+    b.addEventListener("click", function () {
+      var inp = $("f-alerte-jour");
+      if (!inp) return;
+      if (c[1] < 0) {
+        alerteWhenOther = true;
+      } else {
+        alerteWhenOther = false;
+        inp.value = c[1] === 0 ? "" : addDaysISO(todayISO(), c[1]);
+      }
+      syncFicheDots();
+      snapshotPatientDraft();
+    });
   });
   function collectAlerte() {
     var t = ($("f-alerte") ? $("f-alerte").value : "").replace(/\s+/g, " ").trim().slice(0, 60);
@@ -5594,6 +5632,7 @@
     fillCreneauForm(p);
     if ($("f-alerte")) $("f-alerte").value = p && p.alerte && p.alerte.t ? p.alerte.t : "";
     if ($("f-alerte-jour")) $("f-alerte-jour").value = p && p.alerte && p.alerte.d ? p.alerte.d : "";
+    syncAlerteWhen(true);
     if ($("ph-types")) $("ph-types").hidden = true;
     setFicheTab(p ? ficheTabSession : "infos", false);
     syncFicheDots();
@@ -9484,7 +9523,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.57-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.58-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -13758,20 +13797,10 @@
 
     var card = document.createElement("article");
     card.className = "msg-row other tx-post tx-rapide-recap";
-    var meta = document.createElement("div");
-    meta.className = "msg-meta";
-    meta.textContent = "Récap du jour · transmissions rapides";
-    card.appendChild(meta);
-
     var wrap = document.createElement("div");
     wrap.className = "msg-bubble-wrap";
     var bubble = document.createElement("div");
     bubble.className = "msg-bubble";
-    var title = document.createElement("strong");
-    title.className = "tx-rapide-recap-title";
-    title.textContent = order.length + " patient" + (order.length > 1 ? "s" : "");
-    bubble.appendChild(title);
-
     order.forEach(function (key) {
       var group = byPat[key];
       var block = document.createElement("div");

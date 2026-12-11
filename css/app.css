@@ -2508,3 +2508,23 @@ html:not(.tab-tournee) .hello-quote-line, html:not(.tab-tournee) #home-presence 
 .cab-pill[hidden] { display: none !important; }
 /* t970u : logo 📝 de l’onglet Transmissions dans le bouton « Transmission rapide » de la carte (même taille que dans la barre du bas). */
 .card-tx-rapide .tab-ico { font-size: 17px; line-height: 1; }
+
+/* Round 2, pistes 1 et 3 : Transmissions / Planning / Messages vont droit au contenu ; alerte en une phrase ; rappel d’ordonnance discret. */
+html:not(.tab-tournee) #day-strip { display: none; }
+.tx-today-block { padding-top: 6px; }
+.tx-today-block h2 { display: inline-block; margin: 0 8px 0 0; font-size: 20px; }
+.tx-today-block .tx-date { display: inline; font-size: 14px; margin: 0; }
+.tx-today-block .tx-post-list { margin-top: 6px; }
+.tx-rapide-recap { max-width: none; width: 100%; align-self: stretch; }
+.tx-rapide-recap .msg-bubble-wrap { max-width: 100%; width: 100%; }
+.tx-rapide-recap .msg-bubble { background: transparent; box-shadow: none; padding: 0; border: 0; max-width: none; width: 100%; }
+.tx-rapide-block, .tx-rapide-block:last-child { background: #fff; border-radius: 14px; padding: 8px 12px; margin: 0 0 8px; border-bottom: 0; box-shadow: 0 4px 12px rgba(44, 122, 115, 0.1); }
+textarea#tx-today { min-height: 0; height: 84px; }
+.al-when-l { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin: 10px 0 6px; }
+.al-when { display: flex; gap: 8px; margin: 0 0 10px; }
+.al-when-btn { flex: 1; min-height: 44px; display: flex; align-items: center; justify-content: center; text-align: center; border-radius: 999px; border: 1.5px solid var(--teal-d); background: var(--teal-s); color: var(--teal-d); font: inherit; font-size: 13px; font-weight: 700; padding: 0 4px; margin: 0; }
+.al-when-btn[aria-pressed="true"] { background: var(--teal); color: #fff; }
+html:not(.tab-tournee) #ordo-banner { display: none !important; }
+#ordo-banner { align-items: center; padding: 2px 8px 2px 12px; margin: 4px 12px; min-height: 0; border-radius: 12px; }
+#ordo-banner-text { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; line-height: 30px; min-width: 0; }
+#ordo-banner-x { width: 30px; height: 30px; }

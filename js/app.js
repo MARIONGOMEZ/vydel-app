@@ -4385,6 +4385,7 @@
   }
 
   function render() {
+    appliquerMatinSeul();
     renderOnbCard();
     if (carOn) renderCar();
     renderCarChip();
@@ -5228,6 +5229,40 @@
     }
     return out;
   }
+  /* 1.99.62 : tournée « matin seul ». Un cabinet à tournées non séparées (cabinet historique) n’a qu’une
+     tournée, le matin, même si elle dépasse midi. Un patient y a un seul passage par jour : le matin.
+     - Patient avec un passage le matin ET un l’après-midi (doublon) : l’entrée de l’après-midi est retirée,
+       le passage du matin garde son heure.
+     - Patient seulement l’après-midi : remis le matin, à la même heure (jamais supprimé).
+     - La fiche patient n’est jamais supprimée. Résultat identique sur chaque téléphone (updatedAt + 1),
+       donc idempotent et sans aller-retour entre téléphones ; une copie plus ancienne ne fait pas revenir le doublon.
+     Les cabinets à tournées séparées (matin / après-midi) ne sont pas concernés. */
+  function tourneeMatinSeul(st) {
+    return !!(st && st.cabinetMode !== "split");
+  }
+  function nettoyerMatinSeul(st) {
+    if (!tourneeMatinSeul(st) || !Array.isArray(st.patients)) return 0;
+    var n = 0;
+    st.patients.forEach(function (p) {
+      if (!p || !p.creneaux || typeof p.creneaux !== "object" || !("pm" in p.creneaux)) return;
+      var am = validCr(p.creneaux.am), pm = validCr(p.creneaux.pm);
+      var cre = {};
+      if (am) cre.am = am;
+      else if (pm) cre.am = pm;
+      if (cre.am) p.creneaux = cre; else delete p.creneaux;
+      p.updatedAt = (Number(p.updatedAt) || 0) + 1;
+      n++;
+    });
+    return n;
+  }
+  var matinSeulPersistTimer = 0;
+  function appliquerMatinSeul() {
+    if (!state || !tourneeMatinSeul(state)) return;
+    if (!nettoyerMatinSeul(state)) return;
+    if (!key || !meta || (typeof isKicked === "function" && isKicked())) return;
+    clearTimeout(matinSeulPersistTimer);
+    matinSeulPersistTimer = setTimeout(function () { persist(false); }, 0);
+  }
   function crSortKey(c) {
     return c ? hmToMin(c.s) * 2000 + hmToMin(c.e) : 1e9;
   }
@@ -5392,7 +5427,8 @@
       $("cr-custom-error").hidden = false;
       return;
     }
-    var h = halfOfStart(s);
+    var h = tourneeMatinSeul(state) ? "am" : halfOfStart(s);
+    if (h === "am" && tourneeMatinSeul(state)) crForm.pm = null; /* 1.99.62 : une seule heure, le matin */
     var prev = crForm[h];
     c.imp = !!(prev && prev.imp);
     crForm[h] = c;
@@ -5404,6 +5440,7 @@
     var out = {};
     if (crForm.am) out.am = validCr(crForm.am);
     if (crForm.pm) out.pm = validCr(crForm.pm);
+    if (tourneeMatinSeul(state) && out.pm) { if (!out.am) out.am = out.pm; delete out.pm; } /* 1.99.62 : matin seul */
     return out.am || out.pm ? out : null;
   }
   ["am", "pm"].forEach(function (h) {

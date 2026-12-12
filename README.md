@@ -3,6 +3,7 @@
 Copie publique de l’appli Vydel pour l’essai gratuit de 14 jours, servie sur https://app.vydel.fr/ (GitHub Pages, branche `main`, racine).
 
 - 1.99.55 : tournée : le bouton « Transmission » de chaque carte patient porte le même logo que l'onglet Transmissions (📝) au lieu de la bulle de discussion. Rien d'autre ne change.
+- 1.99.60 : Glisser-déposer de la tournée retiré (poignée ⠿, appui long, fichier js/drag-reorder.js) : l'ordre de la tournée suit uniquement les heures, comme avant 1.99.38 ; l'heure se change dans la fiche (onglet Créneau).
 - 1.99.59 : Notifications : les autres téléphones du cabinet sont prévenus quand une photo est ajoutée (fiche patient : ordonnance, plaie… ; ou transmission avec photo) et quand une transmission est modifiée, comme déjà pour une alerte. Texte fixe, sans nom ni contenu (« Nouvelle photo dans ton cabinet », « Nouvelle photo dans les transmissions de ton cabinet », « Transmission modifiée dans ton cabinet ») ; pas de notification pour celui ou celle qui fait l’action. Le reste de l’interface ne change pas.
 - 1.99.58 : Transmissions, Planning et Messages vont droit au contenu : plus de puce date sous le titre, « Aujourd’hui » et la date sur une seule ligne, plus de titre « Récap du jour » ni de compteur de patients dans Transmissions (une carte par patient), zone d’écriture plus basse. Alerte d’un patient : une seule phrase d’aide, plus de compteur, « À partir de » devient Aujourd’hui / Demain / Autre date… (Aujourd’hui d’avance), « Supprimer l’alerte » seulement s’il y a une alerte. Rappel d’ordonnance : bandeau sur une seule ligne, affiché sur la Tournée seulement (la pastille « Fin d’ordo » sur la carte et la notification du jour restent). Affichage seulement, données inchangées.
 - 1.99.57 : tournée : le nom du médecin (et son téléphone) n'apparaît plus sur la carte patient, qui est plus compacte ; il reste dans la fiche, champ « Médecin traitant ». Le reste de la carte ne change pas. Affichage seulement, données inchangées.
@@ -46,4 +47,4 @@ Copie publique de l’appli Vydel pour l’essai gratuit de 14 jours, servie sur
 
 Contact : contact@vydel.fr
 
-Version : 1.99.59-app. © 2026 Orva Labs.
+Version : 1.99.60-app. © 2026 Orva Labs.

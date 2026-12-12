@@ -2528,3 +2528,12 @@ html:not(.tab-tournee) #ordo-banner { display: none !important; }
 #ordo-banner { align-items: center; padding: 2px 8px 2px 12px; margin: 4px 12px; min-height: 0; border-radius: 12px; }
 #ordo-banner-text { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; line-height: 30px; min-width: 0; }
 #ordo-banner-x { width: 30px; height: 30px; }
+
+/* Piste 2 (1.99.62) : photos et ordonnances */
+.ph-add-lab { margin: 8px 0 4px; }
+.ph-types { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.ph-types .btn { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 76px; padding: 6px 2px; font-size: 13px; line-height: 1.2; text-align: center; white-space: normal; }
+.ph-types .ph-ico { display: block; font-size: 24px; line-height: 28px; }
+.ordo-quick { display: flex; gap: 8px; margin: 6px 0 4px; }
+.ordo-q { flex: 1; min-height: 40px; border-radius: 999px; border: 1.5px solid #1f5a55; background: #e6f3f1; color: #1f5a55; font-weight: 700; font-size: 14px; }
+.ordo2-open { min-height: 40px; margin: 6px 0; }

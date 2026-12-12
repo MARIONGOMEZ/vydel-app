@@ -4034,6 +4034,29 @@
       .map(function (d) { return JOUR_LETTERS[d]; }).join(" · ");
   }
 
+  /* Piste 2 : « + Deuxième ordonnance » déplie le 2e champ (ouvert d’office s’il est rempli). */
+  function syncOrdo2Box(open) {
+    var box = $("ordo2-box"), btn = $("btn-ordo2-open"), f2 = $("f-ordo2");
+    if (!box || !btn) return;
+    var on = !!open || !!(f2 && f2.value);
+    box.hidden = !on;
+    btn.hidden = on;
+  }
+  if ($("btn-ordo2-open")) $("btn-ordo2-open").addEventListener("click", function () { syncOrdo2Box(true); if ($("f-ordo2")) try { $("f-ordo2").focus(); } catch (eF) {} });
+  /* Piste 2 : raccourcis +1 / +3 / +6 mois pour la date de fin (à partir d’aujourd’hui) ; le sélecteur de date reste. */
+  Array.prototype.forEach.call(document.querySelectorAll("#ordo-quick [data-mois]"), function (b) {
+    b.addEventListener("click", function () {
+      var n = Number(b.getAttribute("data-mois")) || 0, d = new Date(), day = d.getDate();
+      d.setDate(1); d.setMonth(d.getMonth() + n);
+      var last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+      d.setDate(Math.min(day, last));
+      var f = $("f-ordo");
+      if (!f) return;
+      f.value = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+      try { f.dispatchEvent(new Event("input", { bubbles: true })); f.dispatchEvent(new Event("change", { bubbles: true })); } catch (eE) {}
+    });
+  });
+
   function fillJours(jours) {
     var wrap = $("f-jours");
     if (!wrap) return;
@@ -5155,6 +5178,7 @@
     fillJours(d.jours || []);
     if ($("f-ordo") && d.ordo != null) $("f-ordo").value = d.ordo;
     if ($("f-ordo2") && d.ordo2 != null) $("f-ordo2").value = d.ordo2;
+    syncOrdo2Box();
     if (d.creneaux) { crForm = { am: validCr(d.creneaux.am), pm: validCr(d.creneaux.pm) }; paintCreneauForm(); }
     if ($("f-alerte") && d.alerte != null) $("f-alerte").value = d.alerte;
     if ($("f-alerte-jour") && d.alerteJour != null) $("f-alerte-jour").value = d.alerteJour;
@@ -5661,6 +5685,7 @@
     $("f-remarques").value = p ? p.remarques || "" : "";
     if ($("f-ordo")) $("f-ordo").value = p && p.ordoExp ? p.ordoExp : "";
     if ($("f-ordo2")) $("f-ordo2").value = p && p.ordoExp2 ? p.ordoExp2 : "";
+    syncOrdo2Box();
     pendingPatientPhotos = [];
     if ($("f-tour")) $("f-tour").value = (p && p.tourSlot) || "both";
     syncTourUi();
@@ -5668,7 +5693,7 @@
     if ($("f-alerte")) $("f-alerte").value = p && p.alerte && p.alerte.t ? p.alerte.t : "";
     if ($("f-alerte-jour")) $("f-alerte-jour").value = p && p.alerte && p.alerte.d ? p.alerte.d : "";
     syncAlerteWhen(true);
-    if ($("ph-types")) $("ph-types").hidden = true;
+    if ($("ph-types")) $("ph-types").hidden = false;
     setFicheTab(p ? ficheTabSession : "infos", false);
     syncFicheDots();
     $("f-tx").value = p ? patientTxText(p.id, todayISO()) : "";
@@ -12780,14 +12805,15 @@
     if (anon) out.push("un autre téléphone");
     return out;
   }
+  /* Piste 2 : l'emplacement de la photo reste affiché, en une courte ligne (la copie en ligne n'est plus détaillée). */
   function phWhere(item) {
     if (!phSyncOn()) return "Sur ce téléphone uniquement";
     var m = item.m;
     var others = phOthers(m);
     var up = !!(item.v && item.v.cu);
     if (item.local) {
-      if (others.length) return "Aussi chez " + others.join(", ").replace(/, ([^,]*)$/, " et $1") + (up ? " · gardée en ligne, chiffrée" : "");
-      return up ? "Gardée en ligne, chiffrée · tout le cabinet la reçoit, même si ce téléphone est éteint" : "Envoi en ligne dès que ce téléphone a du réseau";
+      if (others.length) return "Aussi chez " + others.join(", ").replace(/, ([^,]*)$/, " et $1");
+      return up ? "Gardée en ligne" : "Envoi en ligne dès que ce téléphone a du réseau";
     }
     if (phRx[m.id]) return "Téléchargement en cours…";
     if (typeof navigator !== "undefined" && navigator.onLine === false) return "Pas encore sur ce téléphone · se télécharge dès qu’il a du réseau";
@@ -12864,10 +12890,8 @@
   function phHidePickers(keepTypes) {
     if ($("ph-source")) $("ph-source").hidden = true;
     if ($("ordo-ph-source")) $("ordo-ph-source").hidden = true;
-    if (!keepTypes && $("ph-types")) $("ph-types").hidden = true;
   }
   function phShowSource(fromOrdo) {
-    if ($("ph-types")) $("ph-types").hidden = true;
     if ($("ph-source")) $("ph-source").hidden = !!fromOrdo;
     if ($("ordo-ph-source")) $("ordo-ph-source").hidden = !fromOrdo;
   }
@@ -12877,6 +12901,7 @@
     [["ph-msg", "btn-ph-add"], ["ordo-ph-msg", "btn-ordo-ph-add"]].forEach(function (ids) {
       var msg = $(ids[0]), add = $(ids[1]);
       if (add) add.disabled = !!(unsaved || full);
+      if (ids[1] === "btn-ph-add") Array.prototype.forEach.call(document.querySelectorAll("#ph-types [data-ph]"), function (b) { b.disabled = !!(unsaved || full); });
       if (msg) {
         if (unsaved) { msg.hidden = false; msg.textContent = msgSave; }
         else if (full) { msg.hidden = false; msg.textContent = msgFull; }
@@ -12887,16 +12912,16 @@
   }
   var PH_TXT_CLOUD = {
     lock: "🔒 Chiffrées · partagées avec le cabinet",
-    ordo: "Visibles sur tous les téléphones du cabinet. Chiffrées sur le téléphone avec la clé du cabinet, puis gardées chiffrées sur un serveur jusqu’à la fin de l’ordonnance : tout le cabinet les reçoit, même si le téléphone qui les a prises est éteint. Effacées partout, serveur compris, à la fin de l’ordonnance (date de fin indiquée sur la fiche), ou après 90 jours s’il n’y a pas de date, et dès qu’on les supprime. 6 photos maximum en tout, avec l’onglet Photos.",
-    photos: "Documents (accès / clé, ordonnance, carte vitale). Une photo du patient se joint à une transmission rapide. Visibles sur tous les téléphones du cabinet. Chiffrées sur le téléphone avec la clé du cabinet, puis gardées chiffrées sur un serveur jusqu’à leur date d’effacement. Ordonnance : effacée partout à la fin de l’ordonnance (90 jours sans date) ; accès / clé et carte vitale : après 90 jours (ou à la fin de l’ordonnance si plus tôt). 6 maximum."
+    ordo: "Visibles par tout le cabinet. Effacées à la fin de l’ordonnance, sinon après 90 jours. 6 maximum.",
+    photos: "Visibles par tout le cabinet. Effacées à la fin de l’ordonnance, sinon après 90 jours. 6 maximum."
   };
   var PH_TXT = {
     sync: PH_TXT_CLOUD,
     cloud: PH_TXT_CLOUD,
     local: {
       lock: "🔒 Sur ce téléphone uniquement",
-      ordo: "Visibles seulement sur ce téléphone, pas sur les autres. Chiffrées, jamais partagées. Effacées à la fin de l’ordonnance (date de fin indiquée sur la fiche), ou après 90 jours s’il n’y a pas de date. 6 photos maximum en tout, avec l’onglet Photos.",
-      photos: "Documents (accès / clé, ordonnance, carte vitale). Une photo du patient se joint à une transmission rapide. Chiffrées, jamais partagées. Ordonnance : effacée à la fin de l’ordonnance (90 jours sans date) ; accès / clé et carte vitale : après 90 jours (ou à la fin de l’ordonnance si plus tôt). 6 maximum."
+      ordo: "Visibles seulement sur ce téléphone. Effacées à la fin de l’ordonnance, sinon après 90 jours. 6 maximum.",
+      photos: "Visibles seulement sur ce téléphone. Effacées à la fin de l’ordonnance, sinon après 90 jours. 6 maximum."
     }
   };
   function phSetTexts() {
@@ -12958,7 +12983,7 @@
   });
   if ($("btn-ph-add")) $("btn-ph-add").addEventListener("click", function () {
     phHidePickers(true);
-    if ($("ph-types")) $("ph-types").hidden = !$("ph-types").hidden;
+    if ($("ph-types")) $("ph-types").hidden = false;
   });
   if ($("btn-ordo-ph-add")) $("btn-ordo-ph-add").addEventListener("click", function () {
     if (!editingId) return;

@@ -2537,3 +2537,11 @@ html:not(.tab-tournee) #ordo-banner { display: none !important; }
 .ordo-quick { display: flex; gap: 8px; margin: 6px 0 4px; }
 .ordo-q { flex: 1; min-height: 40px; border-radius: 999px; border: 1.5px solid #1f5a55; background: #e6f3f1; color: #1f5a55; font-weight: 700; font-size: 14px; }
 .ordo2-open { min-height: 40px; margin: 6px 0; }
+
+/* Piste 4 (1.99.62) : onglet Infos sur un écran */
+.f-adr-row { display: flex; gap: 8px; align-items: center; }
+.f-adr-row input { flex: 1; min-width: 0; }
+.f-adr-row .btn-yaller { flex: 0 0 44px; width: 44px; height: 44px; min-height: 44px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: #2c7a73; color: #fff; font-size: 18px; letter-spacing: 0; }
+.f-adr-row .btn-yaller:disabled { background: var(--teal-s); color: var(--muted); }
+.f-fold { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 46px; margin: 8px 0; padding: 0 14px; text-align: left; border-radius: 12px; border: 1.5px solid var(--line, #cfe0dc); background: var(--teal-s, #e6f3f1); color: inherit; font-size: 15px; font-weight: 600; }
+.f-fold-ico { color: #8aa; font-weight: 600; }

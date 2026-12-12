@@ -1,23 +1,23 @@
 /* Vydel — cache de l’appli + veille du blob chiffré (aucun nom hors appareil). */
-const CACHE = "tournee-shell-1.99.60-app";
+const CACHE = "tournee-shell-1.99.61-app";
 const SHELL = [
   "./",
   "./index.html",
-  "./css/app.css?v=1.99.60-app",
+  "./css/app.css?v=1.99.61-app",
   "./css/leaflet.css",
-  "./css/leaflet.css?v=1.99.60-app",
+  "./css/leaflet.css?v=1.99.61-app",
   "./js/app.js",
-  "./js/app.js?v=1.99.60-app",
+  "./js/app.js?v=1.99.61-app",
   "./js/photo-sync.js",
-  "./js/photo-sync.js?v=1.99.60-app",
+  "./js/photo-sync.js?v=1.99.61-app",
   "./js/import.js",
-  "./js/import.js?v=1.99.60-app",
+  "./js/import.js?v=1.99.61-app",
   "./js/leaflet.js",
-  "./js/leaflet.js?v=1.99.60-app",
+  "./js/leaflet.js?v=1.99.61-app",
   "./js/mqtt.min.js",
-  "./js/mqtt.min.js?v=1.99.60-app",
+  "./js/mqtt.min.js?v=1.99.61-app",
   "./js/mqtt-lite.js",
-  "./js/mqtt-lite.js?v=1.99.60-app",
+  "./js/mqtt-lite.js?v=1.99.61-app",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
@@ -103,7 +103,7 @@ self.addEventListener("activate", (event) => {
                     body: "Nouvelle version installée — touchez pour l'ouvrir",
                     icon: "./icons/icon-192.png",
                     badge: "./icons/icon-192.png",
-                    tag: "vydel-update-1.99.60-app",
+                    tag: "vydel-update-1.99.61-app",
                     renotify: false,
                     data: { k: "", tab: "tournee" }
                   });

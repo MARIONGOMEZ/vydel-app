@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.60-app";
+  var APP_VER = "1.99.61-app";
   var CGU_VER = "12"; /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -4073,11 +4073,44 @@
       b.addEventListener("click", function () {
         b.classList.toggle("on");
         b.setAttribute("aria-pressed", b.classList.contains("on") ? "true" : "false");
+        syncFoldInfos(false);
         snapshotPatientDraft();
       });
       wrap.appendChild(b);
     });
   }
+
+  /* Piste 4 : famille / médecin et jours de passage repliés sur une ligne ; ouverts d’office s’il y a quelque chose dedans. */
+  function joursSumText() {
+    var j = collectJours();
+    if (!j.length) return "tous les jours";
+    return JOUR_ORDER.filter(function (d) { return j.indexOf(d) >= 0; }).map(function (d) { return JOUR_NAMES[d].toLowerCase(); }).join(", ");
+  }
+  function setFold(btnId, boxId, open) {
+    var b = $(btnId), x = $(boxId);
+    if (!b || !x) return;
+    x.hidden = !open;
+    b.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+  function syncFoldInfos(fromData) {
+    if ($("f-jours-sum")) $("f-jours-sum").textContent = joursSumText();
+    if (!fromData) return;
+    var fam = $("f-famille") ? $("f-famille").querySelectorAll("input") : [];
+    var any = false;
+    Array.prototype.forEach.call(fam, function (i) { if ((i.value || "").trim()) any = true; });
+    if ($("f-medecin") && $("f-medecin").value.trim()) any = true;
+    if ($("f-medecin-tel") && $("f-medecin-tel").value.trim()) any = true;
+    setFold("btn-f-plus", "f-plus-box", any);
+    setFold("btn-f-jours", "f-jours-box", collectJours().length > 0);
+  }
+  ["btn-f-plus", "btn-f-jours"].forEach(function (id) {
+    var b = $(id);
+    if (!b) return;
+    b.addEventListener("click", function () {
+      var box = $(b.getAttribute("aria-controls"));
+      if (box) setFold(id, box.id, box.hidden);
+    });
+  });
 
   function collectJours() {
     var wrap = $("f-jours");
@@ -4208,10 +4241,14 @@
     var dest = currentPatientDest();
     if (dest) {
       btn.disabled = false;
-      btn.textContent = "➤ Y aller";
+      btn.textContent = "➤";
+      btn.setAttribute("aria-label", "Y aller");
+      btn.title = "Y aller";
     } else {
       btn.disabled = true;
-      btn.textContent = "Adresse manquante";
+      btn.textContent = "➤";
+      btn.setAttribute("aria-label", "Adresse manquante");
+      btn.title = "Adresse manquante";
     }
   }
 
@@ -5176,6 +5213,7 @@
     if ($("f-tx")) $("f-tx").value = d.tx || "";
     fillFamille(d.famille && d.famille.length ? d.famille : []);
     fillJours(d.jours || []);
+    syncFoldInfos(true);
     if ($("f-ordo") && d.ordo != null) $("f-ordo").value = d.ordo;
     if ($("f-ordo2") && d.ordo2 != null) $("f-ordo2").value = d.ordo2;
     syncOrdo2Box();
@@ -5693,6 +5731,7 @@
     if ($("f-alerte")) $("f-alerte").value = p && p.alerte && p.alerte.t ? p.alerte.t : "";
     if ($("f-alerte-jour")) $("f-alerte-jour").value = p && p.alerte && p.alerte.d ? p.alerte.d : "";
     syncAlerteWhen(true);
+    syncFoldInfos(true);
     if ($("ph-types")) $("ph-types").hidden = false;
     setFicheTab(p ? ficheTabSession : "infos", false);
     syncFicheDots();
@@ -9583,7 +9622,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.60-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.61-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 

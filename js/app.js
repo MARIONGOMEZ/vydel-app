@@ -473,6 +473,63 @@
     markTxSeen();
   }
 
+
+  /* Correctif « transmission de la fiche invisible » : le champ « Transmission du jour » de la fiche (state.patientTx) n’était affiché
+     dans aucun onglet depuis la 1.52. Il devient une vraie transmission de l’onglet Transmissions (même pile que la transmission rapide),
+     avec un id fixe par patient et par jour : une seule ligne mise à jour sur place, sans doublon, identique sur chaque téléphone. */
+  var ficheTxLoaded = "";
+  var FICHE_TX_SANS_AUTEUR = "Depuis la fiche";
+  function ficheTxId(pid, day) { return "ptx:" + String(pid) + ":" + String(day); }
+  function postFicheTx(p, day, text) {
+    if (!p) return false;
+    var rec = ensureDayTx(day);
+    var id = ficheTxId(p.id, day);
+    var now = Date.now();
+    var me = (typeof localDisplayName === "function" ? localDisplayName() : "").slice(0, 24);
+    var it = null;
+    for (var i = 0; i < rec.items.length; i++) { if (rec.items[i] && rec.items[i].id === id) { it = rec.items[i]; break; } }
+    text = String(text || "").trim().slice(0, 800);
+    if (!text) {
+      if (!it || it.deletedAt) return false;
+      it.deletedAt = now; it.updatedAt = now; it.text = ""; delete it.patientName;
+    } else if (it) {
+      if (!it.deletedAt && String(it.text || "") === text) return false;
+      it.text = text; it.from = me; it.updatedAt = now; delete it.deletedAt;
+      it.kind = "rapide"; it.patientId = String(p.id); it.patientName = displayName(p).slice(0, 80);
+    } else {
+      rec.items.push({ id: id, from: me, text: text, t: now, updatedAt: now, kind: "rapide", patientId: String(p.id), patientName: displayName(p).slice(0, 80) });
+    }
+    bumpDayTx(day);
+    if (text && typeof pushPing === "function") pushPing(it ? "txmod" : "tx");
+    return true;
+  }
+  /* Migration idempotente (exécutée à chaque ouverture de l’onglet, sur chaque téléphone) : tout texte de fiche non vide de state.patientTx
+     qui n’a pas encore d’élément « ptx:<patient>:<jour> » en reçoit un, avec t = updatedAt d’origine (déterministe : les téléphones convergent
+     au merge sans doublon). Un élément qui existe déjà (même supprimé) n’est jamais recréé. Les alertes (kind "alerte") ne sont jamais touchées.
+     Pas de bumpDayTx : aucune notification « nouvelle transmission » pour de vieilles données. */
+  function adoptFicheTx() {
+    ensureTx();
+    var changed = false;
+    Object.keys(state.patientTx || {}).forEach(function (pid) {
+      var p = patientById(pid);
+      if (!p) return;
+      if (state.deleted && state.deleted[pid] && state.deleted[pid] >= (p.updatedAt || 0)) return;
+      var days = state.patientTx[pid] || {};
+      Object.keys(days).forEach(function (day) {
+        var r0 = days[day];
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !r0 || !String(r0.text || "").trim()) return;
+        var id = ficheTxId(pid, day);
+        var rec = ensureDayTx(day);
+        for (var i = 0; i < rec.items.length; i++) { if (rec.items[i] && rec.items[i].id === id) return; }
+        var at = r0.updatedAt || 1;
+        /* auteur inconnu : patientTx ne garde que { text, updatedAt } ; mention neutre, jamais déduite (ex. auteur de l’alerte du même jour) */
+        rec.items.push({ id: id, from: FICHE_TX_SANS_AUTEUR, text: String(r0.text).trim().slice(0, 800), t: at, updatedAt: at, kind: "rapide", patientId: String(pid), patientName: displayName(p).slice(0, 80) });
+        changed = true;
+      });
+    });
+    return changed;
+  }
+
   function patientHasVocalToday(pid, day) {
     var rec = state.transmissions && state.transmissions[day || todayISO()];
     if (!rec || !rec.items) return false;
@@ -5974,6 +6031,7 @@
     setFicheTab(p ? ficheTabSession : "infos", false);
     syncFicheDots();
     $("f-tx").value = p ? patientTxText(p.id, todayISO()) : "";
+    ficheTxLoaded = String($("f-tx").value || "").trim();
     $("patient-error").hidden = true;
     $("btn-delete-patient").hidden = !p;
     if ($("btn-toggle-actif")) {
@@ -6096,7 +6154,11 @@
         geoQ: ""
       });
     }
-    if (pid) setPatientTx(pid, todayISO(), txText);
+    /* correctif : n’écrire la transmission de la fiche que si elle a changé (un simple « Enregistrer » ne remet plus le texte à zéro chez les autres) */
+    if (pid && txText !== ficheTxLoaded) {
+      setPatientTx(pid, todayISO(), txText);
+      postFicheTx(patientById(pid), todayISO(), txText);
+    }
     if (pid) {
       var pAl = patientById(pid);
       if (pAl && alerteTexteChange(prevAlr, pAl.alerte)) postAlerteExceptionnelle(pAl, pAl.alerte);
@@ -14422,6 +14484,7 @@
     if (!$("tx-today")) return;
     txPhotoFree();
     ensureTx();
+    if (adoptFicheTx()) persist(false);
     if (currentTab === "transmissions") markTxLu(); /* avant le dessin : la coche apparaît tout de suite sur ce téléphone aussi */
     var today = todayISO();
     $("tx-today-label").textContent = formatDateFr(today);

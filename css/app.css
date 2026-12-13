@@ -2545,3 +2545,47 @@ html:not(.tab-tournee) #ordo-banner { display: none !important; }
 .f-adr-row .btn-yaller:disabled { background: var(--teal-s); color: var(--muted); }
 .f-fold { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 46px; margin: 8px 0; padding: 0 14px; text-align: left; border-radius: 12px; border: 1.5px solid var(--line, #cfe0dc); background: var(--teal-s, #e6f3f1); color: inherit; font-size: 15px; font-weight: 600; }
 .f-fold-ico { color: #8aa; font-weight: 600; }
+
+/* Round 3, piste 1 : écran « Ordonnances » (lecture seule ; bouton 📄 près de la carte, bandeau d’ordonnance cliquable). */
+.car-chip-ordos { position: relative; }
+.car-chip-ordos .ordos-ico { font-size: 17px; line-height: 1; }
+.ordos-badge { position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: #c0392b; color: #fff; font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; }
+#ordo-banner-text { cursor: pointer; }
+#ordo-banner-text::after { content: " ›"; }
+.modal-ordos { z-index: 60; padding: 0; align-items: stretch; background: linear-gradient(#e3f1ee, #d6ebe6); }
+.ordos-screen { width: 100%; max-width: 560px; margin: 0 auto; overflow: auto; padding: calc(10px + var(--safe-t, 0px)) 0 calc(24px + var(--safe-b)); color: var(--ink); }
+.ordos-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 16px 6px; }
+.ordos-head h2 { margin: 0; font-size: 22px; }
+.ordos-x { width: 44px; height: 44px; border-radius: 50%; border: 0; background: #fff; font-size: 22px; color: var(--teal-d); box-shadow: var(--shadow); }
+.ordos-hint { margin: 0 16px 10px; font-size: 13px; color: var(--muted); }
+.ordos-filters { display: flex; gap: 8px; padding: 0 16px 10px; overflow-x: auto; }
+.ordos-f { flex: 0 0 auto; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--teal); background: #fff; color: var(--teal-d); font-weight: 700; font-size: 14px; }
+.ordos-f.on { background: var(--teal); color: #fff; }
+.ordos-list { padding: 0 12px; }
+.ordos-row { display: flex; gap: 12px; align-items: center; margin: 0 0 10px; padding: 12px 12px 12px 14px; background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); }
+.ordos-main { flex: 1; min-width: 0; }
+.ordos-name { margin: 0 0 4px; font-weight: 700; font-size: 16px; word-break: break-word; }
+.ordos-row .ordo-chip { display: inline-block; margin: 0 0 4px; }
+.ordos-row .ordo-chip.grey { background: #eceeee; color: #4b5b59; }
+.ordos-row .ordo-chip.ok { background: #e1f2ec; color: #1f5a55; }
+.ordos-l1 { margin: 0; font-size: 13px; color: var(--ink); }
+.ordos-l2 { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+.ordos-side { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.ordos-voir, .ordos-fiche { min-height: 36px; padding: 4px 6px; border: 0; background: none; color: var(--teal-d); font-weight: 700; font-size: 14px; white-space: nowrap; }
+.ordos-nophoto { font-size: 12px; color: #8aa; padding: 4px 6px; white-space: nowrap; }
+.ordos-empty { margin: 16px; color: var(--muted); text-align: center; }
+
+/* Round 3, piste 2a : transmission rapide sur la ligne du téléphone (plus de rangée dédiée). */
+.card-tel-row { display: flex; align-items: center; gap: 8px; }
+.card-tel-row > .card-line.tel { flex: 1 1 auto; min-width: 0; }
+.card-tel-row > .card-tx-rapide { flex: 0 0 44px; width: 44px; height: 44px; min-height: 44px; margin: -6px 0; }
+/* Round 3, piste 2b : une carte « Fait » se replie sur une ligne ; toucher la carte la déplie. */
+.card-fait-line { display: none; margin: 0; font-size: 13px; font-weight: 650; color: var(--teal-d); }
+.card.done-fold { padding: 8px 10px 8px 16px; align-items: center; cursor: pointer; }
+.card.done-fold .card-name { margin: 0; font-size: 1.02rem; }
+.card.done-fold .card-main > :not(.card-name):not(.card-fait-line) { display: none; }
+.card.done-fold .card-fait-line { display: block; }
+.card.done-fold > .card-actions { display: none; }
+.card.done-fold > .fait { grid-row: 1; align-self: center; width: auto; min-width: 96px; min-height: 44px; flex-direction: row; gap: 8px; padding: 4px 14px; font-size: 15px; border-radius: 14px; }
+.card.done-fold > .fait .mark { font-size: 1.1rem; }
+.card.done-fold > .fait .fait-by { display: none; }

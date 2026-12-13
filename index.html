@@ -289,6 +289,7 @@
                 <span class="car-chip-chevron" aria-hidden="true">▾</span>
               </button>
               <button type="button" class="car-chip-map" id="btn-carte" aria-label="Carte" title="Carte"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 22s7-7.2 7-12a7 7 0 1 0-14 0c0 4.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg></button>
+              <button type="button" class="car-chip-map car-chip-ordos" id="btn-ordos" aria-label="Ordonnances" title="Ordonnances"><span class="ordos-ico" aria-hidden="true">📄</span><span id="ordos-badge" class="ordos-badge" hidden></span></button>
             </div>
             <div id="car-chip-panel" class="car-chip-panel" hidden>
               <p class="car-chip-line" id="car-chip-cur"><span>En cours</span> <strong id="car-chip-cur-name"></strong> <em id="car-chip-cur-cr"></em></p>
@@ -563,6 +564,22 @@
           <button type="button" class="btn btn-ghost" id="btn-cancel-patient">Annuler</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <div id="modal-ordos" class="modal modal-ordos" hidden>
+    <div class="ordos-screen" role="dialog" aria-labelledby="ordos-title">
+      <div class="ordos-head">
+        <h2 id="ordos-title">Ordonnances</h2>
+        <button type="button" class="ordos-x" id="btn-ordos-close" aria-label="Fermer">×</button>
+      </div>
+      <p class="ordos-hint">La dernière ordonnance de chaque patient. Les photos sont effacées à la fin de l’ordonnance. Pas un dossier médical.</p>
+      <div id="ordos-filters" class="ordos-filters">
+        <button type="button" class="ordos-f on" data-of="all"></button>
+        <button type="button" class="ordos-f" data-of="renew"></button>
+        <button type="button" class="ordos-f" data-of="none"></button>
+      </div>
+      <div id="ordos-list" class="ordos-list"></div>
     </div>
   </div>
 

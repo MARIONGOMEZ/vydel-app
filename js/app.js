@@ -4452,6 +4452,8 @@
     syncRecLocal();
     renderRecBanner();
     renderOrdoBanner();
+    renderOrdosBadge();
+    if ($("modal-ordos") && !$("modal-ordos").hidden) renderOrdos();
     applyAccessGate();
     refreshOfflineBanner();
     syncTourUi();
@@ -4606,12 +4608,25 @@
         jd.textContent = jl;
         main.appendChild(jd);
       }
+      var foldDone = fait && !qq && listMode === "today" && !doneOpen[dayIso + ":" + p.id];
+      if (fait) {
+        var fl = document.createElement("p");
+        fl.className = "card-fait-line";
+        fl.textContent = faitLineText(p.id, dayIso);
+        main.appendChild(fl);
+      }
+      var telA = null;
       if (p.tel) {
         var a = document.createElement("a");
         a.className = "card-line tel";
         a.href = telHref(p.tel);
         a.textContent = p.tel;
-        main.appendChild(a);
+        telA = a;
+        /* Round 3, piste 2a : la ligne du téléphone accueille aussi la transmission rapide (ajoutée plus bas). */
+        var telRow = document.createElement("div");
+        telRow.className = "card-tel-row";
+        telRow.appendChild(a);
+        main.appendChild(telRow);
       }
       (p.famille || []).forEach(function (f) {
         if (!f || !f.tel) return;
@@ -4649,8 +4664,11 @@
       }
       main.addEventListener("click", function (e) {
         if (e.target.closest("a, button")) return;
+        /* Round 3, piste 2b : carte « Fait » repliée : le premier toucher la déplie. */
+        if (card.classList.contains("done-fold")) { doneOpen[dayIso + ":" + p.id] = true; render(); return; }
         openPatient(p.id);
       });
+      if (foldDone) card.classList.add("done-fold");
       var cb = document.createElement("button");
       cb.type = "button";
       var readonlyFait = !isViewingToday();
@@ -4677,10 +4695,11 @@
         e.stopPropagation();
         openTxRapide(p.id);
       });
-      actions.appendChild(rapide);
+      if (telA) telA.parentNode.appendChild(rapide);
+      else actions.appendChild(rapide);
       card.appendChild(main);
       card.appendChild(cb);
-      card.appendChild(actions);
+      if (actions.childNodes.length) card.appendChild(actions);
       root.appendChild(card);
     });
     $("menu-blob").textContent = (meta && meta.blobId) ? meta.blobId : "Pas encore attribué";
@@ -4720,6 +4739,225 @@
   if ($("btn-day-next")) $("btn-day-next").addEventListener("click", function () { shiftViewDay(1); });
   if ($("btn-day-prev-top")) $("btn-day-prev-top").addEventListener("click", function () { shiftViewDay(-1); });
   if ($("btn-day-next-top")) $("btn-day-next-top").addEventListener("click", function () { shiftViewDay(1); });
+
+  /* Round 3, piste 2b : cartes « Fait » dépliées à la main (mémoire de la session seulement). */
+  var doneOpen = {};
+  function faitLineText(id, iso) {
+    var hist = state.history && state.history[iso] && state.history[iso].fait;
+    var h = hist && hist[id];
+    var by = faitByOnDay(id, iso);
+    var t = (h && h.done && h.t) || (iso === todayISO() && state.done[id] && state.done[id].t) || 0;
+    var out = "✓ Fait";
+    if (by) out += " · " + by;
+    if (t) {
+      var d = new Date(t);
+      out += " · " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    }
+    return out;
+  }
+
+  /* Round 3, piste 1 : écran « Ordonnances » (lecture seule). Mêmes seuils que ordoMetaOne et le bandeau ; aucune donnée nouvelle. */
+  var ordosFilter = "all";
+  var ORDOS_RANK = { late: 0, renew: 1, soon: 2, nodate: 3, missing: 4, ok: 5 };
+  function ordosPatients() {
+    return ((state && state.patients) || []).filter(function (p) { return !isPatientGone(p) && isPatientActif(p); });
+  }
+  function ordosKind(meta, hasPhoto) {
+    if (meta) {
+      if (meta.days < 0) return "late";
+      if (meta.days <= 7) return "renew";
+      if (meta.days <= 14) return "soon";
+      return "ok";
+    }
+    return hasPhoto ? "nodate" : "missing";
+  }
+  function ordosRenewCount() {
+    return ordosPatients().filter(function (p) { var m = ordoMeta(p); return !!(m && m.days <= 14); }).length;
+  }
+  function renderOrdosBadge() {
+    var b = $("ordos-badge");
+    if (!b) return;
+    var n = unlocked ? ordosRenewCount() : 0;
+    b.hidden = !n;
+    b.textContent = n ? String(n) : "";
+    if ($("btn-ordos")) $("btn-ordos").setAttribute("aria-label", n ? "Ordonnances, " + n + " à renouveler" : "Ordonnances");
+  }
+  /* Dernière photo d’ordonnance encore gardée, par patient : copies locales + entrées du cabinet (aucun téléchargement ici). */
+  async function ordosPhotos() {
+    var out = {};
+    var now = Date.now();
+    var mm = (state && state.phMeta) || {};
+    function keep(pid, rec) {
+      if (!pid || !rec) return;
+      if (!out[pid] || (rec.at || 0) > (out[pid].at || 0)) out[pid] = rec;
+    }
+    var local = [];
+    try { local = await idbList("ph:"); } catch (e) { local = []; }
+    local.forEach(function (x) {
+      var v = x.v;
+      if (!v || v.type !== "ordo") return;
+      var m = v.id ? mm[v.id] : null;
+      if (m && m.del) return;
+      var pid = v.pid || (m && m.pid) || String(x.k || "").split(":")[1] || "";
+      var p = patientById(pid);
+      if (now > phEffExp(v, p, m)) return;
+      keep(pid, { at: v.at || 0, k: x.k, v: v, id: v.id, local: true });
+    });
+    if (phSyncOn()) {
+      Object.keys(mm).forEach(function (id) {
+        var m = mm[id];
+        if (!m || m.type !== "ordo" || !phAlive(m, now)) return;
+        if (out[m.pid] && out[m.pid].local && out[m.pid].id === id) return;
+        if (now > phMetaEff(m, patientById(m.pid))) return;
+        if (out[m.pid] && (out[m.pid].at || 0) >= (m.at || 0)) return;
+        keep(m.pid, { at: m.at || 0, id: id, local: false });
+      });
+    }
+    return out;
+  }
+  function ordosPretty(d) { return d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d.slice(0, 4); }
+  function ordosShort(t) { var d = new Date(t); return String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0"); }
+  function ordosWhen(days) {
+    if (days === 0) return "aujourd’hui";
+    if (days === 1) return "demain";
+    if (days === -1) return "hier";
+    return days < 0 ? "il y a " + (-days) + " j" : "dans " + days + " j";
+  }
+  var ORDOS_LAB = { late: "Expirée", renew: "À renouveler", soon: "Bientôt", nodate: "Sans date de fin", missing: "Manquante", ok: "À jour" };
+  var ORDOS_CLS = { late: "late", renew: "late veille", soon: "warn", nodate: "grey", missing: "grey", ok: "ok" };
+  var ordosSeq = 0;
+  async function renderOrdos() {
+    var seq = ++ordosSeq;
+    var photos = await ordosPhotos();
+    if (seq !== ordosSeq) return;
+    var rows = ordosPatients().map(function (p) {
+      var meta = ordoMeta(p);
+      var ph = photos[p.id] || null;
+      return { p: p, meta: meta, ph: ph, kind: ordosKind(meta, !!ph) };
+    });
+    rows.sort(function (a, b) {
+      var r = ORDOS_RANK[a.kind] - ORDOS_RANK[b.kind];
+      if (r) return r;
+      if (a.meta && b.meta && a.meta.days !== b.meta.days) return a.meta.days - b.meta.days;
+      return displayName(a.p).localeCompare(displayName(b.p), "fr");
+    });
+    var isRenew = function (x) { return x.kind === "late" || x.kind === "renew" || x.kind === "soon"; };
+    var isNone = function (x) { return x.kind === "nodate" || x.kind === "missing"; };
+    var counts = { all: rows.length, renew: rows.filter(isRenew).length, none: rows.filter(isNone).length };
+    var labels = { all: "Toutes", renew: "À renouveler", none: "Sans ordo" };
+    Array.prototype.forEach.call(document.querySelectorAll("#ordos-filters [data-of]"), function (b) {
+      var f = b.getAttribute("data-of");
+      b.textContent = labels[f] + " · " + counts[f];
+      b.classList.toggle("on", f === ordosFilter);
+      b.setAttribute("aria-pressed", f === ordosFilter ? "true" : "false");
+    });
+    var shown = rows.filter(ordosFilter === "renew" ? isRenew : ordosFilter === "none" ? isNone : function () { return true; });
+    var L = $("ordos-list");
+    L.innerHTML = "";
+    if (!shown.length) {
+      var em = document.createElement("p");
+      em.className = "ordos-empty";
+      em.textContent = rows.length ? "Aucune ordonnance dans ce filtre." : "Aucun patient actif.";
+      L.appendChild(em);
+      return;
+    }
+    shown.forEach(function (x) {
+      var row = document.createElement("article");
+      row.className = "ordos-row ordos-" + x.kind;
+      row.setAttribute("data-pid", x.p.id);
+      var main = document.createElement("div");
+      main.className = "ordos-main";
+      var nm = document.createElement("p");
+      nm.className = "ordos-name";
+      nm.textContent = displayName(x.p);
+      main.appendChild(nm);
+      var chip = document.createElement("p");
+      chip.className = "ordo-chip " + ORDOS_CLS[x.kind];
+      chip.textContent = ORDOS_LAB[x.kind];
+      main.appendChild(chip);
+      var l1 = "", l2 = "";
+      if (x.meta) {
+        l1 = "Fin le " + ordosPretty(x.meta.date) + " · " + ordosWhen(x.meta.days);
+        l2 = x.ph ? "Photo du " + ordosShort(x.ph.at) : (x.kind === "late" ? "Photo effacée à la fin de l’ordonnance" : "");
+      } else if (x.ph) {
+        l1 = "Photo du " + ordosShort(x.ph.at) + " · gardée 90 jours";
+        l2 = "Ajoutez la date de fin dans la fiche";
+      } else {
+        l1 = "Ni date de fin, ni photo";
+      }
+      var p1 = document.createElement("p");
+      p1.className = "ordos-l1";
+      p1.textContent = l1;
+      main.appendChild(p1);
+      if (l2) {
+        var p2 = document.createElement("p");
+        p2.className = "ordos-l2";
+        p2.textContent = l2;
+        main.appendChild(p2);
+      }
+      var side = document.createElement("div");
+      side.className = "ordos-side";
+      if (x.ph) {
+        var v = document.createElement("button");
+        v.type = "button";
+        v.className = "ordos-voir";
+        v.textContent = "📷 Voir";
+        v.addEventListener("click", function () { ordosVoir(x.p.id); });
+        side.appendChild(v);
+      } else {
+        var np = document.createElement("span");
+        np.className = "ordos-nophoto";
+        np.textContent = "pas de photo";
+        side.appendChild(np);
+      }
+      var fi = document.createElement("button");
+      fi.type = "button";
+      fi.className = "ordos-fiche";
+      fi.textContent = "Fiche ›";
+      fi.addEventListener("click", function () {
+        closeOrdos();
+        openPatient(x.p.id);
+        setFicheTab("ordo", false);
+      });
+      side.appendChild(fi);
+      row.appendChild(main);
+      row.appendChild(side);
+      L.appendChild(row);
+    });
+  }
+  /* « Voir » : déchiffre la photo seulement au toucher ; si elle n’est pas encore sur ce téléphone, on la demande au cabinet. */
+  async function ordosVoir(pid, again) {
+    var photos = await ordosPhotos();
+    var ph = photos[pid];
+    if (ph && ph.local) {
+      var url = "";
+      try { url = await phOpen(ph.v); } catch (e) { url = ""; }
+      if (url) { phView(url); return; }
+      toast("Photo illisible sur ce téléphone.");
+      return;
+    }
+    if (ph && !again && phCloudOn()) {
+      toast("Téléchargement de la photo…");
+      await phCloudKick(pid);
+      return ordosVoir(pid, true);
+    }
+    toast("Photo pas encore sur ce téléphone. Réessayez dans un instant.");
+  }
+  function openOrdos() {
+    if (!unlocked || !$("modal-ordos")) return;
+    ordosFilter = "all";
+    $("modal-ordos").hidden = false;
+    renderOrdos();
+  }
+  function closeOrdos() {
+    if ($("modal-ordos")) $("modal-ordos").hidden = true;
+  }
+  if ($("btn-ordos")) $("btn-ordos").addEventListener("click", openOrdos);
+  if ($("btn-ordos-close")) $("btn-ordos-close").addEventListener("click", closeOrdos);
+  if ($("ordo-banner-text")) $("ordo-banner-text").addEventListener("click", openOrdos);
+  Array.prototype.forEach.call(document.querySelectorAll("#ordos-filters [data-of]"), function (b) {
+    b.addEventListener("click", function () { ordosFilter = b.getAttribute("data-of") || "all"; renderOrdos(); });
+  });
 
   function rememberFait(id, done) {
     if (!state.history) state.history = {};

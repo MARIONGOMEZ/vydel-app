@@ -1,0 +1,340 @@
+/* Vydel — Améliorations validées par Fabien (visuel du 17/12/2026).
+   1. Reste à faire (filtre + compteur) · 2. Échéance ordonnance
+   rouge/orange réglable + « Marquer comme demandé » · 3. Rappels de
+   l'agent calculés sur le téléphone · 4. Bilan de fin de journée ·
+   5. Appel depuis la carte patient · 6. Planning semaine.
+   Fichier séparé, comme agent.js : si ce fichier a un souci, le reste
+   de Vydel continue. Les données viennent d'un instantané en mémoire
+   fourni par app.js (window.__vydelSnapshot), déjà déchiffrées pour
+   l'affichage : rien n'est envoyé à l'extérieur, aucun appel réseau,
+   envoi et chiffrement inchangés. Les seuls réglages gardés sur ce
+   téléphone : seuils d'alerte ordonnance et « demandé le ». */
+(function () {
+  "use strict";
+  if (window.__vydelAmelReady) return;
+
+  var LS_SEUILS = "tournee.ordoSeuils";
+  var LS_DEMANDE = "tournee.ordoDemande";
+  var LS_RESTE = "tournee.resteAFaire";
+
+  function lsGet(k, fb) {
+    try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { return fb; }
+  }
+  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function seuils() {
+    var s = lsGet(LS_SEUILS, null) || {};
+    var rouge = Math.max(0, Math.min(30, Number(s.rouge == null ? 2 : s.rouge) || 0));
+    var orange = Math.max(rouge, Math.min(60, Number(s.orange == null ? 7 : s.orange) || 7));
+    return { rouge: rouge, orange: orange };
+  }
+  function demande() { return lsGet(LS_DEMANDE, {}) || {}; }
+  function snap() {
+    try { return (typeof window.__vydelSnapshot === "function") ? window.__vydelSnapshot() : null; }
+    catch (e) { return null; }
+  }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function quand(days) {
+    if (days < 0) return "expirée il y a " + (-days) + " j";
+    if (days === 0) return "expire aujourd'hui";
+    if (days === 1) return "fin demain";
+    return "fin dans " + days + " j";
+  }
+  function niveau(days) {
+    if (days == null) return "";
+    var s = seuils();
+    if (days <= s.rouge) return "rouge";
+    if (days <= s.orange) return "orange";
+    return "";
+  }
+
+  /* Styles critiques embarqués (même principe que agent.js) : visibles
+     même si css/app.css vient d'un ancien cache. */
+  function injectCss() {
+    if (document.getElementById("amel-inline-css")) return;
+    var st = document.createElement("style");
+    st.id = "amel-inline-css";
+    st.textContent =
+      ".amel-bar{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px}" +
+      ".amel-btn{position:relative;background:#fff;border:2px solid #2c7a73;color:#1f5c56;border-radius:999px;min-height:44px;padding:8px 14px;font-weight:800;cursor:pointer;font:inherit}" +
+      ".amel-btn.on{background:#2c7a73;color:#fff}" +
+      ".amel-bubble{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;border-radius:999px;background:#d64545;color:#fff;font-size:12px;font-weight:800;padding:0 6px;margin-left:6px;vertical-align:middle}" +
+      ".amel-btn.on .amel-bubble{background:#fff;color:#a33b3b}" +
+      "body.amel-reste-on #list .card.done{display:none!important}" +
+      ".amel-tab-bubble{position:absolute;top:2px;right:8px;min-width:20px;height:20px;border-radius:999px;background:#d64545;color:#fff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 5px}" +
+      "#tab-tournee{position:relative}" +
+      ".amel-call{display:inline-flex;align-items:center;gap:6px;background:#e6f4f1;border:2px solid #2c7a73;color:#1f5c56;border-radius:999px;min-height:40px;padding:6px 12px;font-weight:800;text-decoration:none;margin-left:8px}" +
+      ".amel-ordo-badge{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:800;margin:4px 6px 0 0}" +
+      ".amel-ordo-rouge{background:#fdecec;color:#a33b3b;border:1.5px solid #d64545}" +
+      ".amel-ordo-orange{background:#fff3e0;color:#9a5b00;border:1.5px solid #e8a33d}" +
+      ".amel-demande{background:#fff;border:2px solid #2c7a73;color:#1f5c56;border-radius:12px;min-height:40px;padding:6px 10px;font-weight:800;cursor:pointer;font:inherit;margin-top:6px}" +
+      ".amel-demande.done{background:#e6f4f1}" +
+      ".amel-seuils{display:flex;gap:10px;flex-wrap:wrap;align-items:center;background:#e6f4f1;border-radius:16px;padding:10px 12px;margin:8px 0;font-weight:700;color:#1f5c56}" +
+      ".amel-seuils select{font:inherit;font-weight:800;border-radius:10px;border:1.5px solid #2c7a73;padding:4px 6px;background:#fff}" +
+      ".amel-panel{position:fixed;left:10px;right:10px;bottom:calc(62px + env(safe-area-inset-bottom,0px));z-index:87;max-height:min(74vh,660px);overflow:auto;background:#fff;border-radius:26px;box-shadow:0 12px 28px rgba(44,122,115,.28);padding:16px}" +
+      ".amel-panel[hidden]{display:none!important}" +
+      ".amel-panel h2{margin:0 36px 6px 0;color:#1f5c56}" +
+      ".amel-x{position:absolute;top:10px;right:12px;width:40px;height:40px;border-radius:50%;border:2px solid #2c7a73;background:#fff;color:#1f5c56;font-size:20px;font-weight:800;cursor:pointer}" +
+      ".amel-row{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #e0efec}" +
+      ".amel-rappels{background:#fff8ec;border:1.5px solid #e8a33d;border-radius:16px;padding:10px 12px;margin:0 0 12px}" +
+      ".amel-rappels h3{margin:0 0 6px;color:#9a5b00}" +
+      ".amel-rappels ul{margin:0;padding-left:18px}" +
+      ".amel-week{display:flex;gap:6px;overflow-x:auto;padding:8px 2px;margin:4px 0 8px}" +
+      ".amel-day{flex:1 0 92px;background:#fff;border:1.5px solid #cfe6e1;border-radius:16px;padding:8px;text-align:center}" +
+      ".amel-day.today{border-color:#2c7a73;background:#e6f4f1}" +
+      ".amel-day b{display:block;color:#1f5c56}" +
+      ".amel-day .who{display:block;font-weight:800;margin:4px 0}" +
+      ".amel-day .cnt{display:block;font-size:12px;color:#5b7a76}" +
+      ".amel-week-title{font-weight:800;color:#1f5c56;margin:10px 0 0}";
+    (document.head || document.documentElement).appendChild(st);
+  }
+  injectCss();
+
+  /* --- 1. Reste à faire + 4. Bilan (barre au-dessus de la tournée) --- */
+  var resteOn = lsGet(LS_RESTE, false) === true;
+  var bar = null, btnReste = null, btnBilan = null, bilanPanel = null;
+
+  function ensureBar() {
+    var list = document.getElementById("list");
+    if (!list || !list.parentNode) return;
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.className = "amel-bar";
+      bar.id = "amel-bar";
+      btnReste = document.createElement("button");
+      btnReste.type = "button";
+      btnReste.className = "amel-btn";
+      btnReste.id = "btn-reste-a-faire";
+      btnReste.setAttribute("aria-pressed", "false");
+      btnReste.addEventListener("click", function () {
+        resteOn = !resteOn;
+        lsSet(LS_RESTE, resteOn);
+        refresh();
+      });
+      btnBilan = document.createElement("button");
+      btnBilan.type = "button";
+      btnBilan.className = "amel-btn";
+      btnBilan.id = "btn-bilan-jour";
+      btnBilan.textContent = "🌙 Bilan du jour";
+      btnBilan.addEventListener("click", function () { renderBilan(); bilanPanel.hidden = false; });
+      bar.appendChild(btnReste);
+      bar.appendChild(btnBilan);
+    }
+    if (bar.parentNode !== list.parentNode || bar.nextSibling !== list) {
+      list.parentNode.insertBefore(bar, list);
+    }
+    if (!bilanPanel) {
+      bilanPanel = document.createElement("div");
+      bilanPanel.className = "amel-panel";
+      bilanPanel.id = "amel-bilan";
+      bilanPanel.setAttribute("role", "dialog");
+      bilanPanel.setAttribute("aria-label", "Bilan de fin de journée");
+      bilanPanel.hidden = true;
+      document.body.appendChild(bilanPanel);
+    }
+  }
+
+  function renderBilan() {
+    var s = snap();
+    if (!bilanPanel) return;
+    if (!s || !s.unlocked) {
+      bilanPanel.innerHTML = '<button type="button" class="amel-x" aria-label="Fermer">×</button><h2>🌙 Bilan du jour</h2><p>Ouvrez le cabinet pour voir le bilan.</p>';
+    } else {
+      var faits = s.todayPassages.filter(function (p) { return p.done; });
+      var reste = s.todayPassages.filter(function (p) { return !p.done; });
+      var ordosUrg = s.ordos.filter(function (o) { return niveau(o.days) !== ""; });
+      var demain = (s.planningWeek && s.planningWeek[1]) || null;
+      var html = '<button type="button" class="amel-x" aria-label="Fermer">×</button>' +
+        "<h2>🌙 Bilan du jour</h2>" +
+        '<div class="amel-row"><span>Passages faits</span><strong>' + faits.length + " / " + s.todayPassages.length + "</strong></div>" +
+        '<div class="amel-row"><span>Reste à faire</span><strong>' + reste.length + (reste.length ? " · " + esc(reste.map(function (p) { return p.name; }).join(", ")) : "") + "</strong></div>" +
+        '<div class="amel-row"><span>Transmissions du jour</span><strong>' + s.txToday.count + "</strong></div>" +
+        '<div class="amel-row"><span>Alertes du jour</span><strong>' + s.alertes.length + (s.alertes.length ? " · " + esc(s.alertes.map(function (a) { return a.name; }).join(", ")) : "") + "</strong></div>" +
+        '<div class="amel-row"><span>Ordonnances à renouveler</span><strong>' + ordosUrg.length + (ordosUrg.length ? " · " + esc(ordosUrg.map(function (o) { return o.name + " (" + quand(o.days) + ")"; }).join(", ")) : "") + "</strong></div>" +
+        (demain ? '<div class="amel-row"><span>Demain</span><strong>' + esc(demain.who || "à définir") + " · " + demain.count + " passages prévus</strong></div>" : "") +
+        '<p class="hint">Calculé sur ce téléphone, rien ne sort du cabinet.</p>';
+      bilanPanel.innerHTML = html;
+    }
+    var x = bilanPanel.querySelector(".amel-x");
+    if (x) x.addEventListener("click", function () { bilanPanel.hidden = true; });
+  }
+
+  /* --- 3. Rappels dans le panneau Agent --- */
+  function rappelsHtml(s) {
+    var items = [];
+    var reste = s.todayPassages.filter(function (p) { return !p.done; });
+    if (reste.length) items.push("Reste à faire : " + reste.length + " passage" + (reste.length > 1 ? "s" : "") + " (" + esc(reste.map(function (p) { return p.name; }).join(", ")) + ").");
+    s.ordos.filter(function (o) { return niveau(o.days) !== ""; }).forEach(function (o) {
+      var dem = demande()[o.id];
+      items.push("Ordonnance " + esc(o.name) + " : " + quand(o.days) + (dem ? " · renouvellement demandé le " + esc(dem) : " · pensez à demander le renouvellement") + ".");
+    });
+    s.alertes.forEach(function (a) { items.push("Alerte " + esc(a.name) + " : " + esc(a.text)); });
+    var faits = s.todayPassages.filter(function (p) { return p.done; }).length;
+    if (faits > 0 && !s.txToday.mine) items.push("Transmission du jour : pas encore écrite de votre côté.");
+    if (!items.length) return '<div class="amel-rappels" id="amel-rappels"><h3>🔔 Rappels du jour</h3><p>Rien à signaler. Bonne tournée !</p></div>';
+    return '<div class="amel-rappels" id="amel-rappels"><h3>🔔 Rappels du jour</h3><ul>' +
+      items.map(function (t) { return "<li>" + t + "</li>"; }).join("") + "</ul></div>";
+  }
+  function ensureRappels(s) {
+    var panel = document.getElementById("agent-panel");
+    if (!panel || !s || !s.unlocked) return;
+    var old = document.getElementById("amel-rappels");
+    var tmp = document.createElement("div");
+    tmp.innerHTML = rappelsHtml(s);
+    var fresh = tmp.firstElementChild;
+    if (old) {
+      if (old.outerHTML !== fresh.outerHTML) old.parentNode.replaceChild(fresh, old);
+    } else {
+      var head = panel.querySelector(".agent-head");
+      if (head && head.nextSibling) panel.insertBefore(fresh, head.nextSibling);
+      else panel.insertBefore(fresh, panel.firstChild);
+    }
+  }
+
+  /* --- 2. Échéance ordonnance : réglages + badges + demandé --- */
+  function ensureSeuils() {
+    var list = document.getElementById("ordos-list");
+    if (!list || !list.parentNode) return;
+    var box = document.getElementById("amel-seuils");
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "amel-seuils";
+      box.id = "amel-seuils";
+      var s = seuils();
+      function opts(sel, max) {
+        var h = "";
+        for (var i = 0; i <= max; i++) h += '<option value="' + i + '"' + (i === sel ? " selected" : "") + ">" + i + " j</option>";
+        return h;
+      }
+      box.innerHTML = "<span>🔴 Rouge à</span><select id=\"amel-seuil-rouge\" aria-label=\"Seuil rouge en jours\">" + opts(s.rouge, 14) + "</select>" +
+        "<span>🟠 Orange à</span><select id=\"amel-seuil-orange\" aria-label=\"Seuil orange en jours\">" + opts(s.orange, 30) + "</select>" +
+        "<span>avant la fin</span>";
+      list.parentNode.insertBefore(box, list);
+      ["amel-seuil-rouge", "amel-seuil-orange"].forEach(function (id) {
+        box.querySelector("#" + id).addEventListener("change", function () {
+          lsSet(LS_SEUILS, {
+            rouge: Number(box.querySelector("#amel-seuil-rouge").value),
+            orange: Number(box.querySelector("#amel-seuil-orange").value)
+          });
+          refresh();
+        });
+      });
+    }
+  }
+  function ensureOrdoRows(s) {
+    if (!s || !s.unlocked) return;
+    var byId = {};
+    s.ordos.forEach(function (o) { byId[o.id] = o; });
+    var dem = demande();
+    Array.prototype.forEach.call(document.querySelectorAll("#ordos-list .ordos-row[data-pid]"), function (row) {
+      var pid = row.getAttribute("data-pid");
+      var o = byId[pid];
+      var main = row.querySelector(".ordos-main") || row;
+      var old = row.querySelector(".amel-ordo-zone");
+      if (!o || niveau(o.days) === "") { if (old) old.remove(); return; }
+      var niv = niveau(o.days);
+      var html = '<span class="amel-ordo-badge amel-ordo-' + niv + '">' + (niv === "rouge" ? "🔴" : "🟠") + " " + quand(o.days) + "</span>" +
+        '<button type="button" class="amel-demande' + (dem[pid] ? " done" : "") + '" data-pid="' + esc(pid) + '">' +
+        (dem[pid] ? "✓ Renouvellement demandé le " + esc(dem[pid]) : "Marquer comme demandé") + "</button>";
+      if (old && old.getAttribute("data-html") === html) return;
+      if (!old) {
+        old = document.createElement("div");
+        old.className = "amel-ordo-zone";
+        main.appendChild(old);
+      }
+      old.innerHTML = html;
+      old.setAttribute("data-html", html);
+      var b = old.querySelector(".amel-demande");
+      b.addEventListener("click", function (e) {
+        e.stopPropagation();
+        var d = demande();
+        if (d[pid]) delete d[pid];
+        else {
+          var now = new Date();
+          d[pid] = String(now.getDate()).padStart(2, "0") + "/" + String(now.getMonth() + 1).padStart(2, "0");
+        }
+        lsSet(LS_DEMANDE, d);
+        refresh();
+      });
+    });
+  }
+
+  /* --- 5. Appel depuis la carte patient --- */
+  function ensureCallButtons() {
+    Array.prototype.forEach.call(document.querySelectorAll("#list .card .card-tel-row"), function (row) {
+      if (row.querySelector(".amel-call")) return;
+      var tel = row.querySelector("a.tel[href^='tel:']");
+      if (!tel) return;
+      var a = document.createElement("a");
+      a.className = "amel-call";
+      a.href = tel.getAttribute("href");
+      a.textContent = "📞 Appeler";
+      a.setAttribute("aria-label", "Appeler le patient");
+      row.appendChild(a);
+    });
+  }
+
+  /* --- 6. Planning semaine --- */
+  function ensureWeek(s) {
+    var pane = document.getElementById("pane-planning");
+    var grid = document.getElementById("plan-grid");
+    if (!pane || !grid || !s || !s.unlocked || !s.planningWeek) return;
+    var box = document.getElementById("amel-week-wrap");
+    var html = '<p class="amel-week-title">📅 Les 7 prochains jours</p><div class="amel-week">' +
+      s.planningWeek.map(function (d, i) {
+        var who = d.who || "à définir";
+        var remp = d.who && s.roster.length && s.roster.indexOf(d.who) === -1;
+        return '<div class="amel-day' + (i === 0 ? " today" : "") + '"><b>' + esc(d.label) + '</b>' +
+          '<span class="who">' + esc(who) + (remp ? " (remplaçant)" : "") + "</span>" +
+          '<span class="cnt">' + d.count + " passage" + (d.count > 1 ? "s" : "") + (i === 0 ? " · " + d.doneCount + " faits" : "") + "</span></div>";
+      }).join("") + "</div>";
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "amel-week-wrap";
+      pane.insertBefore(box, grid);
+    }
+    if (box.getAttribute("data-html") !== html) {
+      box.innerHTML = html;
+      box.setAttribute("data-html", html);
+    }
+  }
+
+  /* --- Rafraîchissement général --- */
+  function refresh() {
+    try {
+      ensureBar();
+      var s = snap();
+      var resteN = (s && s.unlocked) ? s.todayPassages.filter(function (p) { return !p.done; }).length : 0;
+      document.body.classList.toggle("amel-reste-on", resteOn);
+      if (btnReste) {
+        btnReste.classList.toggle("on", resteOn);
+        btnReste.setAttribute("aria-pressed", resteOn ? "true" : "false");
+        btnReste.innerHTML = "⏳ Reste à faire" + (resteN ? '<span class="amel-bubble">' + resteN + "</span>" : "");
+      }
+      var tab = document.getElementById("tab-tournee");
+      if (tab) {
+        var bub = tab.querySelector(".amel-tab-bubble");
+        if (resteN && s && s.unlocked) {
+          if (!bub) { bub = document.createElement("span"); bub.className = "amel-tab-bubble"; tab.appendChild(bub); }
+          bub.textContent = String(resteN);
+        } else if (bub) bub.remove();
+      }
+      ensureCallButtons();
+      ensureSeuils();
+      ensureOrdoRows(s);
+      ensureRappels(s);
+      ensureWeek(s);
+      if (bilanPanel && !bilanPanel.hidden) renderBilan();
+    } catch (e) { /* les améliorations ne doivent jamais casser Vydel */ }
+  }
+
+  refresh();
+  setInterval(refresh, 1500);
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") refresh();
+  });
+  window.__vydelAmelReady = true;
+})();

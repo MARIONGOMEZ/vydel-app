@@ -1,4 +1,4 @@
-/* Vydel — Agent niveau 1 (1.99.66).
+/* Vydel — Agent niveau 1 (1.99.67).
    Aide par écrit avec réponses préparées dans l'appli, et dictée de
    transmission sur le téléphone. Aucune donnée patient n'est lue par
    l'aide, aucun appel externe, aucun coût par question. La dictée écrit
@@ -7,8 +7,11 @@
    a un souci, le reste de Vydel continue. */
 (function () {
   "use strict";
-  if (window.__vydelAgent) return;
-  window.__vydelAgent = true;
+  /* 1.99.67 : ne pas poser le verrou avant le succès. Sur un téléphone,
+     la version affichée était à jour mais aucun bouton n'apparaissait :
+     cache partiel ou erreur silencieuse ne doivent plus condamner
+     l'agent. ensure() ci-dessous réinjecte jusqu'à réussite. */
+  if (window.__vydelAgentReady && document.getElementById("btn-agent")) return;
 
   var FAQ = [
     { q: "Comment inviter un remplaçant ?",
@@ -68,9 +71,33 @@
     return d.firstElementChild;
   }
 
-  /* --- Bouton Agent + panneau d'aide --- */
-  var btn = el('<button type="button" id="btn-agent" class="agent-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="Agent Vydel, aide par écrit">' +
-    seringue() + '<span>Agent</span></button>');
+  /* Styles critiques embarqués : même si css/app.css vient d'un ancien
+     cache, le bouton reste fixe, visible et au-dessus des onglets. */
+  function injectCss() {
+    if (document.getElementById("agent-inline-css")) return;
+    var st = document.createElement("style");
+    st.id = "agent-inline-css";
+    st.textContent =
+      ".agent-btn{position:fixed!important;right:16px;bottom:calc(132px + env(safe-area-inset-bottom,0px));z-index:46;width:74px;height:74px;border-radius:50%;background:#fff;border:2px solid #2c7a73;box-shadow:0 12px 28px rgba(44,122,115,.25);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;font:inherit}" +
+      ".agent-btn span{font-size:11px;font-weight:800;color:#1f5c56;line-height:1}" +
+      ".agent-svg{width:40px;height:50px;flex:none}.agent-svg-lg{width:46px;height:57px}" +
+      ".agent-panel{position:fixed;left:10px;right:10px;bottom:calc(62px + env(safe-area-inset-bottom,0px));z-index:86;max-height:min(72vh,640px);overflow:auto;background:#fff;border-radius:26px;box-shadow:0 12px 28px rgba(44,122,115,.25);padding:16px}" +
+      ".agent-panel[hidden]{display:none!important}" +
+      ".agent-dicter-wrap{display:inline-flex!important;flex-wrap:wrap;align-items:center;gap:8px}" +
+      ".agent-dicter{background:#fff;border:2px solid #2c7a73;color:#1f5c56;border-radius:16px;min-height:48px;padding:10px 14px;font-weight:800;cursor:pointer}" +
+      ".agent-dicter.agent-listening{background:#fdecec;border-color:#a33b3b;color:#a33b3b}";
+    (document.head || document.documentElement).appendChild(st);
+  }
+  injectCss();
+
+  /* --- Bouton Agent + panneau d'aide ---
+     Le bouton existe déjà en statique dans index.html (visible même si
+     ce script tarde) ; on l'adopte et on y met la vraie seringue. */
+  var btn = document.getElementById("btn-agent") || el('<button type="button" id="btn-agent" class="agent-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="Agent Vydel, aide par écrit"></button>');
+  btn.className = "agent-btn";
+  btn.setAttribute("aria-haspopup", "dialog");
+  btn.setAttribute("aria-label", "Agent Vydel, aide par écrit");
+  btn.innerHTML = seringue() + '<span>Agent</span>';
 
   var panel = el('<div id="agent-panel" class="agent-panel" role="dialog" aria-label="Agent Vydel" hidden>' +
     '<div class="agent-head">' + seringue("agent-svg-lg") +
@@ -187,11 +214,22 @@
 
   function addDicter(targetId, anchorSelector, beforeSelector) {
     var target = document.getElementById(targetId);
-    if (!target || document.getElementById("btn-dicter-" + targetId)) return;
+    if (!target) return;
+    var existing = document.getElementById("btn-dicter-" + targetId);
+    if (existing) {
+      /* Bouton statique de index.html : le brancher une seule fois. */
+      if (!existing.dataset.agentBound) {
+        existing.dataset.agentBound = "1";
+        var st0 = existing.parentNode ? existing.parentNode.querySelector(".agent-dicter-status") : null;
+        existing.addEventListener("click", function () { dicter(target, existing, st0); });
+      }
+      return;
+    }
     var wrap = el('<span class="agent-dicter-wrap">' +
       '<button type="button" class="btn agent-dicter" id="btn-dicter-' + targetId + '">🎤 Dicter transmission</button>' +
       '<span class="agent-dicter-status hint" role="status" hidden></span></span>');
     var button = wrap.querySelector("button");
+    button.dataset.agentBound = "1";
     var status = wrap.querySelector(".agent-dicter-status");
     button.addEventListener("click", function () { dicter(target, button, status); });
     var anchor = anchorSelector ? document.querySelector(anchorSelector) : null;
@@ -201,13 +239,46 @@
     else target.insertAdjacentElement("afterend", wrap);
   }
 
-  function init() {
-    if (!document.body) return;
-    document.body.appendChild(btn);
-    document.body.appendChild(panel);
-    addDicter("tx-today", "#pane-transmissions .tx-composer-bar", "#btn-tx-send");
-    addDicter("tx-rapide-text", "#modal-tx-rapide .sheet", "#modal-tx-rapide .row-btns");
+  function ensure() {
+    try {
+      if (!document.body) return false;
+      injectCss();
+      if (!btn.isConnected) document.body.appendChild(btn);
+      if (!panel.isConnected) document.body.appendChild(panel);
+      addDicter("tx-today", "#pane-transmissions .tx-composer-bar", "#btn-tx-send");
+      addDicter("tx-rapide-text", "#modal-tx-rapide .sheet", "#modal-tx-rapide .row-btns");
+      window.__vydelAgentReady = !!document.getElementById("btn-agent") &&
+        !!document.getElementById("btn-dicter-tx-today");
+      return window.__vydelAgentReady;
+    } catch (e) {
+      try { console.warn("[Vydel agent] injection à réessayer", e); } catch (e2) {}
+      return false;
+    }
   }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
-  else init();
+  window.__vydelAgentEnsure = ensure;
+  ensure();
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ensure);
+  window.addEventListener("load", ensure);
+  window.addEventListener("pageshow", ensure);
+  window.addEventListener("focus", ensure);
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") ensure();
+  });
+  /* Réessais bornés : couvre DOM tardif, cache partiel, re-rendu de
+     l'écran Transmissions. Idempotent, aucun doublon. */
+  var tries = 0;
+  var timer = setInterval(function () {
+    tries++;
+    if (ensure() && tries > 5) clearInterval(timer);
+    if (tries >= 30) clearInterval(timer);
+  }, 1000);
+  try {
+    var moTimer = null;
+    new MutationObserver(function () {
+      if (document.getElementById("btn-agent") &&
+          document.getElementById("btn-dicter-tx-today")) return;
+      clearTimeout(moTimer);
+      moTimer = setTimeout(ensure, 250);
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  } catch (e) {}
 })();

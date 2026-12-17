@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.80-app";
+  var APP_VER = "1.99.81-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -3956,7 +3956,6 @@
       navigator.serviceWorker.controller.postMessage({ type: "STOP_WATCH" });
     }
     $("list").innerHTML = "";
-    if ($("tx-today")) $("tx-today").value = "";
     if ($("tx-history")) $("tx-history").innerHTML = "";
     if ($("msg-input")) $("msg-input").value = "";
     if ($("msg-list")) $("msg-list").innerHTML = "";
@@ -9808,7 +9807,7 @@
     { tab: "tournee", sel: "#list .card-main", title: "Modifier", text: "Touchez le nom : la fiche s’ouvre, pour changer le nom, les jours, les n° ou l’adresse." },
     { tab: "tournee", sel: "#btn-add", title: "Ajouter un patient", text: "Le bouton rond « + » en bas à droite : ajouter une fiche. Décochez les jours sans passage, sinon la personne s’affiche tous les jours." },
     { tab: "transmissions", sel: "#tab-transmissions", title: "Transmissions", text: "Le relais du cabinet pour tout le monde. Pas un dossier médical, pas de diagnostic." },
-    { tab: "transmissions", sel: "#tx-today", title: "Aujourd’hui", text: "Écris, puis Envoyer. Toi seule peux modifier ensuite. Vocal 2 min." },
+    { tab: "transmissions", sel: "#tx-today-list", title: "Aujourd’hui", text: "Les transmissions du jour, par patient, et l’historique en dessous. Pour écrire : transmission rapide sur la carte du patient, ou dans sa fiche." },
     { tab: "planning", sel: "#tab-planning", title: "Planning", text: "Le mois du cabinet. Ça suit la date tout seul, rien à reset." },
     { tab: "planning", sel: "#plan-grid", title: "Le calendrier", text: "Touchez un jour pour le sélectionner, puis touchez un prénom en haut pour assigner ce jour à cette personne : c’est enregistré et coloré tout de suite." },
     { tab: "messages", sel: "#tab-messages", title: "Messages", text: "Le fil entre associées. Stickers, vocaux. Pastille rouge = du neuf." },
@@ -10081,7 +10080,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.80-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.81-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -14139,48 +14138,6 @@
     toast("Réponse envoyée.");
   }
 
-  function sendTx() {
-    var name = localDisplayName();
-    if (!name) {
-      openPrenomModal(false);
-      toast("Indiquez un prénom.");
-      return;
-    }
-    if (!unlocked) return;
-    if (txSending) return;
-    var el = $("tx-today");
-    var text = el ? String(el.value || "").trim() : "";
-    if (!text) {
-      toast("Écris un mémo avant d’envoyer.");
-      if (el) el.focus();
-      return;
-    }
-    if (text.length > 800) text = text.slice(0, 800);
-    txSending = true;
-    var day = todayISO();
-    var rec = ensureDayTx(day);
-    var itemId = uid();
-    rec.items.push({
-      id: itemId,
-      from: name.slice(0, 24),
-      text: text,
-      t: Date.now(),
-      updatedAt: Date.now(),
-      voiceId: ""
-    });
-    if (rec.items.length > 80) rec.items = rec.items.slice(rec.items.length - 80);
-    bumpDayTx(day);
-    if (el) el.value = "";
-    persist(true);
-    pushPing("tx");
-    syncWatchToIdb();
-    renderTransmissions();
-    txSending = false;
-    toast(navigator.onLine === false
-      ? "Mémo enregistré hors ligne. Il partira au retour du réseau."
-      : "Mémo envoyé.");
-  }
-
   function samePerson(a, b) {
     return !!a && !!b && foldName(a) === foldName(b);
   }
@@ -14639,7 +14596,7 @@
   }
 
   function renderTransmissions() {
-    if (!$("tx-today")) return;
+    if (!$("tx-today-list")) return;
     txPhotoFree();
     ensureTx();
     if (adoptFicheTx()) persist(false);
@@ -14648,12 +14605,6 @@
     $("tx-today-label").textContent = formatDateFr(today);
     var rec = ensureDayTx(today);
     if (adoptUnsignedTx(rec, today)) persist(true);
-    var me = localDisplayName();
-    if ($("tx-today")) {
-      $("tx-today").placeholder = me
-        ? ("Transmission de " + me + "…")
-        : "Indiquez d’abord votre prénom.";
-    }
     var list = $("tx-today-list");
     if (list) {
       list.innerHTML = "";
@@ -14732,7 +14683,6 @@
 
   // Vocaux transmissions désactivés
   if ($("btn-msg-voix")) $("btn-msg-voix").addEventListener("click", function () { toggleVoixRec("msg"); });
-  if ($("btn-tx-send")) $("btn-tx-send").addEventListener("click", sendTx);
   if ($("btn-tx-rapide-send")) $("btn-tx-rapide-send").addEventListener("click", sendTxRapide);
   if ($("btn-tx-rapide-photo")) $("btn-tx-rapide-photo").addEventListener("click", function () {
     if (!key) return;
@@ -14782,12 +14732,6 @@
     if (e.target === $("modal-tx-rapide")) closeTxRapide();
   });
 
-  if ($("tx-today")) $("tx-today").addEventListener("keydown", function (ev) {
-    if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) {
-      ev.preventDefault();
-      sendTx();
-    }
-  });
 
   if ($("btn-carte")) $("btn-carte").addEventListener("click", openTourneeMap);
   if ($("btn-close-map")) $("btn-close-map").addEventListener("click", closeTourneeMap);

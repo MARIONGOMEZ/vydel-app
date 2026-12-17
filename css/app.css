@@ -2809,3 +2809,70 @@ html:not(.tab-tournee) .app-head #day-date { color: var(--teal-d); }
 .app-head #day-quote { color: #cfe8e1; }
 .app-head .home-presence { color: #cfe8e1; }
 .app-head .day-view-hint { color: #fff; }
+
+/* 1.99.85-app : bulles Messages variante A validée par Fabien — pastel par
+   associé sur le dégradé vert profond, ses messages en vert profond à
+   droite. Limité à #pane-messages : transmissions inchangées. */
+#pane-messages .msg-day {
+  align-self: center;
+  background: rgba(12, 56, 51, 0.55);
+  color: #eafff3;
+  border-radius: 999px;
+  padding: 3px 12px;
+}
+#pane-messages .msg-row { max-width: 88%; }
+#pane-messages .msg-meta {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  margin: 0 0 2px;
+  font-size: 12px;
+}
+#pane-messages .msg-from {
+  /* couleur franche légèrement foncée : prénom lisible sur tous les pastels */
+  color: color-mix(in srgb, var(--msg-strong, #14524b) 72%, #17352b);
+  font-weight: 800;
+}
+#pane-messages .msg-time { color: #5f7a6f; font-weight: 600; }
+#pane-messages .msg-row.own .msg-from,
+#pane-messages .msg-row.own .msg-time { color: #a9dcc6; }
+#pane-messages .msg-row.other .msg-meta-sticker { margin-left: 38px; }
+#pane-messages .msg-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--msg-strong, #14524b) 85%, #17352b);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 2px;
+  box-shadow: 0 3px 8px rgba(12, 56, 51, 0.25);
+}
+#pane-messages .msg-row.other .msg-bubble {
+  background: var(--msg-pastel, #dcf3e7);
+  color: #17352b;
+  border-radius: 18px 18px 18px 6px;
+  padding: 9px 13px;
+  box-shadow: 0 4px 12px rgba(12, 56, 51, 0.16);
+}
+#pane-messages .msg-row.own .msg-bubble {
+  background: linear-gradient(135deg, #14524b, #0c3833);
+  color: #fff;
+  border-radius: 18px 18px 6px 18px;
+  padding: 9px 13px;
+  box-shadow: 0 4px 12px rgba(12, 56, 51, 0.28);
+}
+#pane-messages .msg-row .msg-bubble.deleted {
+  background: rgba(238, 248, 244, 0.78);
+  color: #46635a;
+  box-shadow: none;
+}
+#pane-messages .msg-row .msg-bubble.sticker {
+  background: transparent;
+  box-shadow: none;
+  padding: 4px 6px;
+}

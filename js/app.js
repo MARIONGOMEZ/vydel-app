@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.84-app";
+  var APP_VER = "1.99.85-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -10117,7 +10117,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.84-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.85-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -10675,12 +10675,30 @@
       var mine = !!(me && m.from === me);
       var row = document.createElement("div");
       row.className = "msg-row " + (mine ? "own" : "other");
+      /* Variante A : couleur synchronisée de l'associé (peopleColors),
+         pastel en fond de bulle, couleur franche prénom + initiale. */
+      var msgColor = planColor(m.from || "Cabinet");
+      row.style.setProperty("--msg-strong", msgColor.strong);
+      row.style.setProperty("--msg-pastel", msgColor.pastel || msgColor.bg);
       var meta = document.createElement("div");
       meta.className = "msg-meta";
-      meta.textContent = (m.from || "Cabinet") + "  " + formatTimeHm(m.t);
-      row.appendChild(meta);
+      var metaFrom = document.createElement("span");
+      metaFrom.className = "msg-from";
+      metaFrom.textContent = m.from || "Cabinet";
+      var metaTime = document.createElement("span");
+      metaTime.className = "msg-time";
+      metaTime.textContent = formatTimeHm(m.t);
+      meta.appendChild(metaFrom);
+      meta.appendChild(metaTime);
       var wrap = document.createElement("div");
       wrap.className = "msg-bubble-wrap";
+      if (!mine) {
+        var avatar = document.createElement("div");
+        avatar.className = "msg-avatar";
+        avatar.setAttribute("aria-hidden", "true");
+        avatar.textContent = String(m.from || "C").trim().charAt(0).toUpperCase() || "C";
+        wrap.appendChild(avatar);
+      }
       var bubble = document.createElement("div");
       bubble.className = "msg-bubble" + (m.deletedAt ? " deleted" : "") + (m.kind === "sticker" && !m.deletedAt ? " sticker" : "");
       if (m.deletedAt) {
@@ -10701,6 +10719,12 @@
         }
       } else {
         bubble.textContent = m.text || "";
+      }
+      if (m.kind === "sticker" && !m.deletedAt) {
+        meta.className = "msg-meta msg-meta-sticker";
+        row.appendChild(meta);
+      } else {
+        bubble.insertBefore(meta, bubble.firstChild);
       }
       wrap.appendChild(bubble);
       if (mine && !m.deletedAt) {
@@ -15060,20 +15084,20 @@
      dans state.peopleColors (clé = prénom replié, le plus récent
      gagne ; color "" = retour à la couleur par défaut). */
   var PLAN_PALETTE = [
-    { label: "Turquoise", strong: "#2c7a73", bg: "#9fd5ca" },
-    { label: "Violet", strong: "#7a4fa3", bg: "#d3bce8" },
-    { label: "Orange", strong: "#c26d1b", bg: "#f4c48d" },
-    { label: "Bleu", strong: "#2b6cb0", bg: "#aecbeb" },
-    { label: "Rose", strong: "#a33a5c", bg: "#f3b8c6" },
-    { label: "Vert", strong: "#4d7c3a", bg: "#b9dfae" },
-    { label: "Moutarde", strong: "#8a6d1d", bg: "#f6df8e" },
-    { label: "Indigo", strong: "#465fa3", bg: "#b8c7f0" },
-    { label: "Terracotta", strong: "#a0522d", bg: "#f0b9a5" },
-    { label: "Sarcelle", strong: "#2f6f6a", bg: "#a9d8d2" },
-    { label: "Cyan", strong: "#0e7490", bg: "#a5d8e6" },
-    { label: "Rouge", strong: "#b42318", bg: "#f5b5ae" },
-    { label: "Brun", strong: "#7c4a21", bg: "#e3c39a" },
-    { label: "Ardoise", strong: "#475569", bg: "#cbd5e1" }
+    { label: "Turquoise", strong: "#2c7a73", pastel: "#dcf3e7", bg: "#9fd5ca" },
+    { label: "Violet", strong: "#7a4fa3", pastel: "#e9e2f7", bg: "#d3bce8" },
+    { label: "Orange", strong: "#c26d1b", pastel: "#fdeeda", bg: "#f4c48d" },
+    { label: "Bleu", strong: "#2b6cb0", pastel: "#dbeafe", bg: "#aecbeb" },
+    { label: "Rose", strong: "#a33a5c", pastel: "#fde4ec", bg: "#f3b8c6" },
+    { label: "Vert", strong: "#4d7c3a", pastel: "#e2f2d9", bg: "#b9dfae" },
+    { label: "Moutarde", strong: "#8a6d1d", pastel: "#fbeecd", bg: "#f6df8e" },
+    { label: "Indigo", strong: "#465fa3", pastel: "#e0e7fb", bg: "#b8c7f0" },
+    { label: "Terracotta", strong: "#a0522d", pastel: "#fde4dd", bg: "#f0b9a5" },
+    { label: "Sarcelle", strong: "#2f6f6a", pastel: "#d9eff2", bg: "#a9d8d2" },
+    { label: "Cyan", strong: "#0e7490", pastel: "#d9f2f7", bg: "#a5d8e6" },
+    { label: "Rouge", strong: "#b42318", pastel: "#fde3e0", bg: "#f5b5ae" },
+    { label: "Brun", strong: "#7c4a21", pastel: "#f3e5d3", bg: "#e3c39a" },
+    { label: "Ardoise", strong: "#475569", pastel: "#e6ebf2", bg: "#cbd5e1" }
   ];
 
   function planPaletteEntry(strong) {
@@ -15126,6 +15150,7 @@
     };
     closePlanColor();
     renderPlanning();
+    renderMessages();
     render();
     persist(true);
     toast(strong

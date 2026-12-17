@@ -1,25 +1,25 @@
 /* Vydel — cache de l’appli + veille du blob chiffré (aucun nom hors appareil). */
-const CACHE = "tournee-shell-1.99.66-app";
+const CACHE = "tournee-shell-1.99.67-app";
 const SHELL = [
   "./",
   "./index.html",
-  "./css/app.css?v=1.99.66-app",
+  "./css/app.css?v=1.99.67-app",
   "./css/leaflet.css",
-  "./css/leaflet.css?v=1.99.66-app",
+  "./css/leaflet.css?v=1.99.67-app",
   "./js/app.js",
-  "./js/app.js?v=1.99.66-app",
+  "./js/app.js?v=1.99.67-app",
   "./js/photo-sync.js",
-  "./js/photo-sync.js?v=1.99.66-app",
+  "./js/photo-sync.js?v=1.99.67-app",
   "./js/agent.js",
-  "./js/agent.js?v=1.99.66-app",
+  "./js/agent.js?v=1.99.67-app",
   "./js/import.js",
-  "./js/import.js?v=1.99.66-app",
+  "./js/import.js?v=1.99.67-app",
   "./js/leaflet.js",
-  "./js/leaflet.js?v=1.99.66-app",
+  "./js/leaflet.js?v=1.99.67-app",
   "./js/mqtt.min.js",
-  "./js/mqtt.min.js?v=1.99.66-app",
+  "./js/mqtt.min.js?v=1.99.67-app",
   "./js/mqtt-lite.js",
-  "./js/mqtt-lite.js?v=1.99.66-app",
+  "./js/mqtt-lite.js?v=1.99.67-app",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
@@ -41,7 +41,7 @@ self.addEventListener("install", (event) => {
     try {
       const cache = await caches.open(CACHE);
       for (const u of SHELL) {
-        /* 1.99.66 : cache "reload" — GitHub Pages envoie un cache HTTP de
+        /* 1.99.67 : cache "reload" — GitHub Pages envoie un cache HTTP de
            10 minutes ; sans cela, le nouveau cache pouvait ranger une
            ancienne page récupérée dans le cache HTTP du téléphone. */
         try { await cache.add(new Request(u, { cache: "reload" })); } catch (e) {}
@@ -108,7 +108,7 @@ self.addEventListener("activate", (event) => {
                     body: "Nouvelle version installée — touchez pour l'ouvrir",
                     icon: "./icons/icon-192.png",
                     badge: "./icons/icon-192.png",
-                    tag: "vydel-update-1.99.66-app",
+                    tag: "vydel-update-1.99.67-app",
                     renotify: false,
                     data: { k: "", tab: "tournee" }
                   });
@@ -216,7 +216,7 @@ function tabForNotif(data) {
   return TAB_FOR_K[String(d.k || "")] || "tournee";
 }
 self.addEventListener("push", (event) => {
-  /* 1.99.66 : une notification réveille le service worker même appli
+  /* 1.99.67 : une notification réveille le service worker même appli
      fermée — on en profite pour demander au navigateur de vérifier
      s'il existe un service worker plus récent. Il s'installera tout
      seul (skipWaiting + claim) et rechargera les pages ouvertes. */

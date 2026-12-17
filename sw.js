@@ -1,27 +1,29 @@
 /* Vydel — cache de l’appli + veille du blob chiffré (aucun nom hors appareil). */
-const CACHE = "tournee-shell-1.99.69-app";
+const CACHE = "tournee-shell-1.99.70-app";
 const SHELL = [
   "./",
   "./index.html",
-  "./css/app.css?v=1.99.69-app",
+  "./css/app.css?v=1.99.70-app",
   "./css/leaflet.css",
-  "./css/leaflet.css?v=1.99.69-app",
+  "./css/leaflet.css?v=1.99.70-app",
   "./js/app.js",
-  "./js/app.js?v=1.99.69-app",
+  "./js/app.js?v=1.99.70-app",
   "./js/photo-sync.js",
-  "./js/photo-sync.js?v=1.99.69-app",
+  "./js/photo-sync.js?v=1.99.70-app",
   "./js/agent.js",
-  "./js/agent.js?v=1.99.69-app",
+  "./js/agent.js?v=1.99.70-app",
   "./js/ameliorations.js",
-  "./js/ameliorations.js?v=1.99.69-app",
+  "./js/ameliorations.js?v=1.99.70-app",
+  "./js/retour-android.js",
+  "./js/retour-android.js?v=1.99.70-app",
   "./js/import.js",
-  "./js/import.js?v=1.99.69-app",
+  "./js/import.js?v=1.99.70-app",
   "./js/leaflet.js",
-  "./js/leaflet.js?v=1.99.69-app",
+  "./js/leaflet.js?v=1.99.70-app",
   "./js/mqtt.min.js",
-  "./js/mqtt.min.js?v=1.99.69-app",
+  "./js/mqtt.min.js?v=1.99.70-app",
   "./js/mqtt-lite.js",
-  "./js/mqtt-lite.js?v=1.99.69-app",
+  "./js/mqtt-lite.js?v=1.99.70-app",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
@@ -110,7 +112,7 @@ self.addEventListener("activate", (event) => {
                     body: "Nouvelle version installée — touchez pour l'ouvrir",
                     icon: "./icons/icon-192.png",
                     badge: "./icons/icon-192.png",
-                    tag: "vydel-update-1.99.69-app",
+                    tag: "vydel-update-1.99.70-app",
                     renotify: false,
                     data: { k: "", tab: "tournee" }
                   });
@@ -138,7 +140,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(fetch(req, { cache: "no-store" }));
     return;
   }
-  const isDoc = req.mode === "navigate" || url.pathname.endsWith(".html") || url.pathname.endsWith("/") || url.pathname === "" || url.pathname.endsWith("/js/app.js") || url.pathname.endsWith("/js/import.js") || url.pathname.endsWith("/js/agent.js") || url.pathname.endsWith("/js/ameliorations.js") || url.pathname.endsWith("/js/photo-sync.js") || url.pathname.endsWith("/sw.js") || url.pathname.endsWith("/css/app.css");
+  const isDoc = req.mode === "navigate" || url.pathname.endsWith(".html") || url.pathname.endsWith("/") || url.pathname === "" || url.pathname.endsWith("/js/app.js") || url.pathname.endsWith("/js/import.js") || url.pathname.endsWith("/js/agent.js") || url.pathname.endsWith("/js/ameliorations.js") || url.pathname.endsWith("/js/retour-android.js") || url.pathname.endsWith("/js/photo-sync.js") || url.pathname.endsWith("/sw.js") || url.pathname.endsWith("/css/app.css");
   /* 1.99.43 : la page et ses scripts ne doivent jamais venir d'un cache HTTP
      périmé — on va au réseau à chaque fois, avec repli sur le cache de
      l'appli si le réseau est coupé (hors-ligne). Les autres fichiers

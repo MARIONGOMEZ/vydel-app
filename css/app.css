@@ -3022,3 +3022,91 @@ html.tab-tournee .app-head .topbar-day .day-nav-btn,
 .tabbar button.active .tab-lab { color: #14524b !important; }
 #btn-agent.agent-tab, #btn-agent .tab-lab { color: #14524b !important; }
 #btn-agent.agent-open { background: var(--teal-s) !important; }
+
+/* 1.99.91-app : textes hors cartes blanches lisibles sur le dégradé (retour
+   Fabien, écran Transmissions). Audit tous écrans : titres de section,
+   dates, phrases d'aide et libellés secondaires posés directement sur
+   le dégradé. Haut vert foncé = blanc fort contraste + ombre ; zones
+   qui défilent sur le vert moyen/clair = pastille claire, texte foncé,
+   lisible à toute position. Cartes blanches, planning, logo, icônes,
+   barre du bas et fonctions inchangés. Panneaux Agent/Bilan/Relève et
+   fiches sont déjà sur fond blanc. */
+/* Transmissions : « Aujourd'hui » + date, en haut sur le vert foncé. */
+.tx-today-block h2, .tx-today-block .tx-date {
+  color: #fff !important;
+  text-shadow: 0 1px 3px rgba(8, 40, 36, 0.55);
+}
+.tx-today-block .tx-date { font-weight: 750 !important; }
+/* Pastille claire : aide transmissions, titre Historique, en-têtes
+   Matin/Après-midi, état vide tournée, statut vocal messages,
+   jours de semaine planning. */
+#pane-transmissions .tx-today-block > .hint,
+#tx-today-list > .hint,
+.tx-hist-title,
+#pane-tournee .list-half,
+#pane-tournee .empty,
+#pane-messages #msg-voix-status,
+#pane-planning .plan-weekdays {
+  color: #123b34 !important;
+  background: rgba(255, 255, 255, 0.9) !important;
+  text-shadow: none !important;
+  box-shadow: 0 4px 12px rgba(12, 56, 51, 0.14);
+}
+#pane-transmissions .tx-today-block > .hint,
+#tx-today-list > .hint,
+#pane-messages #msg-voix-status {
+  font-weight: 700 !important;
+  border-radius: 14px;
+  padding: 8px 12px;
+}
+.tx-hist-title, #pane-tournee .list-half {
+  width: fit-content;
+  max-width: 100%;
+  border-radius: 999px;
+  padding: 5px 14px;
+  font-weight: 850 !important;
+}
+#pane-tournee .empty { border-radius: 18px; font-weight: 700; }
+#pane-planning .plan-weekdays { border-radius: 10px; padding: 5px 0; }
+/* Messages : prénom/heure hors bulle et message supprimé, sur le dégradé. */
+#pane-messages .msg-row.other .msg-meta {
+  background: rgba(255, 255, 255, 0.85);
+  border-radius: 999px;
+  padding: 2px 10px;
+}
+#pane-messages .msg-row.other .msg-time { color: #33524c !important; }
+#pane-messages .msg-row.own .msg-meta {
+  background: rgba(12, 56, 51, 0.6);
+  border-radius: 999px;
+  padding: 2px 10px;
+}
+#pane-messages .msg-row .msg-bubble.deleted {
+  background: rgba(255, 255, 255, 0.85) !important;
+  color: #33524c !important;
+  border-radius: 14px;
+  padding: 6px 12px;
+}
+/* Accueil / PIN / choix cabinet : textes imbriqués sur le vert,
+   copyright en bas sur le dégradé clair. */
+.splash .onb-h, .splash .lede, .pin-wrap .lede, .choix-wrap .lede,
+.splash .onb-note:not(.onb-box), .splash .onb-or,
+.splash .linkish, .pin-wrap .linkish, .choix-wrap .linkish {
+  color: #fff !important;
+  text-shadow: 0 1px 3px rgba(8, 40, 36, 0.55);
+}
+.splash .linkish, .pin-wrap .linkish, .choix-wrap .linkish { font-weight: 800 !important; }
+.splash .onb-ok { color: #d8efe8 !important; }
+.splash .hint.copy, .choix-wrap .hint.copy {
+  color: #14524b !important;
+  font-weight: 750 !important;
+  text-shadow: none !important;
+}
+.splash .error, .pin-wrap .error, .choix-wrap .error {
+  color: #8f1c1c !important;
+  background: rgba(255, 255, 255, 0.92);
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-weight: 700;
+}
+/* Ordonnances : fond clair propre, aide renforcée. */
+.ordos-hint, .ordos-empty { color: #33524c !important; font-weight: 650; }

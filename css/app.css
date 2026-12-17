@@ -2926,3 +2926,99 @@ body.agent-is-listening #btn-agent .agent-svg {
 @media (prefers-reduced-motion: reduce) {
   body.agent-is-listening #btn-agent .agent-svg { animation: none; }
 }
+
+/* 1.99.90-app : dégradé continu plein écran, comme l'écran code PIN validé par
+   Fabien, appliqué à tous les écrans. Haut éclairci, plus de barre/rupture
+   sous l'en-tête (l'en-tête n'a plus son propre fond), date et textes du
+   haut en blanc à fort contraste. Rien d'autre ne change. */
+html, body {
+  background: linear-gradient(180deg, #17594f 0, #1f6a61 120px, #2c7a73 230px, #7fb8aa 360px, #c4e6db 520px, #eef8f4 100%) !important;
+  background-attachment: fixed !important;
+}
+/* En-tête transparent : un seul dégradé continu, aucune barre de rupture. */
+.app-head {
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #fff !important;
+  /* En-tête collant : léger flou pour que date/titre restent lisibles
+     quand les cartes défilent dessous, sans créer de barre. */
+  -webkit-backdrop-filter: blur(10px) saturate(1.15);
+  backdrop-filter: blur(10px) saturate(1.15);
+}
+.app-head .topbar, .app-head #day-strip { background: transparent !important; }
+/* Date, titre, compteur, Bonjour, citation, flèches : blanc lisible.
+   !important car les règles tab-tournee (couleur sombre) gagnaient. */
+html.tab-tournee .app-head #topbar-day-label,
+.app-head #topbar-day-label,
+html:not(.tab-tournee) .app-head #day-date,
+.app-head #day-date,
+.app-head #app-title,
+.app-head .topbar-title strong,
+.app-head .counter,
+html.tab-tournee .app-head .topbar-count-short,
+.app-head .topbar-count-short,
+.app-head .hello,
+.app-head #day-quote,
+.app-head .home-presence,
+.app-head .day-view-hint,
+.app-head #day-count-badge {
+  color: #fff !important;
+  text-shadow: 0 1px 3px rgba(8, 40, 36, 0.45);
+}
+.app-head #topbar-day-label, .app-head #day-date { font-weight: 800 !important; }
+.app-head #day-quote, .app-head .home-presence { color: #e6f5f0 !important; }
+.app-head .counter.counter-plan,
+.app-head .counter.counter-hist {
+  color: #fff !important;
+  background: rgba(255, 255, 255, 0.22) !important;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.45) !important;
+}
+html.tab-tournee .app-head .topbar-day .day-nav-btn,
+.app-head .day-nav-btn {
+  color: #fff !important;
+  background: rgba(255, 255, 255, 0.22) !important;
+  border-color: transparent !important;
+  text-shadow: 0 1px 3px rgba(8, 40, 36, 0.45);
+}
+.app-head .day-nav-btn:active { background: rgba(255, 255, 255, 0.38) !important; }
+.app-head .icon-btn { background: rgba(255, 255, 255, 0.22) !important; }
+/* Planning, haut de l'écran sur le vert : mois et flèches en blanc,
+   aide sur pastille claire, jours de semaine en vert foncé sur le
+   bas clair du dégradé. Planning lui-même inchangé. */
+#pane-planning .plan-month,
+#pane-planning .plan-nav h2 {
+  color: #fff !important;
+  text-shadow: 0 1px 3px rgba(8, 40, 36, 0.45);
+}
+#pane-planning .plan-nav .icon-btn {
+  color: #fff !important;
+  background: rgba(255, 255, 255, 0.22) !important;
+  border-color: transparent !important;
+  text-shadow: 0 1px 3px rgba(8, 40, 36, 0.45);
+}
+#pane-planning .plan-hint {
+  color: #17352b !important;
+  background: rgba(255, 255, 255, 0.85);
+  border-radius: 12px;
+  padding: 6px 10px;
+}
+#pane-planning .plan-weekdays { color: #173b37 !important; }
+/* Autres écrans : phrase d'aide en haut, sur le vert, en blanc lisible. */
+.pane > .hint, #pane-messages .msg-hint {
+  color: #fff !important;
+  text-shadow: 0 1px 3px rgba(8, 40, 36, 0.45);
+  font-weight: 700;
+}
+/* Barre du bas 5 boutons (Agent à droite) : fond blanc plein, jamais
+   transparente sur le dégradé, libellés foncés lisibles. */
+.tabbar {
+  background: #ffffff !important;
+  border-top: 1px solid rgba(23, 89, 79, 0.18) !important;
+  box-shadow: 0 -6px 18px rgba(12, 56, 51, 0.14) !important;
+}
+.tabbar button { color: #33524c !important; background: #fff !important; }
+.tabbar button .tab-lab { color: #33524c !important; font-weight: 800 !important; }
+.tabbar button.active { background: var(--teal-s) !important; color: #14524b !important; }
+.tabbar button.active .tab-lab { color: #14524b !important; }
+#btn-agent.agent-tab, #btn-agent .tab-lab { color: #14524b !important; }
+#btn-agent.agent-open { background: var(--teal-s) !important; }

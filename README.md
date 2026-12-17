@@ -56,4 +56,4 @@ Copie publique de l’appli Vydel pour l’essai gratuit de 14 jours, servie sur
 
 Contact : contact@vydel.fr
 
-Version : 1.99.69-app. © 2026 Orva Labs.
+Version : 1.99.70-app. © 2026 Orva Labs.

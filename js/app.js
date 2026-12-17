@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.75-app";
+  var APP_VER = "1.99.76-app";
   var CGU_VER = "12"; /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -9911,7 +9911,7 @@
     { tab: "transmissions", sel: "#tab-transmissions", title: "Transmissions", text: "Le relais du cabinet pour tout le monde. Pas un dossier médical, pas de diagnostic." },
     { tab: "transmissions", sel: "#tx-today", title: "Aujourd’hui", text: "Écris, puis Envoyer. Toi seule peux modifier ensuite. Vocal 2 min." },
     { tab: "planning", sel: "#tab-planning", title: "Planning", text: "Le mois du cabinet. Ça suit la date tout seul, rien à reset." },
-    { tab: "planning", sel: "#plan-grid", title: "Le calendrier", text: "Touchez un jour pour voir le détail, puis Modifier qui travaille si besoin." },
+    { tab: "planning", sel: "#plan-grid", title: "Le calendrier", text: "Touchez un jour pour le sélectionner, puis touchez un prénom en haut pour assigner ce jour à cette personne : c’est enregistré et coloré tout de suite." },
     { tab: "messages", sel: "#tab-messages", title: "Messages", text: "Le fil entre associées. Stickers, vocaux. Pastille rouge = du neuf." },
     { tab: "messages", sel: "#msg-composer", title: "Écrire", text: "Un message, un sticker ou un vocal. Ce n’est pas le lieu des retours appli." },
     { tab: "tournee", sel: "#btn-menu", title: "Menu", text: "Prénom, Question SAV, sauvegarde. N’effacez pas les données du site dans Safari." }
@@ -10190,7 +10190,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.75-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.76-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -15142,7 +15142,6 @@
   });
 
   var planSelectedIso = "";
-  var planFilterName = "";
 
   function planPeople() {
     var byFold = {};
@@ -15200,77 +15199,44 @@
     return { total: total, matin: matin, apresMidi: apresMidi };
   }
 
+  function assignPlanDay(iso, name) {
+    if (!iso) return;
+    var previous = planName(iso);
+    ensureTx();
+    var n = String(name || "").trim();
+    if (n.length > 40) n = n.slice(0, 40);
+    if (!state.planning) state.planning = {};
+    state.planning[iso] = { name: n, updatedAt: Date.now() };
+    planSelectedIso = iso;
+    renderPlanning();
+    persist(true);
+    if (foldName(previous) !== foldName(n)) pushPing("planning");
+  }
+
   function renderPlanFilters(people) {
     var box = $("plan-filters");
     if (!box) return;
-    if (planFilterName && !people.some(function (n) { return foldName(n) === foldName(planFilterName); })) planFilterName = "";
+    var selectedWho = planSelectedIso ? planName(planSelectedIso) : "";
     box.innerHTML = "";
-    ["Tous"].concat(people).forEach(function (name) {
+    people.concat(["Effacer"]).forEach(function (name) {
       var b = document.createElement("button");
-      var isAll = name === "Tous";
-      var on = isAll ? !planFilterName : foldName(planFilterName) === foldName(name);
+      var isClear = name === "Effacer";
+      var on = !isClear && !!selectedWho && foldName(selectedWho) === foldName(name);
       b.type = "button";
       b.className = "plan-filter" + (on ? " on" : "");
       b.textContent = name;
+      b.disabled = isClear && !selectedWho;
       b.setAttribute("aria-pressed", on ? "true" : "false");
-      if (!isAll) b.style.setProperty("--plan-color", planColor(name).strong);
+      b.setAttribute("aria-label", isClear
+        ? "Effacer la personne assignée au jour sélectionné"
+        : "Assigner le jour sélectionné à " + name);
+      b.style.setProperty("--plan-color", isClear ? "#8aa39e" : planColor(name).strong);
       b.addEventListener("click", function () {
-        planFilterName = (!isAll && foldName(planFilterName) !== foldName(name)) ? name : "";
-        renderPlanning();
+        if (!planSelectedIso) return;
+        assignPlanDay(planSelectedIso, isClear ? "" : name);
       });
       box.appendChild(b);
     });
-  }
-
-  function renderPlanDetail(iso, counts) {
-    var box = $("plan-detail");
-    if (!box || !iso) return;
-    var who = planName(iso);
-    var diff = Math.abs(Math.round((parseISODate(iso).getTime() - parseISODate(todayISO()).getTime()) / 86400000));
-    box.innerHTML = "";
-    var title = document.createElement("h3");
-    title.textContent = formatDateFr(iso);
-    box.appendChild(title);
-    var whoLine = document.createElement("p");
-    whoLine.className = "plan-detail-who";
-    whoLine.textContent = who ? who + " travaille" : "Qui travaille : à définir";
-    box.appendChild(whoLine);
-    var countsLine = document.createElement("div");
-    countsLine.className = "plan-detail-counts";
-    [counts.total + " patient" + (counts.total > 1 ? "s" : ""),
-     "Matin : " + counts.matin,
-     "Après-midi : " + counts.apresMidi].forEach(function (text) {
-      var s = document.createElement("span");
-      s.textContent = text;
-      countsLine.appendChild(s);
-    });
-    box.appendChild(countsLine);
-    var actions = document.createElement("div");
-    actions.className = "plan-detail-actions";
-    var tour = document.createElement("button");
-    tour.type = "button";
-    tour.className = "plan-detail-tour";
-    tour.textContent = "Voir la tournée";
-    tour.disabled = diff > VIEW_DAY_RANGE;
-    tour.addEventListener("click", function () {
-      viewDayISO = iso;
-      listMode = "today";
-      setTab("tournee");
-    });
-    var edit = document.createElement("button");
-    edit.type = "button";
-    edit.className = "plan-detail-edit";
-    edit.textContent = "Modifier qui travaille";
-    edit.addEventListener("click", function () { openPlanDay(iso); });
-    actions.appendChild(tour);
-    actions.appendChild(edit);
-    box.appendChild(actions);
-    if (diff > VIEW_DAY_RANGE) {
-      var note = document.createElement("p");
-      note.className = "plan-detail-note";
-      note.textContent = "La tournée s’affiche jusqu’à 21 jours avant ou après aujourd’hui.";
-      box.appendChild(note);
-    }
   }
 
   function renderPlanning() {
@@ -15281,8 +15247,6 @@
     var months = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
     label.textContent = months[planMonth] + " " + planYear;
     if (currentTab === "planning" && $("counter")) $("counter").textContent = label.textContent;
-    var people = planPeople();
-    renderPlanFilters(people);
     var first = new Date(planYear, planMonth, 1);
     var ndays = new Date(planYear, planMonth + 1, 0).getDate();
     var pad = (first.getDay() + 6) % 7;
@@ -15292,8 +15256,9 @@
         ? todayISO()
         : monthPrefix + "01";
     }
+    var people = planPeople();
+    renderPlanFilters(people);
     var actifs = (state.patients || []).filter(function (p) { return p && !p.example && !isPatientGone(p) && isPatientActif(p); });
-    var selectedCounts = null;
     var cells = Math.ceil((pad + ndays) / 7) * 7;
     grid.innerHTML = "";
     for (var i = 0; i < cells; i++) {
@@ -15303,13 +15268,11 @@
         var otherMonth = d.getMonth() !== planMonth;
         var who = planName(iso);
         var counts = planDayCounts(iso, actifs);
-        if (iso === planSelectedIso) selectedCounts = counts;
         var b = document.createElement("button");
         b.type = "button";
         b.className = "plan-cell" +
           (who ? " has-who" : "") +
           (otherMonth ? " other-month" : "") +
-          (planFilterName && foldName(who) !== foldName(planFilterName) ? " filtered-out" : "") +
           (iso === todayISO() ? " today" : "") +
           (iso === planSelectedIso ? " selected" : "") +
           (dayHasFait(iso) ? " has-fait" : "");
@@ -15335,21 +15298,20 @@
         b.appendChild(bubble);
         b.appendChild(whoEl);
         b.addEventListener("click", function () {
+          if (!otherMonth && planSelectedIso === iso) {
+            openPlanDay(iso);
+            return;
+          }
           planSelectedIso = iso;
           if (otherMonth) {
             planYear = d.getFullYear();
             planMonth = d.getMonth();
           }
           renderPlanning();
-          var detail = $("plan-detail");
-          if (detail && detail.scrollIntoView) {
-            setTimeout(function () { detail.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, 30);
-          }
         });
         grid.appendChild(b);
       })(i - pad + 1);
     }
-    renderPlanDetail(planSelectedIso, selectedCounts || planDayCounts(planSelectedIso, actifs));
   }
 
   function dayHasFait(iso) {
@@ -15413,9 +15375,6 @@
     fillPlanFaitList(iso);
     fillPlanDayTx(iso);
     if ($("modal-planning")) $("modal-planning").hidden = false;
-    setTimeout(function () {
-      if ($("plan-name")) $("plan-name").focus();
-    }, 150);
   }
 
   function closePlanDay() {
@@ -15426,17 +15385,8 @@
   function savePlanDay(name) {
     if (!planEditingIso) return;
     var iso = planEditingIso;
-    var previous = planName(iso);
-    ensureTx();
-    var n = String(name || "").trim();
-    if (n.length > 40) n = n.slice(0, 40);
-    if (!state.planning) state.planning = {};
-    state.planning[iso] = { name: n, updatedAt: Date.now() };
-    planSelectedIso = iso;
     closePlanDay();
-    renderPlanning();
-    persist(true);
-    if (foldName(previous) !== foldName(n)) pushPing("planning");
+    assignPlanDay(iso, name);
   }
 
   if ($("btn-plan-prev")) $("btn-plan-prev").addEventListener("click", function () {

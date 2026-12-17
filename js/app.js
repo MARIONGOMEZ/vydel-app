@@ -15138,7 +15138,7 @@
       b.setAttribute("aria-label", isClear
         ? "Effacer la personne assignée au jour sélectionné"
         : "Assigner le jour sélectionné à " + name);
-      b.style.setProperty("--plan-color", isClear ? "#8aa39e" : planColor(name).strong);
+      b.style.setProperty("--plan-color", isClear ? "#5b7772" : planColor(name).strong);
       b.addEventListener("click", function () {
         if (!planSelectedIso) return;
         assignPlanDay(planSelectedIso, isClear ? "" : name);

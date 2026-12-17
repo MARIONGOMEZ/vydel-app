@@ -39,9 +39,9 @@
       "#a2-global-results{background:#fff;border:1.5px solid #cfe6e1;border-radius:16px;padding:8px 12px;margin:6px 0}" +
       "#a2-global-results[hidden]{display:none!important}" +
       "#a2-global-results h3{margin:8px 0 2px;color:#1f5c56;font-size:15px}" +
-      ".a2-plan-chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 2px}" +
-      ".a2-plan-chip{box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;background:#fff;border:1.5px solid #2c7a73;color:#1f5c56;border-radius:999px;min-height:44px;padding:8px 14px;font-weight:800;cursor:pointer;font:inherit;font-size:15px;line-height:1.15}" +
-      ".a2-plan-chip.on{background:#2c7a73;color:#fff}" +
+      ".a2-plan-chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 2px;width:100%;box-sizing:border-box}" +
+      ".a2-plan-chip{box-sizing:border-box;flex:1 1 18%;min-width:0;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:2px solid transparent;color:#fff;border-radius:999px;min-height:44px;padding:8px 4px;font-weight:800;cursor:pointer;font:inherit;font-size:15px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+      ".a2-plan-chip.on{box-shadow:inset 0 0 0 2px #fff,0 0 0 3px #173b37}.a2-plan-chip.on::before{content:\"✓ \"}" +
       ".a2-note{background:#fff8ec;border:1.5px solid #e8a33d;border-radius:16px;padding:10px 12px;margin:8px 0;color:#5c4300}" +
       ".a2-note b{color:#9a5b00}.a2-note button{margin-left:8px}" +
       ".a2-oubli{background:#fdecec;border:1.5px solid #d64545;border-radius:16px;padding:10px 12px;margin:8px 0;color:#7a1f1f}" +
@@ -470,7 +470,7 @@
     if (box.getAttribute("data-sig") !== sig) {
       box.setAttribute("data-sig", sig);
       box.innerHTML = people.map(function (p) {
-        return '<button type="button" class="a2-plan-chip" data-name="' + esc(p.name) + '" aria-pressed="false">' + dot(p.name) + esc(p.name) + "</button>";
+        return '<button type="button" class="a2-plan-chip" data-name="' + esc(p.name) + '" aria-pressed="false" style="background:' + colorOf(p.name) + ';border-color:' + colorOf(p.name) + '">' + esc(p.name) + "</button>";
       }).join("");
       Array.prototype.forEach.call(box.querySelectorAll(".a2-plan-chip"), function (b) {
         b.addEventListener("click", function () {

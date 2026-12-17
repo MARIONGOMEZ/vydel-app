@@ -2,7 +2,8 @@
 
 Copie publique de l’appli Vydel pour l’essai gratuit de 14 jours, servie sur https://app.vydel.fr/ (GitHub Pages, branche `main`, racine).
 
-- 1.99.74-app : présences retirées sous « Bonjour » + citation (doublon avec le bouton « Qui est là », gardé) ; Bonjour et citation gardés, données de présence toujours collectées pour « Qui est là ». Citations du jour renouvelées : 73 nouvelles phrases positives adaptées à la tournée IDEL, rotation quotidienne continue sans répétition avant 73 jours. Bulles uniformes et prénoms planning à toucher inchangés. Aucune donnée cabinet/PIN touchée.
+- 1.99.75-app : calendrier mensuel maquette C validée par Fabien et Marion. Mois entier visible en 7 colonnes entières, dimanche non coupé ; case colorée selon la personne qui travaille, bulle blanche avec le nombre de patients, boutons prénom pour filtrer le mois et, dans la fenêtre du jour, remplir « Qui travaille » en un toucher. Toucher un jour affiche le détail matin / après-midi sous le calendrier, avec « Voir la tournée » et « Modifier qui travaille » ; flèches mois précédent / suivant. Bande des 7 prochains jours retirée de l’onglet Planning. Changement de planning notifié aux autres téléphones comme un passage fait, une transmission ou un message, texte fixe sans nom. Données planning existantes préservées, aucune donnée cabinet/PIN touchée.
+- 1.99.74 : présences retirées sous « Bonjour » + citation (doublon avec le bouton « Qui est là », gardé) ; Bonjour et citation gardés, données de présence toujours collectées pour « Qui est là ». Citations du jour renouvelées : 73 nouvelles phrases positives adaptées à la tournée IDEL, rotation quotidienne continue sans répétition avant 73 jours. Bulles uniformes et prénoms planning à toucher inchangés. Aucune donnée cabinet/PIN touchée.
 - 1.99.73 : les 5 bulles de la tournée (Recherche, Relève, Qui est là, Reste à faire, Bilan du jour) ont maintenant exactement la même taille, hauteur, texte, bordure et espacements, en rangées compactes cohérentes, lisibles et tactiles (les deux dernières venaient d'un autre fichier resté plus gros sur la beta). Planning : les prénoms du cabinet présents dans les données s'affichent en boutons à toucher sous le champ « Qui travaille » du jour choisi ; un tap remplit le prénom, la saisie libre reste possible. Compta toujours retirée, note du cabinet retirable, agent seringue, retour Android, alerte passage oublié et Reste à faire inchangés. Aucune donnée cabinet/PIN touchée.
 - 1.99.72 : export compta retiré à la demande de Fabien et Marion (bouton, panneau et PDF supprimés). Boutons Recherche, Relève, Qui est là, Reste à faire et Bilan du jour condensés (plus bas, moins d'espacement, toujours lisibles et tactiles). Note du cabinet retirable : bouton « Retirer » avec confirmation, note vide synchronisée, plus d'affichage. Autres améliorations, agent et retour Android inchangés.
 - 1.99.69 : Agent, réponse visible tout de suite. Sur Android, après un toucher sur une question de l'agent, il fallait descendre à la main dans le panneau pour lire la réponse ; le panneau défile maintenant automatiquement en douceur jusqu'à la réponse.
@@ -59,9 +60,9 @@ Copie publique de l’appli Vydel pour l’essai gratuit de 14 jours, servie sur
 
 Contact : contact@vydel.fr
 
-Version : 1.99.74-app. © 2026 Orva Labs.
+Version : 1.99.75-app. © 2026 Orva Labs.
 
 
-## 1.99.74-app
+## 1.99.75-app
 
-Bulles Recherche, Relève, Qui est là, Reste à faire et Bilan du jour uniformisées (même taille partout). Planning : prénoms du cabinet à toucher, un tap remplit le jour choisi, saisie libre gardée. Présences retirées sous Bonjour (bouton « Qui est là » gardé), 73 nouvelles citations du jour en rotation quotidienne. Export compta toujours retiré, note du cabinet retirable. Restent : mode voiture gros boutons + dicter, photo ordonnance guidée (cadre + netteté), relève remplaçant, recherche globale, code couleur par associé, modèles de transmission, qui est sur la tournée, alerte passage oublié, note épinglée du cabinet, historique patient simple, mode hors ligne clair.
+Calendrier mensuel maquette C : mois entier en 7 colonnes entières, dimanche non coupé, cases colorées selon la personne qui travaille, bulle blanche patients, filtres prénom, détail matin / après-midi sous le calendrier, « Voir la tournée », « Modifier qui travaille » avec prénoms à toucher, flèches mois. Bande des 7 prochains jours retirée du Planning. Changement de planning notifié aux autres téléphones, texte fixe sans nom. Données planning existantes préservées.

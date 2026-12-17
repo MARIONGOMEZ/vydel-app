@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.70-app";
+  var APP_VER = "1.99.71-app";
   var CGU_VER = "12"; /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -4558,6 +4558,152 @@
     } catch (e) { return { unlocked: false }; }
   };
 
+  /* Améliorations 17/12 (sans dupliquer un passage) : instantané
+     mémoire pour js/ameliorations2.js. Données déjà déchiffrées pour
+     l'affichage, lues sur ce téléphone seulement, aucun envoi externe.
+     L'export compta est agrégé ici : aucun nom de patient n'en sort. */
+  window.__vydelSnapshot2 = function () {
+    try {
+      if (!unlocked || !state) return { unlocked: false };
+      var today = todayISO();
+      var actifs = (state.patients || []).filter(function (p) {
+        return p && !p.example && !isPatientGone(p) && isPatientActif(p);
+      });
+      var todayList = actifs.filter(function (p) { return visitsOnISO(p, today) && patientOnSlot(p); });
+      var seen = {};
+      var todayEntries = dayEntries(todayList).filter(function (en) {
+        if (seen[en.p.id]) return false;
+        seen[en.p.id] = 1;
+        return true;
+      }).map(function (en) {
+        var p = en.p, m = ordoMeta(p);
+        return {
+          id: String(p.id), name: displayName(p), half: en.half,
+          cr: en.cr ? crLabel(en.cr) : "", done: isFaitOnDay(p.id, today),
+          doneBy: faitByOnDay(p.id, today), tel: p.tel || "", adresse: p.adresse || "",
+          alerte: alerteOn(p, today) ? String((p.alerte && p.alerte.t) || "") : "",
+          ordoDays: m ? m.days : null
+        };
+      });
+      var patients = actifs.map(function (p) {
+        var m = ordoMeta(p);
+        return { id: String(p.id), name: displayName(p), adresse: p.adresse || "", tel: p.tel || "", ordoDays: m ? m.days : null };
+      });
+      var ordos = actifs.map(function (p) {
+        var m = ordoMeta(p);
+        return m ? { id: String(p.id), name: displayName(p), days: m.days, date: m.date } : null;
+      }).filter(Boolean).sort(function (a, b) { return a.days - b.days; });
+      var alertes = actifs.filter(function (p) { return alerteOn(p, today); }).map(function (p) {
+        return { id: String(p.id), name: displayName(p), text: String((p.alerte && p.alerte.t) || "") };
+      });
+      function dayLabel(iso) {
+        var d = parseISODate(iso);
+        return JOUR_SHORT_FR[d.getDay()] + " " + d.getDate() + "/" + (d.getMonth() + 1);
+      }
+      var txAll = [];
+      Object.keys(state.transmissions || {}).sort().reverse().slice(0, 60).forEach(function (day) {
+        liveTxItems(state.transmissions[day]).forEach(function (it) {
+          txAll.push({ day: day, dayLabel: dayLabel(day), from: String(it.from || ""), patientName: String(it.patientName || ""), patientId: String(it.patientId || ""), text: String(it.text || ""), t: it.t || it.at || 0 });
+        });
+      });
+      txAll.sort(function (a, b) { return (b.day < a.day ? -1 : b.day > a.day ? 1 : (b.t || 0) - (a.t || 0)); });
+      var txByPatient = {};
+      txAll.forEach(function (t) {
+        if (!t.patientId) return;
+        if (!txByPatient[t.patientId]) txByPatient[t.patientId] = [];
+        if (txByPatient[t.patientId].length < 10) txByPatient[t.patientId].push(t);
+      });
+      Object.keys(state.patientTx || {}).forEach(function (pid) {
+        Object.keys(state.patientTx[pid] || {}).sort().reverse().slice(0, 10).forEach(function (day) {
+          var rec = state.patientTx[pid][day];
+          if (!rec || !String(rec.text || "").trim()) return;
+          if (!txByPatient[pid]) txByPatient[pid] = [];
+          txByPatient[pid].push({ day: day, dayLabel: dayLabel(day), from: String(rec.from || ""), patientName: "", patientId: pid, text: String(rec.text || ""), t: rec.updatedAt || 0 });
+        });
+      });
+      var historyByPatient = {};
+      var compta = {};
+      Object.keys(state.history || {}).sort().reverse().forEach(function (day) {
+        var fait = (state.history[day] && state.history[day].fait) || {};
+        Object.keys(fait).forEach(function (pid) {
+          var h = fait[pid];
+          if (!h) return;
+          if (!historyByPatient[pid]) historyByPatient[pid] = [];
+          if (historyByPatient[pid].length < 14) {
+            historyByPatient[pid].push({ day: day, dayLabel: dayLabel(day), done: !!h.done, by: String(h.by || "") });
+          }
+          if (!h.done) return;
+          var month = day.slice(0, 7);
+          var who = String(h.by || "").trim() || "Non précisé";
+          if (foldName(who) === "developpeur") who = "Non précisé";
+          if (!compta[month]) compta[month] = { byName: {}, total: 0 };
+          if (!compta[month].byName[who]) compta[month].byName[who] = { name: who, passages: 0, daysSet: {} };
+          compta[month].byName[who].passages++;
+          compta[month].byName[who].daysSet[day] = 1;
+          compta[month].total++;
+        });
+      });
+      Object.keys(compta).forEach(function (month) {
+        var rows = Object.keys(compta[month].byName).map(function (k) {
+          var r = compta[month].byName[k];
+          return { name: r.name, passages: r.passages, days: Object.keys(r.daysSet).length };
+        }).sort(function (a, b) { return b.passages - a.passages; });
+        compta[month] = { rows: rows, total: compta[month].total };
+      });
+      var peopleMap = {};
+      (state.roster || []).forEach(function (r) {
+        if (!r || !r.name || isHiddenPresence(r.name)) return;
+        peopleMap[foldName(r.name)] = { name: String(r.name), role: r.role || "", lastSeen: (state.presence && state.presence[r.name]) || 0 };
+      });
+      Object.keys(state.presence || {}).forEach(function (n) {
+        if (!n || isHiddenPresence(n)) return;
+        var k = foldName(n);
+        if (!peopleMap[k]) peopleMap[k] = { name: n, role: "", lastSeen: state.presence[n] || 0 };
+        else peopleMap[k].lastSeen = Math.max(peopleMap[k].lastSeen || 0, state.presence[n] || 0);
+      });
+      var sync = { k: "ok", n: 0 };
+      try { var ss = syncState(); sync = { k: ss.k, n: ss.n || 0 }; } catch (eS) {}
+      return {
+        unlocked: true, today: today, me: localDisplayName() || "",
+        isAdmin: !!(isAdmin() && !isKicked()),
+        note: state.cabinetNote && state.cabinetNote.text
+          ? { text: String(state.cabinetNote.text).slice(0, 240), by: String(state.cabinetNote.by || ""), t: state.cabinetNote.t || 0 }
+          : { text: "", by: "", t: 0 },
+        todayEntries: todayEntries, patients: patients, ordos: ordos, alertes: alertes,
+        txAll: txAll.slice(0, 200), txRecent: txAll.slice(0, 20),
+        txByPatient: txByPatient, historyByPatient: historyByPatient,
+        compta: compta,
+        people: Object.keys(peopleMap).map(function (k) { return peopleMap[k]; }),
+        sync: sync
+      };
+    } catch (e) { return { unlocked: false }; }
+  };
+  window.__vydelActions = {
+    openPatient: function (id) { try { openPatient(id); } catch (e) {} },
+    currentPatientId: function () { try { return String(editingId || ""); } catch (e) { return ""; } },
+    carTx: function () {
+      try {
+        var p = carCurrent();
+        if (!p) { toast("Aucun patient en cours."); return; }
+        closeCarMode();
+        openTxRapide(p.id);
+        setTimeout(function () {
+          var b = document.getElementById("btn-dicter-tx-rapide-text");
+          if (b) b.scrollIntoView({ behavior: "smooth", block: "center" });
+        }, 250);
+      } catch (e) {}
+    },
+    setNote: function (text) {
+      try {
+        if (!isAdmin() || isKicked()) { toast("Réservé à un administrateur."); return; }
+        state.cabinetNote = { text: String(text || "").slice(0, 240), by: localDisplayName() || "", t: Date.now() };
+        render();
+        persist(false);
+        toast(state.cabinetNote.text ? "Note du cabinet enregistrée." : "Note du cabinet retirée.");
+      } catch (e) {}
+    }
+  };
+
   function render() {
     appliquerMatinSeul();
     renderOnbCard();
@@ -8272,6 +8418,14 @@
     confirmFn = null;
   });
 
+  function mergeCabinetNote(a, b) {
+    var ok = function (n) { return n && typeof n === "object" && (n.t || 0) > 0; };
+    if (!ok(a)) return ok(b) ? { text: String(b.text || "").slice(0, 240), by: String(b.by || "").slice(0, 24), t: b.t } : undefined;
+    if (!ok(b)) return { text: String(a.text || "").slice(0, 240), by: String(a.by || "").slice(0, 24), t: a.t };
+    var w = (b.t || 0) >= (a.t || 0) ? b : a;
+    return { text: String(w.text || "").slice(0, 240), by: String(w.by || "").slice(0, 24), t: w.t };
+  }
+
   function mergeState(a, b) {
     var deleted = {};
     var da = a.deleted || {};
@@ -8320,7 +8474,8 @@
       trialIssuer: mergeTrialIssuer(a.trialIssuer, b.trialIssuer),
       trial: mergeTrialInfo(a.trial, b.trial),
       roles: mergeRoles(a.roles, b.roles),
-      imports: mergeImports(a.imports, b.imports)
+      imports: mergeImports(a.imports, b.imports),
+      cabinetNote: mergeCabinetNote(a.cabinetNote, b.cabinetNote)
     };
   }
 
@@ -9979,7 +10134,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.70-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.71-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 

@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.65-app";
+  var APP_VER = "1.99.66-app";
   var CGU_VER = "12"; /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -9922,7 +9922,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.65-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.66-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -14792,9 +14792,15 @@
   }
   setTimeout(checkAppUpdate, 800);
   setInterval(checkAppUpdate, 60000);
-  window.addEventListener("pageshow", function (ev) {
-    if (ev.persisted) checkAppUpdate();
-  });
+  /* 1.99.66 : au moindre réveil, revérifier tout de suite. Une appli
+     suspendue par iOS ne fait tourner aucun minuteur : le contrôle des
+     60 s ne sert que si elle est ouverte. Dès qu'elle revient (pageshow
+     même non persisté, focus, retour du réseau), on contrôle sans
+     attendre, pour que la mise à jour parte dès la réouverture, sans
+     aucune manipulation. */
+  window.addEventListener("pageshow", function () { checkAppUpdate(); });
+  window.addEventListener("focus", function () { checkAppUpdate(); });
+  window.addEventListener("online", function () { checkAppUpdate(); });
   /* 1.99.45 : quand l'appli revient au premier plan (reprise après
      suspension, le point faible sur iPhone), vérifier tout de suite
      s'il y a une nouvelle version, sans attendre le contrôle des 60 s. */

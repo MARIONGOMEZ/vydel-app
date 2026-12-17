@@ -2,8 +2,7 @@
    sans la 5 « dupliquer un passage ») :
    1 mode voiture gros boutons + dicter · 2 photo ordonnance guidée
    (cadre + netteté) · 3 relève remplaçant · 4 recherche globale ·
-   6 code couleur par associé · 7 export compta simple (aucun nom de
-   patient, aucun soin) · 8 modèles de transmission · 9 qui est sur
+   6 code couleur par associé · 8 modèles de transmission · 9 qui est sur
    la tournée · 10 alerte passage oublié · 11 note épinglée cabinet ·
    12 historique patient simple · 13 mode hors ligne clair.
    Fichier séparé : un souci ici ne casse pas Vydel. Données lues sur
@@ -30,8 +29,8 @@
     if (document.getElementById("a2-css")) return;
     var st = document.createElement("style"); st.id = "a2-css";
     st.textContent =
-      ".a2-bar{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 4px}" +
-      ".a2-btn{background:#fff;border:2px solid #2c7a73;color:#1f5c56;border-radius:999px;min-height:44px;padding:8px 14px;font-weight:800;cursor:pointer;font:inherit}" +
+      ".a2-bar{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 2px}" +
+      ".a2-btn{background:#fff;border:1.5px solid #2c7a73;color:#1f5c56;border-radius:999px;min-height:38px;padding:5px 11px;font-weight:800;cursor:pointer;font:inherit;font-size:14px;line-height:1.15}" +
       ".a2-note{background:#fff8ec;border:1.5px solid #e8a33d;border-radius:16px;padding:10px 12px;margin:8px 0;color:#5c4300}" +
       ".a2-note b{color:#9a5b00}.a2-note button{margin-left:8px}" +
       ".a2-oubli{background:#fdecec;border:1.5px solid #d64545;border-radius:16px;padding:10px 12px;margin:8px 0;color:#7a1f1f}" +
@@ -46,7 +45,6 @@
       ".a2-res small{display:block;color:#40665f}" +
       ".a2-tpl{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}" +
       ".a2-tpl button{background:#e6f4f1;border:1.5px solid #2c7a73;color:#1f5c56;border-radius:999px;padding:7px 11px;font-weight:700;cursor:pointer;font:inherit;font-size:14px}" +
-      ".a2-table{width:100%;border-collapse:collapse;margin:8px 0}.a2-table th,.a2-table td{padding:8px;border-bottom:1px solid #e0efec;text-align:left}" +
       ".a2-big{display:block;width:100%;min-height:64px;font-size:20px;font-weight:900;border-radius:18px;border:0;background:#2c7a73;color:#fff;margin:10px 0;cursor:pointer;font:inherit}" +
       "#car-mode .car-btn,#car-mode .car-go{min-height:72px!important;font-size:21px!important}" +
       ".a2-guide{position:fixed;inset:0;z-index:120;background:#111;color:#fff;display:flex;flex-direction:column}" +
@@ -127,67 +125,6 @@
     setTimeout(function () { input.focus(); }, 60);
   }
 
-  /* 7. Export compta simple : chiffres seulement, aucun patient */
-  function comptaLines(s, month) {
-    var m = (s.compta || {})[month] || { rows: [], total: 0 };
-    return m;
-  }
-  function makePdf(lines) {
-    function escPdf(t) { return String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[\\()]/g, "\\$&"); }
-    var content = "BT /F1 16 Tf 56 790 Td " + lines.map(function (l, i) {
-      return (i ? "0 -24 Td " : "") + "(" + escPdf(l) + ") Tj";
-    }).join(" ") + " ET";
-    var objs = [
-      "<< /Type /Catalog /Pages 2 0 R >>",
-      "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
-      "<< /Length " + content.length + " >>\nstream\n" + content + "\nendstream",
-      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
-    ];
-    var pdf = "%PDF-1.4\n", offsets = [];
-    objs.forEach(function (o, i) { offsets.push(pdf.length); pdf += (i + 1) + " 0 obj\n" + o + "\nendobj\n"; });
-    var xref = pdf.length;
-    pdf += "xref\n0 " + (objs.length + 1) + "\n0000000000 65535 f \n" +
-      offsets.map(function (o) { return String(o).padStart(10, "0") + " 00000 n \n"; }).join("") +
-      "trailer << /Size " + (objs.length + 1) + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF";
-    return new Blob([pdf], { type: "application/pdf" });
-  }
-  function showCompta() {
-    var s = snap(); if (!s || !s.unlocked) return;
-    var months = Object.keys(s.compta || {}).sort().reverse();
-    if (!months.length) months = [s.today.slice(0, 7)];
-    var p = openPanel("compta", "🧾 Export compta simple",
-      '<p>Aucun nom de patient, aucun soin, aucune donnée médicale : seulement le nombre de passages par associé.</p>' +
-      '<label>Mois <select id="a2-month" class="a2-search">' + months.map(function (m) { return '<option value="' + m + '">' + m + "</option>"; }).join("") + "</select></label>" +
-      '<div id="a2-compta-body"></div>' +
-      '<button type="button" class="a2-big" id="a2-compta-share">Partager / enregistrer le PDF</button>');
-    function render() {
-      var month = p.querySelector("#a2-month").value;
-      var m = comptaLines(snap(), month);
-      p.querySelector("#a2-compta-body").innerHTML =
-        '<table class="a2-table"><tr><th>Associé</th><th>Passages</th><th>Jours</th></tr>' +
-        (m.rows.map(function (r) { return "<tr><td>" + dot(r.name) + esc(r.name) + "</td><td>" + r.passages + "</td><td>" + r.days + "</td></tr>"; }).join("") ||
-          '<tr><td colspan="3">Aucun passage coché ce mois.</td></tr>') +
-        "<tr><th>Total</th><th>" + m.total + "</th><th></th></tr></table>";
-    }
-    p.querySelector("#a2-month").addEventListener("change", render); render();
-    p.querySelector("#a2-compta-share").addEventListener("click", function () {
-      var month = p.querySelector("#a2-month").value;
-      var m = comptaLines(snap(), month);
-      var lines = ["Vydel - Export compta simple", "Mois : " + month, ""]
-        .concat(m.rows.map(function (r) { return r.name + " : " + r.passages + " passages, " + r.days + " jours"; }))
-        .concat(["", "Total : " + m.total + " passages", "", "Aucun nom de patient, aucun soin, aucune donnee medicale."]);
-      var file = new File([makePdf(lines)], "vydel-compta-" + month + ".pdf", { type: "application/pdf" });
-      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-        navigator.share({ files: [file], title: "Export compta Vydel " + month }).catch(function () {});
-      } else {
-        var a = document.createElement("a");
-        a.href = URL.createObjectURL(file); a.download = file.name; a.click();
-        setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
-      }
-    });
-  }
-
   /* 9. Qui est sur la tournée */
   function showQui() {
     var s = snap(); if (!s || !s.unlocked) return;
@@ -217,15 +154,13 @@
         '<div class="a2-bar">' +
         '<button type="button" class="a2-btn" id="a2-btn-search">🔎 Recherche</button>' +
         '<button type="button" class="a2-btn" id="a2-btn-releve">🤝 Relève</button>' +
-        '<button type="button" class="a2-btn" id="a2-btn-qui">👥 Qui est là</button>' +
-        '<button type="button" class="a2-btn" id="a2-btn-compta">🧾 Compta</button></div>';
+        '<button type="button" class="a2-btn" id="a2-btn-qui">👥 Qui est là</button></div>';
       var amelBar = document.getElementById("amel-bar");
       if (amelBar && amelBar.parentNode) amelBar.parentNode.insertBefore(wrap, amelBar.nextSibling);
       else list.parentNode.insertBefore(wrap, list);
       wrap.querySelector("#a2-btn-search").addEventListener("click", showSearch);
       wrap.querySelector("#a2-btn-releve").addEventListener("click", showReleve);
       wrap.querySelector("#a2-btn-qui").addEventListener("click", showQui);
-      wrap.querySelector("#a2-btn-compta").addEventListener("click", showCompta);
     }
     if (!s || !s.unlocked) return;
     /* 13 hors ligne clair */
@@ -240,7 +175,7 @@
     var noteHtml = "";
     if (note.text) noteHtml = '<div class="a2-note"><b>📌 Note du cabinet :</b> ' + esc(note.text) +
       (note.by ? " <small>(" + esc(note.by) + ")</small>" : "") +
-      (s.isAdmin ? '<button type="button" class="a2-btn" id="a2-note-edit">Modifier</button>' : "") + "</div>";
+      (s.isAdmin ? '<button type="button" class="a2-btn" id="a2-note-edit">Modifier</button> <button type="button" class="a2-btn" id="a2-note-del">Retirer</button>' : "") + "</div>";
     else if (s.isAdmin) noteHtml = '<div class="a2-note"><b>📌 Note du cabinet :</b> aucune. <button type="button" class="a2-btn" id="a2-note-edit">Ajouter</button></div>';
     if (noteBox.getAttribute("data-h") !== noteHtml) {
       noteBox.innerHTML = noteHtml; noteBox.setAttribute("data-h", noteHtml);
@@ -250,11 +185,24 @@
         var p = openPanel("note", "📌 Note épinglée du cabinet",
           '<p>Visible par tout le cabinet en haut de la tournée (code portail, consigne du jour…). Modifiable par l\'administratrice.</p>' +
           '<textarea id="a2-note-text" class="a2-search" rows="3" maxlength="240" placeholder="Ex. Code portail 1234 · penser aux clés">' + esc(cur) + "</textarea>" +
-          '<button type="button" class="a2-big" id="a2-note-save">Enregistrer la note</button>');
+          '<button type="button" class="a2-big" id="a2-note-save">Enregistrer la note</button>' +
+          (cur ? '<button type="button" class="a2-big" id="a2-note-del2" style="background:#d64545">Retirer la note</button>' : ""));
         p.querySelector("#a2-note-save").addEventListener("click", function () {
           if (act().setNote) act().setNote(p.querySelector("#a2-note-text").value.trim());
           panel.hidden = true; setTimeout(refresh, 400);
         });
+        var db = p.querySelector("#a2-note-del2");
+        if (db) db.addEventListener("click", function () {
+          if (!window.confirm("Retirer la note du cabinet ?")) return;
+          if (act().setNote) act().setNote("");
+          panel.hidden = true; setTimeout(refresh, 400);
+        });
+      });
+      var delBtn = noteBox.querySelector("#a2-note-del");
+      if (delBtn) delBtn.addEventListener("click", function () {
+        if (!window.confirm("Retirer la note du cabinet ?")) return;
+        if (act().setNote) act().setNote("");
+        setTimeout(refresh, 400);
       });
     }
     /* 10 passage oublié */

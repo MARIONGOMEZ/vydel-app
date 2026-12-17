@@ -2,6 +2,7 @@
 
 Copie publique de l’appli Vydel pour l’essai gratuit de 14 jours, servie sur https://app.vydel.fr/ (GitHub Pages, branche `main`, racine).
 
+- 1.99.72-app : export compta retiré à la demande de Fabien et Marion (bouton, panneau et PDF supprimés). Boutons Recherche, Relève, Qui est là, Reste à faire et Bilan du jour condensés (plus bas, moins d'espacement, toujours lisibles et tactiles). Note du cabinet retirable : bouton « Retirer » avec confirmation, note vide synchronisée, plus d'affichage. Autres améliorations, agent et retour Android inchangés.
 - 1.99.69 : Agent, réponse visible tout de suite. Sur Android, après un toucher sur une question de l'agent, il fallait descendre à la main dans le panneau pour lire la réponse ; le panneau défile maintenant automatiquement en douceur jusqu'à la réponse.
 - 1.99.68 : 6 améliorations validées par Fabien : « Reste à faire » (filtre + compteur), échéance d'ordonnance rouge/orange réglable avec « Marquer comme demandé », rappels de l'agent calculés sur le téléphone (ordonnances, alertes, transmission non écrite), bilan de fin de journée, bouton « 📞 Appeler » sur la carte patient, planning des 7 prochains jours (qui, passages, remplaçant). Fichier séparé js/ameliorations.js, instantané en mémoire seulement : aucune donnée ne sort du téléphone, envoi et chiffrement inchangés, bouton Agent laissé en bas à droite.
 - 1.99.67 : agent rendu visible à coup sûr. Sur un téléphone, la version affichée était à jour mais ni le bouton Agent ni « 🎤 Dicter transmission » n'apparaissaient (cache partiel probable : fichiers d'âges différents). Les boutons existent maintenant dès le HTML, avec leurs styles critiques intégrés à la page ; js/agent.js les adopte, met la vraie seringue, réinjecte en cas de re-rendu et réessaie pendant 30 s ; un watchdog recharge agent.js hors cache s'il ne s'est pas exécuté. Aucune donnée patient, envoi et chiffrement inchangés, aucune manipulation sur les téléphones.
@@ -56,9 +57,9 @@ Copie publique de l’appli Vydel pour l’essai gratuit de 14 jours, servie sur
 
 Contact : contact@vydel.fr
 
-Version : 1.99.71-app. © 2026 Orva Labs.
+Version : 1.99.72-app. © 2026 Orva Labs.
 
 
-## 1.99.71-app
+## 1.99.72-app
 
-12 améliorations validées (sans dupliquer un passage) : mode voiture gros boutons + dicter, photo ordonnance guidée (cadre + netteté), relève remplaçant, recherche globale, code couleur par associé, export compta simple sans nom de patient ni soin, modèles de transmission, qui est sur la tournée, alerte passage oublié, note épinglée du cabinet, historique patient simple, mode hors ligne clair.
+Export compta retiré. Boutons Recherche, Relève, Qui est là, Reste à faire et Bilan du jour condensés. Note du cabinet retirable avec confirmation. Restent : mode voiture gros boutons + dicter, photo ordonnance guidée (cadre + netteté), relève remplaçant, recherche globale, code couleur par associé, modèles de transmission, qui est sur la tournée, alerte passage oublié, note épinglée du cabinet, historique patient simple, mode hors ligne clair.

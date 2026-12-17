@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.71-app";
+  var APP_VER = "1.99.72-app";
   var CGU_VER = "12"; /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -4561,7 +4561,7 @@
   /* Améliorations 17/12 (sans dupliquer un passage) : instantané
      mémoire pour js/ameliorations2.js. Données déjà déchiffrées pour
      l'affichage, lues sur ce téléphone seulement, aucun envoi externe.
-     L'export compta est agrégé ici : aucun nom de patient n'en sort. */
+     Aucun envoi externe. */
   window.__vydelSnapshot2 = function () {
     try {
       if (!unlocked || !state) return { unlocked: false };
@@ -4622,7 +4622,6 @@
         });
       });
       var historyByPatient = {};
-      var compta = {};
       Object.keys(state.history || {}).sort().reverse().forEach(function (day) {
         var fait = (state.history[day] && state.history[day].fait) || {};
         Object.keys(fait).forEach(function (pid) {
@@ -4632,23 +4631,7 @@
           if (historyByPatient[pid].length < 14) {
             historyByPatient[pid].push({ day: day, dayLabel: dayLabel(day), done: !!h.done, by: String(h.by || "") });
           }
-          if (!h.done) return;
-          var month = day.slice(0, 7);
-          var who = String(h.by || "").trim() || "Non précisé";
-          if (foldName(who) === "developpeur") who = "Non précisé";
-          if (!compta[month]) compta[month] = { byName: {}, total: 0 };
-          if (!compta[month].byName[who]) compta[month].byName[who] = { name: who, passages: 0, daysSet: {} };
-          compta[month].byName[who].passages++;
-          compta[month].byName[who].daysSet[day] = 1;
-          compta[month].total++;
         });
-      });
-      Object.keys(compta).forEach(function (month) {
-        var rows = Object.keys(compta[month].byName).map(function (k) {
-          var r = compta[month].byName[k];
-          return { name: r.name, passages: r.passages, days: Object.keys(r.daysSet).length };
-        }).sort(function (a, b) { return b.passages - a.passages; });
-        compta[month] = { rows: rows, total: compta[month].total };
       });
       var peopleMap = {};
       (state.roster || []).forEach(function (r) {
@@ -4672,7 +4655,6 @@
         todayEntries: todayEntries, patients: patients, ordos: ordos, alertes: alertes,
         txAll: txAll.slice(0, 200), txRecent: txAll.slice(0, 20),
         txByPatient: txByPatient, historyByPatient: historyByPatient,
-        compta: compta,
         people: Object.keys(peopleMap).map(function (k) { return peopleMap[k]; }),
         sync: sync
       };
@@ -10134,7 +10116,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.71-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.72-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 

@@ -1,38 +1,36 @@
-/* Vydel — cache de l’appli + veille du blob chiffré (aucun nom hors appareil). */
-const CACHE = "tournee-shell-1.99.77-app";
+/* Vydel — cache de l’appli + notifications génériques (aucun nom de patient). */
+const CACHE = "tournee-shell-1.99.78-app";
 const SHELL = [
   "./",
   "./index.html",
-  "./css/app.css?v=1.99.77-app",
+  "./css/app.css?v=1.99.78-app",
   "./css/leaflet.css",
-  "./css/leaflet.css?v=1.99.77-app",
+  "./css/leaflet.css?v=1.99.78-app",
   "./js/app.js",
-  "./js/app.js?v=1.99.77-app",
+  "./js/app.js?v=1.99.78-app",
   "./js/photo-sync.js",
-  "./js/photo-sync.js?v=1.99.77-app",
+  "./js/photo-sync.js?v=1.99.78-app",
   "./js/agent.js",
-  "./js/agent.js?v=1.99.77-app",
+  "./js/agent.js?v=1.99.78-app",
   "./js/ameliorations.js",
-  "./js/ameliorations.js?v=1.99.77-app",
-  "./js/ameliorations2.js?v=1.99.77-app",
+  "./js/ameliorations.js?v=1.99.78-app",
+  "./js/ameliorations2.js?v=1.99.78-app",
   "./js/retour-android.js",
-  "./js/retour-android.js?v=1.99.77-app",
+  "./js/retour-android.js?v=1.99.78-app",
   "./js/import.js",
-  "./js/import.js?v=1.99.77-app",
+  "./js/import.js?v=1.99.78-app",
   "./js/leaflet.js",
-  "./js/leaflet.js?v=1.99.77-app",
+  "./js/leaflet.js?v=1.99.78-app",
   "./js/mqtt.min.js",
-  "./js/mqtt.min.js?v=1.99.77-app",
+  "./js/mqtt.min.js?v=1.99.78-app",
   "./js/mqtt-lite.js",
-  "./js/mqtt-lite.js?v=1.99.77-app",
+  "./js/mqtt-lite.js?v=1.99.78-app",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/apple-touch-icon.png"
 ];
 const IDB_NAME = "tournee-idb";
-const JSONBLOB = "https://jsonblob.com/api/jsonBlob";
-const POLL_MS = 18000;
 
 let pollTimer = null;
 
@@ -113,7 +111,7 @@ self.addEventListener("activate", (event) => {
                     body: "Nouvelle version installée — touchez pour l'ouvrir",
                     icon: "./icons/icon-192.png",
                     badge: "./icons/icon-192.png",
-                    tag: "vydel-update-1.99.77-app",
+                    tag: "vydel-update-1.99.78-app",
                     renotify: false,
                     data: { k: "", tab: "tournee" }
                   });
@@ -297,197 +295,10 @@ self.addEventListener("notificationclick", (event) => {
 });
 
 function startWatch() {
-  stopWatch();
-  pollTimer = setInterval(() => {
-    tick().catch(() => {});
-  }, POLL_MS);
+  /* Plus de veille sur un hébergeur public, plus de noms de patients dans les
+     notifications locales : les notifications push génériques font foi. */
 }
-
-function stopWatch() {
-  if (pollTimer) {
-    clearInterval(pollTimer);
-    pollTimer = null;
-  }
-}
-
-function idbOpen() {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(IDB_NAME, 1);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains("kv")) db.createObjectStore("kv");
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-
-function idbGet(key) {
-  return idbOpen().then(
-    (db) =>
-      new Promise((resolve, reject) => {
-        const tx = db.transaction("kv", "readonly");
-        const r = tx.objectStore("kv").get(key);
-        r.onsuccess = () => {
-          db.close();
-          resolve(r.result);
-        };
-        r.onerror = () => reject(r.error);
-      })
-  );
-}
-
-function idbPut(key, val) {
-  return idbOpen().then(
-    (db) =>
-      new Promise((resolve, reject) => {
-        const tx = db.transaction("kv", "readwrite");
-        tx.objectStore("kv").put(val, key);
-        tx.oncomplete = () => {
-          db.close();
-          resolve();
-        };
-        tx.onerror = () => reject(tx.error);
-      })
-  );
-}
-
-function unb64(str) {
-  const s = atob(str);
-  const u8 = new Uint8Array(s.length);
-  for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i);
-  return u8;
-}
-
-async function decryptEnvelope(env, aesKey) {
-  const iv = unb64(env.iv);
-  const ct = unb64(env.ct);
-  const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, aesKey, ct);
-  return JSON.parse(new TextDecoder().decode(pt));
-}
-
-function todayISO() {
-  const d = new Date();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return d.getFullYear() + "-" + m + "-" + day;
-}
-
-function faitIds(data) {
-  const day = todayISO();
-  const ids = [];
-  const done = (data && data.done) || {};
-  Object.keys(done).forEach((id) => {
-    if (done[id] && done[id].d === day) ids.push(id);
-  });
-  ids.sort();
-  return ids;
-}
-
-function recHasTxContent(rec) {
-  if (!rec) return false;
-  if (String(rec.text || "").trim()) return true;
-  return (rec.voices || []).some((v) => v && v.id && !v.deletedAt);
-}
-
-function maxTxStamp(data) {
-  let max = 0;
-  const tx = (data && data.transmissions) || {};
-  Object.keys(tx).forEach((day) => {
-    const rec = tx[day];
-    if (!recHasTxContent(rec)) return;
-    const t = rec.updatedAt || 0;
-    if (t > max) max = t;
-  });
-  const ptx = (data && data.patientTx) || {};
-  Object.keys(ptx).forEach((pid) => {
-    const days = ptx[pid] || {};
-    Object.keys(days).forEach((day) => {
-      const rec = days[day];
-      if (!rec || !String(rec.text || "").trim()) return;
-      const t = rec.updatedAt || 0;
-      if (t > max) max = t;
-    });
-  });
-  return max;
-}
-
-function maxOtherMsgT(data, myName) {
-  let max = 0;
-  ((data && data.messages) || []).forEach((m) => {
-    if (!m || m.deletedAt) return;
-    if (myName && m.from === myName) return;
-    const t = m.t || 0;
-    if (t > max) max = t;
-  });
-  return max;
-}
-
-function displayName(p) {
-  return ((p.prenom || "") + " " + (p.nom || "")).trim() || "Passage";
-}
-
-async function tick() {
-  const aesKey = await idbGet("cryptoKey");
-  const watch = (await idbGet("watch")) || {};
-  if (!aesKey || !watch.blobId) return;
-  const share = watch.blobUrl || (JSONBLOB + "/" + encodeURIComponent(watch.blobId));
-  const res = await fetch(share, {
-    headers: { Accept: "application/json" }
-  });
-  if (!res.ok) return;
-  const env = await res.json();
-  if (!env || !env.ct || !env.iv) return;
-  const data = await decryptEnvelope(env, aesKey);
-  const ids = faitIds(data);
-  const names = {};
-  (data.patients || []).forEach((p) => {
-    if (p && p.id) names[p.id] = displayName(p);
-  });
-  const day = todayISO();
-  let prev = Array.isArray(watch.lastFait) ? watch.lastFait.slice() : [];
-  if (watch.day && watch.day !== day) prev = ids.slice();
-  const seen = {};
-  prev.forEach((id) => { seen[id] = true; });
-  const grown = ids.filter((id) => !seen[id]);
-  const remoteTx = maxTxStamp(data);
-  const prevTx = typeof watch.lastTx === "number" ? watch.lastTx : null;
-  const txNewer = prevTx !== null && remoteTx > prevTx;
-  const remoteMsg = maxOtherMsgT(data, watch.myName || "");
-  const prevMsg = typeof watch.lastMsg === "number" ? watch.lastMsg : null;
-  const msgNewer = prevMsg !== null && remoteMsg > prevMsg;
-  watch.lastFait = ids;
-  watch.names = {}; /* 1.91 : plus de noms en clair dans IndexedDB */
-  watch.day = day;
-  watch.lastTx = Math.max(watch.lastTx || 0, remoteTx);
-  watch.lastMsg = Math.max(watch.lastMsg || 0, remoteMsg);
-  await idbPut("watch", watch);
-  const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-  const focused = clients.some((c) => c.focused);
-  if (grown.length) {
-    const label = grown.map((id) => names[id] || "Passage");
-    const body = label.length === 1
-      ? label[0] + " — fait"
-      : label.length + " passages cochés : " + label.join(", ");
-    clients.forEach((c) => {
-      try { c.postMessage({ type: "REMOTE_FAIT", ids: grown }); } catch (e) {}
-    });
-    if (!focused) await showFaitNotif(body);
-  }
-  if (txNewer) {
-    clients.forEach((c) => {
-      try { c.postMessage({ type: "REMOTE_TX" }); } catch (e) {}
-    });
-    if (!focused) { await showTxNotif(); await bumpAppBadge(); }
-  }
-  if (msgNewer) {
-    clients.forEach((c) => {
-      try { c.postMessage({ type: "REMOTE_MSG" }); } catch (e) {}
-    });
-    if (!focused) { await showMsgNotif(); await bumpAppBadge(); }
-  }
-}
-
+function stopWatch() {}
 
 function bumpAppBadge() {
   try {
@@ -498,9 +309,9 @@ function bumpAppBadge() {
   return Promise.resolve();
 }
 
-function showFaitNotif(body) {
+function showFaitNotif() {
   return self.registration.showNotification("Vydel", {
-    body: body,
+    body: "Passage fait dans ton cabinet",
     icon: "./icons/icon-192.png",
     badge: "./icons/icon-192.png",
     tag: "tournee-fait",

@@ -1,7 +1,7 @@
 /* Vydel — Agent niveau 1 (1.99.67).
    Aide par écrit avec réponses préparées dans l'appli, et dictée de
    transmission sur le téléphone. Aucune donnée patient n'est lue par
-   l'aide, aucun appel externe, aucun coût par question. La dictée écrit
+   l'aide, aucun appel externe pour l'aide, aucun coût par question. La dictée utilise la reconnaissance vocale du navigateur : selon l'appareil, l'audio peut être traité par le fournisseur du navigateur, hors de Vydel. Elle écrit
    dans le champ existant : relecture, correction, puis Envoyer comme
    avant (envoi et chiffrement inchangés). Fichier séparé : si l'agent
    a un souci, le reste de Vydel continue. */
@@ -21,7 +21,7 @@
     { q: "Une ordonnance se termine",
       a: "Le bouton 📄 de la tournée ouvre l'écran Ordonnances, trié par urgence : expirées, à renouveler sous 7 jours, bientôt (8 à 14 jours), sans date de fin, manquantes, à jour. « Voir » affiche la photo, « Fiche › » ouvre l'onglet Ordo du patient." },
     { q: "Dicter une transmission",
-      a: "Dans Transmissions ou en transmission rapide, touchez « 🎤 Dicter transmission », parlez, puis relisez et corrigez le texte avant de toucher Envoyer. Rien ne part tout seul. Si la dictée directe est bloquée sur votre iPhone, le bouton place le curseur dans le champ : utilisez alors le micro du clavier." },
+      a: "Dans Transmissions ou en transmission rapide, touchez « 🎤 Dicter transmission », parlez, puis relisez et corrigez le texte avant de toucher Envoyer. Rien ne part tout seul dans le cabinet. Attention : la reconnaissance vocale est celle du navigateur ou du téléphone ; selon l’appareil, l’audio dicté peut être traité par ce fournisseur, hors de Vydel. Pour une information très sensible, tapez au clavier. Si la dictée directe est bloquée sur votre iPhone, le bouton place le curseur dans le champ : utilisez alors le micro du clavier." },
     { q: "Ajouter un patient",
       a: "Sur la Tournée, touchez le bouton rond « + » en bas à droite, puis renseignez prénom, nom et jours de passage. L'ordre de la tournée suit les heures : pour déplacer un patient, changez l'heure dans sa fiche." },
     { q: "Rejoindre le cabinet sur un 2e téléphone",
@@ -29,7 +29,7 @@
     { q: "L'appli est-elle à jour ?",
       a: "La mise à jour s'applique automatiquement pour tout le cabinet, sans manipulation sur les téléphones. La version affichée est dans le menu. Ne videz jamais les données du site : cela effacerait le cabinet et le PIN sur ce téléphone." },
     { q: "Que voit l'agent ?",
-      a: "Rien de vos patients. Au niveau 1, l'aide répond avec des textes préparés dans l'appli et la dictée reste sur votre téléphone. Aucune donnée patient ne sort du téléphone pour l'agent." }
+      a: "L’aide ne lit rien de vos patients : au niveau 1, elle répond avec des textes préparés dans l’appli. La dictée, elle, utilise la reconnaissance vocale du navigateur ou du téléphone : selon l’appareil, l’audio dicté peut être traité par ce fournisseur, hors de Vydel. Le texte dicté n’est envoyé au cabinet que si vous touchez Envoyer." }
   ];
 
   function seringue(cls) {
@@ -176,7 +176,7 @@
     target.focus();
     var len = target.value.length;
     try { target.setSelectionRange(len, len); } catch (e) {}
-    setStatus(status, "Dictée directe indisponible ici : touchez le micro du clavier, parlez, puis relisez avant Envoyer.");
+    setStatus(status, "Dictée directe indisponible ici : touchez le micro du clavier (reconnaissance du téléphone, possiblement traitée par son fournisseur), parlez, puis relisez avant Envoyer.");
   }
   function appendText(target, text) {
     text = (text || "").trim();
@@ -199,7 +199,7 @@
     button.classList.add("agent-listening");
     button.textContent = "⏹ Arrêter la dictée";
     document.body.classList.add("agent-is-listening");
-    setStatus(status, "● J'écoute… parlez, puis relisez le texte avant Envoyer.");
+    setStatus(status, "● J'écoute… reconnaissance du navigateur (l’audio peut être traité par son fournisseur). Relisez avant Envoyer.");
     r.onresult = function (ev) {
       var finalText = "", interim = "";
       for (var i = ev.resultIndex; i < ev.results.length; i++) {

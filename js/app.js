@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.78-app";
+  var APP_VER = "1.99.79-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -4640,6 +4640,55 @@
         roster: (state.roster || []).map(function (r) { return r && r.name ? String(r.name) : ""; }).filter(Boolean)
       };
     } catch (e) { return { unlocked: false }; }
+  };
+
+  /* Bilan jours précédents (validé Fabien/Marion 17/12) : lecture seule
+     d'un jour passé depuis l'historique déjà enregistré. Aucune donnée
+     inventée : pas de reste à faire ni d'alertes pour un jour passé. */
+  window.__vydelBilanDay = function (iso) {
+    try {
+      if (!unlocked || !state || !iso) return null;
+      var today = todayISO();
+      if (iso > today) return null;
+      var d = parseISODate(iso);
+      var label = d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+      var hist = (state.history && state.history[iso] && state.history[iso].fait) || {};
+      var faits = [], seen = {};
+      Object.keys(hist).forEach(function (pid) {
+        var h = hist[pid];
+        if (!h || !h.done) return;
+        seen[pid] = 1;
+        faits.push({ name: String(h.name || "Patient"), by: String(h.by || ""), t: h.t || 0 });
+      });
+      if (iso === today) {
+        (state.patients || []).forEach(function (p) {
+          if (!p || p.example || isPatientGone(p) || !isPatientActif(p)) return;
+          if (!visitsOnISO(p, today) || !patientOnSlot(p) || !isFaitOnDay(p.id, today)) return;
+          if (seen[p.id]) return;
+          var rec = state.done && state.done[p.id];
+          faits.push({ name: displayName(p), by: faitByOnDay(p.id, today), t: (rec && rec.t) || 0 });
+        });
+      }
+      faits.sort(function (a, b) { return (a.t || 0) - (b.t || 0); });
+      var recTx = state.transmissions && state.transmissions[iso];
+      var transmissions = liveTxItems(recTx).map(function (it) {
+        return { from: String(it.from || ""), patientName: String(it.patientName || ""), text: String(it.text || ""), t: it.t || it.at || 0 };
+      });
+      if (recTx && String(recTx.text || "").trim()) {
+        transmissions.unshift({ from: String(recTx.from || ""), patientName: "", text: String(recTx.text).trim(), t: recTx.t || recTx.updatedAt || 0 });
+      }
+      transmissions.sort(function (a, b) { return (a.t || 0) - (b.t || 0); });
+      var days = {};
+      Object.keys(state.history || {}).forEach(function (k) { if (k <= today) days[k] = 1; });
+      Object.keys(state.transmissions || {}).forEach(function (k) { if (k <= today) days[k] = 1; });
+      Object.keys(state.planning || {}).forEach(function (k) { if (k <= today) days[k] = 1; });
+      var sorted = Object.keys(days).sort();
+      return {
+        iso: iso, label: label, isToday: iso === today,
+        who: planName(iso) || "", faits: faits, transmissions: transmissions,
+        earliest: sorted.length ? sorted[0] : today
+      };
+    } catch (e) { return null; }
   };
 
   /* Améliorations 17/12 (sans dupliquer un passage) : instantané
@@ -10032,7 +10081,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.78-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.79-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 

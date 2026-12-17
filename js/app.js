@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.76-app";
+  var APP_VER = "1.99.77-app";
   var CGU_VER = "12"; /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -9900,7 +9900,7 @@
   var TUTO_STEPS = GUIDE_STEPS.concat([
     { tab: "tournee", sel: "#tab-tournee", title: "Tournée", text: "C’est la liste du jour : seulement les patients à voir aujourd’hui." },
     { tab: "tournee", sel: "#scope-row", title: "Le jour, Tous, Inactifs", text: "Le jour (ex. Jeudi) = la tournée du jour. Tous = tout le cabinet. Inactifs = mis de côté." },
-    { tab: "tournee", sel: "#search", title: "Rechercher", text: "Tapez un nom pour retrouver une fiche, même si ce n’est pas son jour." },
+    { tab: "tournee", sel: "#search", title: "Rechercher", text: "Un seul champ en haut : tapez un nom, une adresse, un mot de transmission ou « ordonnance », tout est cherché d’un coup." },
     { tab: "tournee", sel: "#list .card-name", title: "Le nom du patient", text: "Prénom et nom. Touchez la fiche pour l’ouvrir (jours, n°, médecin, famille)." },
     { tab: "tournee", sel: "#list .card-jours", title: "Jours de passage", text: "L · M · V… = les jours où on passe. Rien d’écrit = tous les jours." },
     { tab: "tournee", sel: "#list .fait", title: "Fait", text: "Cochez quand le passage est fait. Ça se vide tout seul le lendemain. Pas obligatoire." },
@@ -10190,7 +10190,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.76-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.77-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 

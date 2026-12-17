@@ -35,6 +35,10 @@
     st.textContent =
       ".amel-bar,.a2-bar{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 2px}" +
       ".amel-btn,.a2-btn{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:5px;background:#fff;border:1.5px solid #2c7a73;color:#1f5c56;border-radius:999px;min-height:40px;height:40px;padding:5px 11px;font-weight:800;cursor:pointer;font:inherit;font-size:14px;line-height:1.15;white-space:nowrap}" +
+      ".amel-bar .amel-btn,.a2-bar .a2-btn{flex:1 1 0;min-width:0;padding-left:6px;padding-right:6px}" +
+      "#a2-global-results{background:#fff;border:1.5px solid #cfe6e1;border-radius:16px;padding:8px 12px;margin:6px 0}" +
+      "#a2-global-results[hidden]{display:none!important}" +
+      "#a2-global-results h3{margin:8px 0 2px;color:#1f5c56;font-size:15px}" +
       ".a2-plan-chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 2px}" +
       ".a2-plan-chip{box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;background:#fff;border:1.5px solid #2c7a73;color:#1f5c56;border-radius:999px;min-height:44px;padding:8px 14px;font-weight:800;cursor:pointer;font:inherit;font-size:15px;line-height:1.15}" +
       ".a2-plan-chip.on{background:#2c7a73;color:#fff}" +
@@ -104,32 +108,79 @@
     openPanel("releve", "🤝 Relève remplaçant", h);
   }
 
-  /* 4. Recherche globale */
-  function showSearch() {
-    var p = openPanel("search", "🔎 Recherche globale",
-      '<input class="a2-search" id="a2-q" type="search" placeholder="Patient, transmission, ordonnance…" autocomplete="off"><div id="a2-results"></div>');
-    var input = p.querySelector("#a2-q"), box = p.querySelector("#a2-results");
-    function run() {
-      var s = snap(); if (!s || !s.unlocked) { box.innerHTML = ""; return; }
-      var q = fold(input.value.trim());
-      if (q.length < 2) { box.innerHTML = "<p>Tapez au moins 2 lettres.</p>"; return; }
-      var h = "";
-      s.patients.filter(function (x) { return fold(x.name + " " + x.adresse).indexOf(q) >= 0; }).slice(0, 10).forEach(function (x) {
-        h += '<button type="button" class="a2-res" data-open="' + esc(x.id) + '">👤 ' + esc(x.name) + "<small>" + esc(x.adresse || "") + (x.ordoDays != null ? " · ordonnance : " + (x.ordoDays < 0 ? "expirée" : "fin dans " + x.ordoDays + " j") : "") + "</small></button>";
-      });
-      s.txAll.filter(function (t) { return fold(t.text + " " + (t.patientName || "") + " " + (t.from || "")).indexOf(q) >= 0; }).slice(0, 10).forEach(function (t) {
-        h += '<button type="button" class="a2-res" data-tx="1">✉️ ' + esc(t.text.slice(0, 120)) + "<small>" + esc(t.dayLabel) + (t.from ? " · " + esc(t.from) : "") + (t.patientName ? " · " + esc(t.patientName) : "") + "</small></button>";
-      });
-      box.innerHTML = h || "<p>Aucun résultat.</p>";
-      Array.prototype.forEach.call(box.querySelectorAll("[data-open]"), function (b) {
-        b.addEventListener("click", function () { panel.hidden = true; if (act().openPatient) act().openPatient(b.getAttribute("data-open")); });
-      });
-      Array.prototype.forEach.call(box.querySelectorAll("[data-tx]"), function (b) {
-        b.addEventListener("click", function () { panel.hidden = true; var t = document.getElementById("tab-transmissions"); if (t) t.click(); });
+  /* 4. Recherche globale, fusionnée dans le champ du haut :
+     un seul champ cherche patients (nom + adresse), ordonnances
+     (échéance affichée, « ordonnance » accepté) et transmissions
+     (texte, patient, auteur). La pilule « Recherche » en doublon
+     sous la note du cabinet est retirée. */
+  function renderGlobalResults() {
+    var input = document.getElementById("search");
+    var box = document.getElementById("a2-global-results");
+    if (!input || !box) return;
+    var q = fold(input.value.trim());
+    var s = snap();
+    if (q.length < 2 || !s || !s.unlocked) {
+      box.hidden = true; box.innerHTML = ""; box.removeAttribute("data-h");
+      return;
+    }
+    var patients = s.patients.filter(function (x) {
+      return fold(x.name + " " + x.adresse).indexOf(q) >= 0 ||
+        (x.ordoDays != null && fold(x.name + " ordonnance").indexOf(q) >= 0);
+    }).slice(0, 10);
+    var txs = s.txAll.filter(function (t) {
+      return fold(t.text + " " + (t.patientName || "") + " " + (t.from || "")).indexOf(q) >= 0;
+    }).slice(0, 10);
+    var h = "";
+    if (patients.length) {
+      h += "<h3>Patients et ordonnances</h3>";
+      patients.forEach(function (x) {
+        h += '<button type="button" class="a2-res" data-open="' + esc(x.id) + '">👤 ' + esc(x.name) +
+          "<small>" + esc(x.adresse || "") +
+          (x.ordoDays != null ? " · ordonnance : " + (x.ordoDays < 0 ? "expirée" : x.ordoDays === 0 ? "expire aujourd'hui" : "fin dans " + x.ordoDays + " j") : "") +
+          "</small></button>";
       });
     }
-    input.addEventListener("input", run); run();
-    setTimeout(function () { input.focus(); }, 60);
+    if (txs.length) {
+      h += "<h3>Transmissions</h3>";
+      txs.forEach(function (t) {
+        h += '<button type="button" class="a2-res" data-tx="1">✉️ ' + esc(t.text.slice(0, 120)) +
+          "<small>" + esc(t.dayLabel) + (t.from ? " · " + esc(t.from) : "") +
+          (t.patientName ? " · " + esc(t.patientName) : "") + "</small></button>";
+      });
+    }
+    if (!h) h = "<p>Aucun résultat pour cette recherche.</p>";
+    if (box.getAttribute("data-h") === h) { box.hidden = false; return; }
+    box.setAttribute("data-h", h);
+    box.innerHTML = h;
+    box.hidden = false;
+    Array.prototype.forEach.call(box.querySelectorAll("[data-open]"), function (b) {
+      b.addEventListener("click", function () {
+        box.hidden = true;
+        if (act().openPatient) act().openPatient(b.getAttribute("data-open"));
+      });
+    });
+    Array.prototype.forEach.call(box.querySelectorAll("[data-tx]"), function (b) {
+      b.addEventListener("click", function () {
+        box.hidden = true;
+        var t = document.getElementById("tab-transmissions");
+        if (t) t.click();
+      });
+    });
+  }
+  function ensureGlobalSearch() {
+    var input = document.getElementById("search");
+    var row = document.getElementById("search-row");
+    if (!input || !row || !row.parentNode) return;
+    input.placeholder = "🔎 Patient, transmission, ordonnance…";
+    if (!document.getElementById("a2-global-results")) {
+      var box = document.createElement("div");
+      box.id = "a2-global-results";
+      box.hidden = true;
+      box.setAttribute("aria-live", "polite");
+      row.parentNode.insertBefore(box, row.nextSibling);
+      input.addEventListener("input", renderGlobalResults);
+    }
+    renderGlobalResults();
   }
 
   /* 9. Qui est sur la tournée */
@@ -159,13 +210,11 @@
       wrap = document.createElement("div"); wrap.id = "a2-wrap";
       wrap.innerHTML = '<div id="a2-offline"></div><div id="a2-note"></div><div id="a2-oubli"></div>' +
         '<div class="a2-bar">' +
-        '<button type="button" class="a2-btn" id="a2-btn-search">🔎 Recherche</button>' +
         '<button type="button" class="a2-btn" id="a2-btn-releve">🤝 Relève</button>' +
         '<button type="button" class="a2-btn" id="a2-btn-qui">👥 Qui est là</button></div>';
       var amelBar = document.getElementById("amel-bar");
       if (amelBar && amelBar.parentNode) amelBar.parentNode.insertBefore(wrap, amelBar.nextSibling);
       else list.parentNode.insertBefore(wrap, list);
-      wrap.querySelector("#a2-btn-search").addEventListener("click", showSearch);
       wrap.querySelector("#a2-btn-releve").addEventListener("click", showReleve);
       wrap.querySelector("#a2-btn-qui").addEventListener("click", showQui);
     }
@@ -445,6 +494,7 @@
     try {
       injectCss();
       var s = snap();
+      ensureGlobalSearch();
       ensureBar(s);
       ensurePlanChips(s);
       ensureTemplates();

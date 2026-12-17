@@ -2,6 +2,7 @@
 
 Copie publique de l’appli Vydel pour l’essai gratuit de 14 jours, servie sur https://app.vydel.fr/ (GitHub Pages, branche `main`, racine).
 
+- 1.99.64 : Agent niveau 1. Bouton Agent (petite seringue animée : yeux qui clignent, sourire, mouvement pendant l'écoute) ouvrant une aide par écrit avec questions et réponses préparées dans l'appli (invitation remplaçant 10 minutes, alerte, ordonnance, dictée, 2e téléphone, mise à jour) : aucune donnée patient lue, aucun appel externe, aucun coût par question. Bouton « 🎤 Dicter transmission » près du champ Transmissions du jour et en transmission rapide : dictée sur le téléphone quand elle est disponible, sinon curseur dans le champ pour le micro du clavier iPhone ; texte à relire et corriger avant Envoyer, envoi et chiffrement inchangés. Fichier séparé js/agent.js.
 - 1.99.55 : tournée : le bouton « Transmission » de chaque carte patient porte le même logo que l'onglet Transmissions (📝) au lieu de la bulle de discussion. Rien d'autre ne change.
 - 1.99.63 : Transmissions : le texte « Transmission du jour » saisi dans la fiche patient (onglet « Transm. ») apparaît dans l’onglet Transmissions, avec son auteur ; les textes déjà saisis réapparaissent, avec la mention « Depuis la fiche » quand l’auteur n’est pas connu ; les alertes restent inchangées.
 - 1.99.62 : Écran « Ordonnances » : la dernière ordonnance de chaque patient actif, triée par urgence (expirée, à renouveler à 7 jours ou moins, bientôt de 8 à 14 jours, sans date de fin, manquante, à jour), avec « 📷 Voir » pour la photo (sans miniature) et « Fiche › » vers l'onglet Ordo ; ouvert par le bouton 📄 près de la carte (pastille rouge : nombre à renouveler) ou en touchant le bandeau d'ordonnance. Seuils, alertes, notifications, synchronisation et effacement des photos inchangés. Cartes de la tournée plus courtes : la transmission rapide passe sur la ligne du téléphone ; une carte « Fait » se replie sur une ligne (« ✓ Fait · prénom · heure ») et se déplie au toucher.
@@ -50,4 +51,4 @@ Copie publique de l’appli Vydel pour l’essai gratuit de 14 jours, servie sur
 
 Contact : contact@vydel.fr
 
-Version : 1.99.63-app. © 2026 Orva Labs.
+Version : 1.99.64-app. © 2026 Orva Labs.

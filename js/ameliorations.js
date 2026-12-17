@@ -278,30 +278,6 @@
   }
 
   /* --- 6. Planning semaine --- */
-  function ensureWeek(s) {
-    var pane = document.getElementById("pane-planning");
-    var grid = document.getElementById("plan-grid");
-    if (!pane || !grid || !s || !s.unlocked || !s.planningWeek) return;
-    var box = document.getElementById("amel-week-wrap");
-    var html = '<p class="amel-week-title">📅 Les 7 prochains jours</p><div class="amel-week">' +
-      s.planningWeek.map(function (d, i) {
-        var who = d.who || "à définir";
-        var remp = d.who && s.roster.length && s.roster.indexOf(d.who) === -1;
-        return '<div class="amel-day' + (i === 0 ? " today" : "") + '"><b>' + esc(d.label) + '</b>' +
-          '<span class="who">' + esc(who) + (remp ? " (remplaçant)" : "") + "</span>" +
-          '<span class="cnt">' + d.count + " passage" + (d.count > 1 ? "s" : "") + (i === 0 ? " · " + d.doneCount + " faits" : "") + "</span></div>";
-      }).join("") + "</div>";
-    if (!box) {
-      box = document.createElement("div");
-      box.id = "amel-week-wrap";
-      pane.insertBefore(box, grid);
-    }
-    if (box.getAttribute("data-html") !== html) {
-      box.innerHTML = html;
-      box.setAttribute("data-html", html);
-    }
-  }
-
   /* --- Rafraîchissement général --- */
   function refresh() {
     try {
@@ -326,7 +302,6 @@
       ensureSeuils();
       ensureOrdoRows(s);
       ensureRappels(s);
-      ensureWeek(s);
       if (bilanPanel && !bilanPanel.hidden) renderBilan();
     } catch (e) { /* les améliorations ne doivent jamais casser Vydel */ }
   }

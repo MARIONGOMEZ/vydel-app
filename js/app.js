@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.74-app";
+  var APP_VER = "1.99.75-app";
   var CGU_VER = "12"; /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -5832,6 +5832,19 @@
     }
     return out;
   }
+
+  /* Planning mensuel : matin et après-midi sans dépendre du créneau
+     actuellement affiché dans la tournée (patientHalves le filtre). */
+  function patientHalvesForDay(p) {
+    if (splitToursOn()) {
+      var s = (p && p.tourSlot) || "both";
+      return s === "am" ? ["am"] : s === "pm" ? ["pm"] : ["am", "pm"];
+    }
+    var out = [];
+    if (patientCr(p, "am")) out.push("am");
+    if (patientCr(p, "pm")) out.push("pm");
+    return out.length ? out : ["am"];
+  }
   /* 1.99.62 : tournée « matin seul ». Un cabinet à tournées non séparées (cabinet historique) n’a qu’une
      tournée, le matin, même si elle dépasse midi. Un patient y a un seul passage par jour : le matin.
      - Patient avec un passage le matin ET un l’après-midi (doublon) : l’entrée de l’après-midi est retirée,
@@ -8950,7 +8963,7 @@
 
   /* ---- Notifications push (Web Push) ----
      Le serveur ne reçoit qu’un identifiant opaque du cabinet (HMAC de la clé du cabinet),
-     l’abonnement push du téléphone et le type d’événement ("tx" | "msg" | "fait" | "alerte" | "photo" | "txphoto" | "txmod"). Aucun nom, aucun texte :
+     l’abonnement push du téléphone et le type d’événement ("tx" | "msg" | "fait" | "alerte" | "photo" | "txphoto" | "txmod" | "planning"). Aucun nom, aucun texte :
      le texte affiché est fixe, dans sw.js. */
   function pushSupported() {
     return !!PUSH_URL && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -9898,7 +9911,7 @@
     { tab: "transmissions", sel: "#tab-transmissions", title: "Transmissions", text: "Le relais du cabinet pour tout le monde. Pas un dossier médical, pas de diagnostic." },
     { tab: "transmissions", sel: "#tx-today", title: "Aujourd’hui", text: "Écris, puis Envoyer. Toi seule peux modifier ensuite. Vocal 2 min." },
     { tab: "planning", sel: "#tab-planning", title: "Planning", text: "Le mois du cabinet. Ça suit la date tout seul, rien à reset." },
-    { tab: "planning", sel: "#plan-grid", title: "Le calendrier", text: "Touchez un jour pour voir qui était Fait, ou noter qui est de tournée." },
+    { tab: "planning", sel: "#plan-grid", title: "Le calendrier", text: "Touchez un jour pour voir le détail, puis Modifier qui travaille si besoin." },
     { tab: "messages", sel: "#tab-messages", title: "Messages", text: "Le fil entre associées. Stickers, vocaux. Pastille rouge = du neuf." },
     { tab: "messages", sel: "#msg-composer", title: "Écrire", text: "Un message, un sticker ou un vocal. Ce n’est pas le lieu des retours appli." },
     { tab: "tournee", sel: "#btn-menu", title: "Menu", text: "Prénom, Question SAV, sauvegarde. N’effacez pas les données du site dans Safari." }
@@ -10151,7 +10164,7 @@
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
     navigator.serviceWorker.addEventListener("message", function (ev) {
       var msg = ev.data || {};
-      if ((msg.type === "REMOTE_FAIT" || msg.type === "REMOTE_TX" || msg.type === "REMOTE_MSG") && unlocked) {
+      if ((msg.type === "REMOTE_FAIT" || msg.type === "REMOTE_TX" || msg.type === "REMOTE_MSG" || msg.type === "REMOTE_PLANNING") && unlocked) {
         pullRemote(true);
       }
       if (msg.type === "ESSAI_J2" && unlocked) essaiSync(true);
@@ -10177,7 +10190,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.74-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.75-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -15128,50 +15141,215 @@
     openCgu(true);
   });
 
+  var planSelectedIso = "";
+  var planFilterName = "";
+
+  function planPeople() {
+    var byFold = {};
+    function add(name) {
+      var n = String(name || "").trim();
+      if (!n || isHiddenPresence(n)) return;
+      var f = foldName(n);
+      if (!byFold[f]) byFold[f] = n;
+    }
+    (state.roster || []).forEach(function (r) { if (r && !r.leftAt) add(r.name); });
+    Object.keys(state.presence || {}).forEach(add);
+    Object.keys(state.planning || {}).forEach(function (iso) {
+      var rec = state.planning[iso];
+      if (rec) add(rec.name);
+    });
+    var known = ["marion", "cedric", "audrey", "julien"];
+    return Object.keys(byFold).sort(function (a, b) {
+      var ia = known.indexOf(a), ib = known.indexOf(b);
+      if (ia >= 0 || ib >= 0) return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+      return byFold[a].localeCompare(byFold[b], "fr");
+    }).map(function (f) { return byFold[f]; });
+  }
+
+  function planColor(name) {
+    var known = {
+      marion: { bg: "#9fd5ca", strong: "#2c7a73" },
+      cedric: { bg: "#d3bce8", strong: "#7a4fa3" },
+      audrey: { bg: "#f4c48d", strong: "#c26d1b" },
+      julien: { bg: "#aecbeb", strong: "#2b6cb0" }
+    };
+    var f = foldName(name);
+    if (known[f]) return known[f];
+    var palette = [
+      { bg: "#f3b8c6", strong: "#a33a5c" },
+      { bg: "#b9dfae", strong: "#4d7c3a" },
+      { bg: "#f6df8e", strong: "#8a6d1d" },
+      { bg: "#b8c7f0", strong: "#465fa3" },
+      { bg: "#f0b9a5", strong: "#a0522d" },
+      { bg: "#a9d8d2", strong: "#2f6f6a" }
+    ];
+    var h = 0;
+    for (var i = 0; i < f.length; i++) h = (h * 31 + f.charCodeAt(i)) >>> 0;
+    return palette[h % palette.length];
+  }
+
+  function planDayCounts(iso, actifs) {
+    var total = 0, matin = 0, apresMidi = 0;
+    actifs.forEach(function (p) {
+      if (!visitsOnISO(p, iso)) return;
+      var halves = patientHalvesForDay(p);
+      total++;
+      if (halves.indexOf("am") >= 0) matin++;
+      if (halves.indexOf("pm") >= 0) apresMidi++;
+    });
+    return { total: total, matin: matin, apresMidi: apresMidi };
+  }
+
+  function renderPlanFilters(people) {
+    var box = $("plan-filters");
+    if (!box) return;
+    if (planFilterName && !people.some(function (n) { return foldName(n) === foldName(planFilterName); })) planFilterName = "";
+    box.innerHTML = "";
+    ["Tous"].concat(people).forEach(function (name) {
+      var b = document.createElement("button");
+      var isAll = name === "Tous";
+      var on = isAll ? !planFilterName : foldName(planFilterName) === foldName(name);
+      b.type = "button";
+      b.className = "plan-filter" + (on ? " on" : "");
+      b.textContent = name;
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      if (!isAll) b.style.setProperty("--plan-color", planColor(name).strong);
+      b.addEventListener("click", function () {
+        planFilterName = (!isAll && foldName(planFilterName) !== foldName(name)) ? name : "";
+        renderPlanning();
+      });
+      box.appendChild(b);
+    });
+  }
+
+  function renderPlanDetail(iso, counts) {
+    var box = $("plan-detail");
+    if (!box || !iso) return;
+    var who = planName(iso);
+    var diff = Math.abs(Math.round((parseISODate(iso).getTime() - parseISODate(todayISO()).getTime()) / 86400000));
+    box.innerHTML = "";
+    var title = document.createElement("h3");
+    title.textContent = formatDateFr(iso);
+    box.appendChild(title);
+    var whoLine = document.createElement("p");
+    whoLine.className = "plan-detail-who";
+    whoLine.textContent = who ? who + " travaille" : "Qui travaille : à définir";
+    box.appendChild(whoLine);
+    var countsLine = document.createElement("div");
+    countsLine.className = "plan-detail-counts";
+    [counts.total + " patient" + (counts.total > 1 ? "s" : ""),
+     "Matin : " + counts.matin,
+     "Après-midi : " + counts.apresMidi].forEach(function (text) {
+      var s = document.createElement("span");
+      s.textContent = text;
+      countsLine.appendChild(s);
+    });
+    box.appendChild(countsLine);
+    var actions = document.createElement("div");
+    actions.className = "plan-detail-actions";
+    var tour = document.createElement("button");
+    tour.type = "button";
+    tour.className = "plan-detail-tour";
+    tour.textContent = "Voir la tournée";
+    tour.disabled = diff > VIEW_DAY_RANGE;
+    tour.addEventListener("click", function () {
+      viewDayISO = iso;
+      listMode = "today";
+      setTab("tournee");
+    });
+    var edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "plan-detail-edit";
+    edit.textContent = "Modifier qui travaille";
+    edit.addEventListener("click", function () { openPlanDay(iso); });
+    actions.appendChild(tour);
+    actions.appendChild(edit);
+    box.appendChild(actions);
+    if (diff > VIEW_DAY_RANGE) {
+      var note = document.createElement("p");
+      note.className = "plan-detail-note";
+      note.textContent = "La tournée s’affiche jusqu’à 21 jours avant ou après aujourd’hui.";
+      box.appendChild(note);
+    }
+  }
+
   function renderPlanning() {
     ensureTx();
     var label = $("plan-month-label");
-    if (label) label.textContent = monthLabel(planYear, planMonth);
-    if (currentTab === "planning" && $("counter")) {
-      $("counter").textContent = monthLabel(planYear, planMonth);
-    }
     var grid = $("plan-grid");
-    if (!grid) return;
-    grid.innerHTML = "";
+    if (!label || !grid) return;
+    var months = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+    label.textContent = months[planMonth] + " " + planYear;
+    if (currentTab === "planning" && $("counter")) $("counter").textContent = label.textContent;
+    var people = planPeople();
+    renderPlanFilters(people);
     var first = new Date(planYear, planMonth, 1);
-    var startPad = (first.getDay() + 6) % 7;
-    var nDays = new Date(planYear, planMonth + 1, 0).getDate();
-    var today = todayISO();
-    var i;
-    for (i = 0; i < startPad; i++) {
-      var pad = document.createElement("div");
-      pad.className = "plan-cell pad";
-      pad.setAttribute("aria-hidden", "true");
-      grid.appendChild(pad);
+    var ndays = new Date(planYear, planMonth + 1, 0).getDate();
+    var pad = (first.getDay() + 6) % 7;
+    var monthPrefix = planYear + "-" + String(planMonth + 1).padStart(2, "0") + "-";
+    if (!planSelectedIso || planSelectedIso.indexOf(monthPrefix) !== 0) {
+      planSelectedIso = (planYear === new Date().getFullYear() && planMonth === new Date().getMonth())
+        ? todayISO()
+        : monthPrefix + "01";
     }
-    for (var d = 1; d <= nDays; d++) {
-      var iso = isoFromParts(planYear, planMonth, d);
-      var cell = document.createElement("button");
-      cell.type = "button";
-      cell.className = "plan-cell" + (iso === today ? " today" : "") + (dayHasFait(iso) ? " has-fait" : "");
-      cell.setAttribute("data-iso", iso);
-      var num = document.createElement("span");
-      num.className = "plan-num";
-      num.textContent = String(d);
-      cell.appendChild(num);
-      var who = planName(iso);
-      if (who) {
-        var nm = document.createElement("span");
-        nm.className = "plan-who";
-        nm.textContent = who;
-        cell.appendChild(nm);
-      }
-      cell.addEventListener("click", function (ev) {
-        var el = ev.currentTarget;
-        openPlanDay(el.getAttribute("data-iso"));
-      });
-      grid.appendChild(cell);
+    var actifs = (state.patients || []).filter(function (p) { return p && !p.example && !isPatientGone(p) && isPatientActif(p); });
+    var selectedCounts = null;
+    var cells = Math.ceil((pad + ndays) / 7) * 7;
+    grid.innerHTML = "";
+    for (var i = 0; i < cells; i++) {
+      (function (offset) {
+        var d = new Date(planYear, planMonth, offset);
+        var iso = toISODate(d);
+        var otherMonth = d.getMonth() !== planMonth;
+        var who = planName(iso);
+        var counts = planDayCounts(iso, actifs);
+        if (iso === planSelectedIso) selectedCounts = counts;
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "plan-cell" +
+          (who ? " has-who" : "") +
+          (otherMonth ? " other-month" : "") +
+          (planFilterName && foldName(who) !== foldName(planFilterName) ? " filtered-out" : "") +
+          (iso === todayISO() ? " today" : "") +
+          (iso === planSelectedIso ? " selected" : "") +
+          (dayHasFait(iso) ? " has-fait" : "");
+        if (who) {
+          var color = planColor(who);
+          b.style.setProperty("--plan-bg", color.bg);
+          b.style.setProperty("--plan-color", color.strong);
+        }
+        b.setAttribute("aria-label", formatDateFr(iso) + ", " +
+          (who ? who + " travaille" : "qui travaille à définir") + ", " +
+          counts.total + " patient" + (counts.total > 1 ? "s" : "") +
+          ", matin " + counts.matin + ", après-midi " + counts.apresMidi);
+        var num = document.createElement("span");
+        num.className = "plan-num";
+        num.textContent = String(d.getDate());
+        var bubble = document.createElement("span");
+        bubble.className = "plan-patients";
+        bubble.textContent = counts.total + " patient" + (counts.total > 1 ? "s" : "");
+        var whoEl = document.createElement("span");
+        whoEl.className = "plan-who" + (who ? "" : " unset");
+        whoEl.textContent = who || "à définir";
+        b.appendChild(num);
+        b.appendChild(bubble);
+        b.appendChild(whoEl);
+        b.addEventListener("click", function () {
+          planSelectedIso = iso;
+          if (otherMonth) {
+            planYear = d.getFullYear();
+            planMonth = d.getMonth();
+          }
+          renderPlanning();
+          var detail = $("plan-detail");
+          if (detail && detail.scrollIntoView) {
+            setTimeout(function () { detail.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, 30);
+          }
+        });
+        grid.appendChild(b);
+      })(i - pad + 1);
     }
+    renderPlanDetail(planSelectedIso, selectedCounts || planDayCounts(planSelectedIso, actifs));
   }
 
   function dayHasFait(iso) {
@@ -15247,13 +15425,18 @@
 
   function savePlanDay(name) {
     if (!planEditingIso) return;
+    var iso = planEditingIso;
+    var previous = planName(iso);
     ensureTx();
     var n = String(name || "").trim();
     if (n.length > 40) n = n.slice(0, 40);
-    state.planning[planEditingIso] = { name: n, updatedAt: Date.now() };
+    if (!state.planning) state.planning = {};
+    state.planning[iso] = { name: n, updatedAt: Date.now() };
+    planSelectedIso = iso;
     closePlanDay();
     renderPlanning();
     persist(true);
+    if (foldName(previous) !== foldName(n)) pushPing("planning");
   }
 
   if ($("btn-plan-prev")) $("btn-plan-prev").addEventListener("click", function () {

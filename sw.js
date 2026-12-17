@@ -1,30 +1,30 @@
 /* Vydel — cache de l’appli + veille du blob chiffré (aucun nom hors appareil). */
-const CACHE = "tournee-shell-1.99.74-app";
+const CACHE = "tournee-shell-1.99.75-app";
 const SHELL = [
   "./",
   "./index.html",
-  "./css/app.css?v=1.99.74-app",
+  "./css/app.css?v=1.99.75-app",
   "./css/leaflet.css",
-  "./css/leaflet.css?v=1.99.74-app",
+  "./css/leaflet.css?v=1.99.75-app",
   "./js/app.js",
-  "./js/app.js?v=1.99.74-app",
+  "./js/app.js?v=1.99.75-app",
   "./js/photo-sync.js",
-  "./js/photo-sync.js?v=1.99.74-app",
+  "./js/photo-sync.js?v=1.99.75-app",
   "./js/agent.js",
-  "./js/agent.js?v=1.99.74-app",
+  "./js/agent.js?v=1.99.75-app",
   "./js/ameliorations.js",
-  "./js/ameliorations.js?v=1.99.74-app",
-  "./js/ameliorations2.js?v=1.99.74-app",
+  "./js/ameliorations.js?v=1.99.75-app",
+  "./js/ameliorations2.js?v=1.99.75-app",
   "./js/retour-android.js",
-  "./js/retour-android.js?v=1.99.74-app",
+  "./js/retour-android.js?v=1.99.75-app",
   "./js/import.js",
-  "./js/import.js?v=1.99.74-app",
+  "./js/import.js?v=1.99.75-app",
   "./js/leaflet.js",
-  "./js/leaflet.js?v=1.99.74-app",
+  "./js/leaflet.js?v=1.99.75-app",
   "./js/mqtt.min.js",
-  "./js/mqtt.min.js?v=1.99.74-app",
+  "./js/mqtt.min.js?v=1.99.75-app",
   "./js/mqtt-lite.js",
-  "./js/mqtt-lite.js?v=1.99.74-app",
+  "./js/mqtt-lite.js?v=1.99.75-app",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
@@ -113,7 +113,7 @@ self.addEventListener("activate", (event) => {
                     body: "Nouvelle version installée — touchez pour l'ouvrir",
                     icon: "./icons/icon-192.png",
                     badge: "./icons/icon-192.png",
-                    tag: "vydel-update-1.99.74-app",
+                    tag: "vydel-update-1.99.75-app",
                     renotify: false,
                     data: { k: "", tab: "tournee" }
                   });
@@ -175,9 +175,9 @@ self.addEventListener("message", (event) => {
        ("Nouveau message…" → Messages), sinon la Tournée par défaut. */
     var nTag = String(msg.tag || "tournee");
     var nBody = String(msg.body || "");
-    var nTab = (nTag.indexOf("tx") !== -1 || nBody.toLowerCase().indexOf("transmission") !== -1)
+    var nTab = (nTag.indexOf("planning") !== -1 || nBody.toLowerCase().indexOf("planning") !== -1) ? "planning" : ((nTag.indexOf("tx") !== -1 || nBody.toLowerCase().indexOf("transmission") !== -1)
       ? "transmissions"
-      : (nBody.indexOf("Nouveau message") === 0 ? "messages" : "tournee");
+      : (nBody.indexOf("Nouveau message") === 0 ? "messages" : "tournee"));
     event.waitUntil(self.registration.showNotification(msg.title || "Vydel", {
       body: msg.body,
       icon: "./icons/icon-192.png",
@@ -206,6 +206,7 @@ const PUSH_TEXT = {
   photo: "Nouvelle photo dans ton cabinet",
   txphoto: "Nouvelle photo dans les transmissions de ton cabinet",
   txmod: "Transmission modifiée dans ton cabinet",
+  planning: "Planning modifié dans ton cabinet",
   /* 1.99.8 : envoyé par le serveur des essais deux jours avant la fin de l’essai de 14 jours */
   essai2: "Attention, il vous reste deux jours pour utiliser Vydel. Notez qu'à la fin de ces deux jours, l'application sera bloquée et vous avez 30 jours pour récupérer vos données."
 };
@@ -213,7 +214,7 @@ const PUSH_TEXT = {
    L'alerte s'affiche en rouge sur la carte du passage, dans la Tournée ;
    la transmission va dans Transmissions, le message dans Messages.
    Aucun nom ni texte patient n'est ajouté : seul le type (k) voyage. */
-const TAB_FOR_K = { tx: "transmissions", msg: "messages", fait: "tournee", alerte: "tournee", essai2: "tournee", photo: "tournee", txphoto: "transmissions", txmod: "transmissions" };
+const TAB_FOR_K = { tx: "transmissions", msg: "messages", fait: "tournee", alerte: "tournee", essai2: "tournee", photo: "tournee", txphoto: "transmissions", txmod: "transmissions", planning: "planning" };
 function tabForNotif(data) {
   const d = (data && typeof data === "object") ? data : {};
   const t = String(d.tab || "");
@@ -232,7 +233,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil((async () => {
     const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     clients.forEach((c) => {
-      try { c.postMessage({ type: k === "essai2" ? "ESSAI_J2" : (k === "msg" ? "REMOTE_MSG" : (k === "fait" ? "REMOTE_FAIT" : "REMOTE_TX")) }); } catch (e) {}
+      try { c.postMessage({ type: k === "essai2" ? "ESSAI_J2" : (k === "msg" ? "REMOTE_MSG" : (k === "fait" ? "REMOTE_FAIT" : (k === "planning" ? "REMOTE_PLANNING" : "REMOTE_TX"))) }); } catch (e) {}
     });
     await self.registration.showNotification("Vydel", {
       body: body,

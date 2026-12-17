@@ -17,9 +17,13 @@
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function fold(s) { return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
   function colorOf(name) {
-    var h = 0, s = fold(name);
-    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
-    return COLORS[h % COLORS.length];
+    var known = { marion: "#2c7a73", cedric: "#7a4fa3", audrey: "#c26d1b", julien: "#2b6cb0" };
+    var f = fold(name);
+    if (known[f]) return known[f];
+    var colors = ["#a33a5c", "#4d7c3a", "#8a6d1d", "#465fa3", "#a0522d", "#2f6f6a"];
+    var h = 0;
+    for (var i = 0; i < f.length; i++) h = (h * 31 + f.charCodeAt(i)) >>> 0;
+    return colors[h % colors.length];
   }
   function dot(name) { return '<span class="a2-dot" style="background:' + colorOf(name) + '"></span>'; }
   function lsGet(k, fb) { try { var v = localStorage.getItem(k); return v == null ? fb : JSON.parse(v); } catch (e) { return fb; } }

@@ -82,7 +82,7 @@
     st.textContent =
       ".agent-btn{position:fixed!important;right:16px;bottom:calc(132px + env(safe-area-inset-bottom,0px));z-index:46;width:74px;height:74px;border-radius:50%;background:#fff;border:2px solid #2c7a73;box-shadow:0 12px 28px rgba(44,122,115,.25);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;font:inherit;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}" +
       ".agent-btn.agent-dragging{animation:none!important;transform:scale(1.06);box-shadow:0 18px 36px rgba(44,122,115,.38)}" +
-      ".agent-reset{display:block;width:100%;background:#fff;border:2px solid #2c7a73;color:#1f5c56;border-radius:16px;min-height:48px;padding:10px 14px;font:inherit;font-weight:800;cursor:pointer;margin:12px 0 0}" +
+      ".agent-reset{display:block;width:100%;background:#2c7a73;border:2px solid #2c7a73;color:#fff;border-radius:16px;min-height:56px;padding:12px 14px;font:inherit;font-size:16px;font-weight:800;cursor:pointer;margin:0 0 12px;box-shadow:0 8px 20px rgba(44,122,115,.28)}" +
       ".agent-btn span{font-size:11px;font-weight:800;color:#1f5c56;line-height:1}" +
       ".agent-svg{width:40px;height:50px;flex:none}.agent-svg-lg{width:46px;height:57px}" +
       ".agent-panel{position:fixed;left:10px;right:10px;bottom:calc(62px + env(safe-area-inset-bottom,0px));z-index:86;max-height:min(72vh,640px);overflow:auto;background:#fff;border-radius:26px;box-shadow:0 12px 28px rgba(44,122,115,.25);padding:16px}" +
@@ -108,9 +108,9 @@
     '<div class="agent-head">' + seringue("agent-svg-lg") +
     '<div><h2>Agent Vydel</h2><p>Aide par écrit, sans données patients</p></div>' +
     '<button type="button" class="agent-x" aria-label="Fermer l\'aide">×</button></div>' +
+    '<button type="button" class="agent-reset">Remettre la bulle à sa place</button>' +
     '<div class="agent-qs"></div>' +
     '<div class="agent-answer" aria-live="polite" hidden></div>' +
-    '<button type="button" class="agent-reset">Remettre la bulle à sa place</button>' +
     '<p class="agent-safe">Aucune donnée patient ne sort du téléphone au niveau 1.</p></div>');
 
   var qs = panel.querySelector(".agent-qs");
@@ -236,7 +236,9 @@
     if (Date.now() < suppressClickUntil) { e.preventDefault(); e.stopPropagation(); return; }
     setPanel(panel.hidden);
   });
-  btn.addEventListener("dblclick", function (e) { e.preventDefault(); resetPos(); });
+  /* Pas de double-toucher : sur téléphone, les deux taps ouvraient/
+     fermaient l'aide avant dblclick. Remise en place par le gros
+     bouton vert en haut de l'aide, fiable en un toucher. */
   panel.querySelector(".agent-reset").addEventListener("click", function () {
     resetPos();
     setPanel(false);

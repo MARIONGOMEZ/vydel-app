@@ -89,14 +89,21 @@
       ".amel-day b{display:block;color:#1f5c56}" +
       ".amel-day .who{display:block;font-weight:800;margin:4px 0}" +
       ".amel-day .cnt{display:block;font-size:12px;color:#5b7a76}" +
-      ".amel-week-title{font-weight:800;color:#1f5c56;margin:10px 0 0}";
+      ".amel-week-title{font-weight:800;color:#1f5c56;margin:10px 0 0}" +
+      ".amel-bilan-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 36px 8px 0}" +
+      ".amel-bilan-nav strong{color:#1f5c56;text-transform:capitalize;text-align:center;flex:1}" +
+      ".amel-bilan-arrow{width:44px;height:44px;border-radius:50%;border:2px solid #2c7a73;background:#fff;color:#1f5c56;font-size:24px;font-weight:800;cursor:pointer;flex:0 0 auto}" +
+      ".amel-bilan-arrow:disabled{opacity:.3;cursor:default}" +
+      ".amel-bilan-list{margin:4px 0 10px;padding-left:18px}" +
+      ".amel-bilan-list li{padding:3px 0}" +
+      ".amel-bilan-h{margin:12px 0 4px;color:#1f5c56}";
     (document.head || document.documentElement).appendChild(st);
   }
   injectCss();
 
   /* --- 1. Reste à faire + 4. Bilan (barre au-dessus de la tournée) --- */
   var resteOn = lsGet(LS_RESTE, false) === true;
-  var bar = null, btnReste = null, btnBilan = null, bilanPanel = null;
+  var bar = null, btnReste = null, btnBilan = null, bilanPanel = null, bilanOffset = 0;
 
   function ensureBar() {
     var list = document.getElementById("list");
@@ -120,7 +127,7 @@
       btnBilan.className = "amel-btn";
       btnBilan.id = "btn-bilan-jour";
       btnBilan.textContent = "🌙 Bilan du jour";
-      btnBilan.addEventListener("click", function () { renderBilan(); bilanPanel.hidden = false; });
+      btnBilan.addEventListener("click", function () { bilanOffset = 0; renderBilan(); bilanPanel.hidden = false; });
       bar.appendChild(btnReste);
       bar.appendChild(btnBilan);
     }
@@ -138,29 +145,74 @@
     }
   }
 
+  function bilanIso(today, offset) {
+    var p = String(today).split("-");
+    var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]) + offset);
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  function bilanHeure(t) {
+    if (!t) return "";
+    var d = new Date(t);
+    return " · " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  }
   function renderBilan() {
     var s = snap();
     if (!bilanPanel) return;
     if (!s || !s.unlocked) {
       bilanPanel.innerHTML = '<button type="button" class="amel-x" aria-label="Fermer">×</button><h2>🌙 Bilan du jour</h2><p>Ouvrez le cabinet pour voir le bilan.</p>';
     } else {
-      var faits = s.todayPassages.filter(function (p) { return p.done; });
-      var reste = s.todayPassages.filter(function (p) { return !p.done; });
-      var ordosUrg = s.ordos.filter(function (o) { return niveau(o.days) !== ""; });
-      var demain = (s.planningWeek && s.planningWeek[1]) || null;
+      if (bilanOffset > 0) bilanOffset = 0;
+      var iso = bilanIso(s.today, bilanOffset);
+      var day = (typeof window.__vydelBilanDay === "function") ? window.__vydelBilanDay(iso) : null;
+      var isToday = bilanOffset === 0;
+      var nav = '<div class="amel-bilan-nav">' +
+        '<button type="button" class="amel-bilan-arrow" id="amel-bilan-prev" aria-label="Jour précédent"' + (day && iso <= day.earliest ? " disabled" : "") + '>‹</button>' +
+        "<strong>" + esc(day ? day.label : iso) + (isToday ? " · aujourd'hui" : "") + "</strong>" +
+        '<button type="button" class="amel-bilan-arrow" id="amel-bilan-next" aria-label="Jour suivant"' + (isToday ? " disabled" : "") + '>›</button></div>';
       var html = '<button type="button" class="amel-x" aria-label="Fermer">×</button>' +
-        "<h2>🌙 Bilan du jour</h2>" +
-        '<div class="amel-row"><span>Passages faits</span><strong>' + faits.length + " / " + s.todayPassages.length + "</strong></div>" +
-        '<div class="amel-row"><span>Reste à faire</span><strong>' + reste.length + (reste.length ? " · " + esc(reste.map(function (p) { return p.name; }).join(", ")) : "") + "</strong></div>" +
-        '<div class="amel-row"><span>Transmissions du jour</span><strong>' + s.txToday.count + "</strong></div>" +
-        '<div class="amel-row"><span>Alertes du jour</span><strong>' + s.alertes.length + (s.alertes.length ? " · " + esc(s.alertes.map(function (a) { return a.name; }).join(", ")) : "") + "</strong></div>" +
-        '<div class="amel-row"><span>Ordonnances à renouveler</span><strong>' + ordosUrg.length + (ordosUrg.length ? " · " + esc(ordosUrg.map(function (o) { return o.name + " (" + quand(o.days) + ")"; }).join(", ")) : "") + "</strong></div>" +
-        (demain ? '<div class="amel-row"><span>Demain</span><strong>' + esc(demain.who || "à définir") + " · " + demain.count + " passages prévus</strong></div>" : "") +
-        '<p class="hint">Calculé sur ce téléphone, rien ne sort du cabinet.</p>';
+        "<h2>🌙 Bilan du jour</h2>" + nav;
+      if (day) {
+        html += '<div class="amel-row"><span>Qui travaillait</span><strong>' + esc(day.who || "à définir") + "</strong></div>";
+      }
+      if (isToday) {
+        var faits = s.todayPassages.filter(function (p) { return p.done; });
+        var reste = s.todayPassages.filter(function (p) { return !p.done; });
+        var ordosUrg = s.ordos.filter(function (o) { return niveau(o.days) !== ""; });
+        var demain = (s.planningWeek && s.planningWeek[1]) || null;
+        html +=
+          '<div class="amel-row"><span>Passages faits</span><strong>' + faits.length + " / " + s.todayPassages.length + "</strong></div>" +
+          '<div class="amel-row"><span>Reste à faire</span><strong>' + reste.length + (reste.length ? " · " + esc(reste.map(function (p) { return p.name; }).join(", ")) : "") + "</strong></div>" +
+          '<div class="amel-row"><span>Transmissions du jour</span><strong>' + s.txToday.count + "</strong></div>" +
+          '<div class="amel-row"><span>Alertes du jour</span><strong>' + s.alertes.length + (s.alertes.length ? " · " + esc(s.alertes.map(function (a) { return a.name; }).join(", ")) : "") + "</strong></div>" +
+          '<div class="amel-row"><span>Ordonnances à renouveler</span><strong>' + ordosUrg.length + (ordosUrg.length ? " · " + esc(ordosUrg.map(function (o) { return o.name + " (" + quand(o.days) + ")"; }).join(", ")) : "") + "</strong></div>" +
+          (demain ? '<div class="amel-row"><span>Demain</span><strong>' + esc(demain.who || "à définir") + " · " + demain.count + " passages prévus</strong></div>" : "");
+      }
+      if (day) {
+        html += '<h3 class="amel-bilan-h">Passages faits (' + day.faits.length + ")</h3>";
+        html += day.faits.length
+          ? '<ul class="amel-bilan-list">' + day.faits.map(function (f) {
+              return "<li>✓ " + esc(f.name) + (f.by ? " · " + esc(f.by) : "") + bilanHeure(f.t) + "</li>";
+            }).join("") + "</ul>"
+          : "<p>Aucun passage coché fait ce jour-là.</p>";
+        html += '<h3 class="amel-bilan-h">Transmissions du jour (' + day.transmissions.length + ")</h3>";
+        html += day.transmissions.length
+          ? '<ul class="amel-bilan-list">' + day.transmissions.map(function (t) {
+              return "<li>" + (t.from ? "<strong>" + esc(t.from) + "</strong> · " : "") +
+                (t.patientName ? "[" + esc(t.patientName) + "] " : "") + esc(t.text) + bilanHeure(t.t) + "</li>";
+            }).join("") + "</ul>"
+          : "<p>Aucune transmission ce jour-là.</p>";
+      }
+      html += isToday
+        ? '<p class="hint">Calculé sur ce téléphone, rien ne sort du cabinet. Flèche ‹ pour les jours précédents.</p>'
+        : '<p class="hint">Jour passé, lecture seule : uniquement ce qui a été enregistré ce jour-là.</p>';
       bilanPanel.innerHTML = html;
     }
     var x = bilanPanel.querySelector(".amel-x");
     if (x) x.addEventListener("click", function () { bilanPanel.hidden = true; });
+    var prev = bilanPanel.querySelector("#amel-bilan-prev");
+    if (prev) prev.addEventListener("click", function () { bilanOffset--; renderBilan(); });
+    var next = bilanPanel.querySelector("#amel-bilan-next");
+    if (next) next.addEventListener("click", function () { if (bilanOffset < 0) bilanOffset++; renderBilan(); });
   }
 
   /* --- 3. Rappels dans le panneau Agent --- */

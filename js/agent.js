@@ -28,8 +28,8 @@
       a: "Choisissez « Déjà membre de ce cabinet » : ce n'est ni Associé (payant) ni Remplaçant. Il vous faudra une invitation créée par l'administratrice, à utiliser dans les 10 minutes." },
     { q: "L'appli est-elle à jour ?",
       a: "La mise à jour s'applique automatiquement pour tout le cabinet, sans manipulation sur les téléphones. La version affichée est dans le menu. Ne videz jamais les données du site : cela effacerait le cabinet et le PIN sur ce téléphone." },
-    { q: "Déplacer la bulle Agent",
-      a: "Touchez la bulle sans la faire glisser pour ouvrir l'aide. Pour la déplacer, posez le doigt dessus et faites-la glisser où vous voulez, puis relâchez : elle reste à cet endroit sur ce téléphone, même après fermeture de Vydel. Pour la remettre à sa place d'origine (en bas à droite, au-dessus du bouton +), ouvrez l'aide et touchez « Remettre la bulle à sa place »." },
+    { q: "Où est l'Agent ?",
+      a: "L'Agent est dans la barre du bas, tout à droite après Messages : touchez la seringue pour ouvrir l'aide au-dessus de la barre, touchez-la à nouveau (ou la croix) pour la fermer. Il ne flotte plus sur l'écran et ne se déplace plus : toujours au même endroit, facile à trouver au pouce." },
     { q: "Que voit l'agent ?",
       a: "L’aide ne lit rien de vos patients : au niveau 1, elle répond avec des textes préparés dans l’appli. La dictée, elle, utilise la reconnaissance vocale du navigateur ou du téléphone : selon l’appareil, l’audio dicté peut être traité par ce fournisseur, hors de Vydel. Le texte dicté n’est envoyé au cabinet que si vous touchez Envoyer." }
   ];
@@ -80,12 +80,12 @@
     var st = document.createElement("style");
     st.id = "agent-inline-css";
     st.textContent =
-      ".agent-btn{position:fixed!important;right:16px;bottom:calc(132px + env(safe-area-inset-bottom,0px));z-index:46;width:74px;height:74px;border-radius:50%;background:#fff;border:2px solid #2c7a73;box-shadow:0 12px 28px rgba(44,122,115,.25);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;font:inherit;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}" +
-      ".agent-btn.agent-dragging{animation:none!important;transform:scale(1.06);box-shadow:0 18px 36px rgba(44,122,115,.38)}" +
-      ".agent-reset{display:block;width:100%;background:#2c7a73;border:2px solid #2c7a73;color:#fff;border-radius:16px;min-height:56px;padding:12px 14px;font:inherit;font-size:16px;font-weight:800;cursor:pointer;margin:0 0 12px;box-shadow:0 8px 20px rgba(44,122,115,.28)}" +
-      ".agent-btn span{font-size:11px;font-weight:800;color:#1f5c56;line-height:1}" +
+      ".tabbar{grid-template-columns:repeat(5,1fr)!important}" +
+      "#btn-agent .agent-round{width:30px;height:30px;border-radius:50%;background:#fff;border:2px solid #2c7a73;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none}" +
+      "#btn-agent .agent-svg{width:17px;height:21px}" +
+      "#btn-agent .tab-lab{color:#1f5c56;font-weight:800}" +
       ".agent-svg{width:40px;height:50px;flex:none}.agent-svg-lg{width:46px;height:57px}" +
-      ".agent-panel{position:fixed;left:10px;right:10px;bottom:calc(62px + env(safe-area-inset-bottom,0px));z-index:86;max-height:min(72vh,640px);overflow:auto;background:#fff;border-radius:26px;box-shadow:0 12px 28px rgba(44,122,115,.25);padding:16px}" +
+      ".agent-panel{position:fixed;left:10px;right:10px;bottom:calc(66px + env(safe-area-inset-bottom,0px));z-index:86;max-height:min(72vh,640px);overflow:auto;background:#fff;border-radius:26px;box-shadow:0 12px 28px rgba(44,122,115,.25);padding:16px}" +
       ".agent-panel[hidden]{display:none!important}" +
       ".agent-dicter-wrap{display:inline-flex!important;flex-wrap:wrap;align-items:center;gap:8px}" +
       ".agent-dicter{background:#fff;border:2px solid #2c7a73;color:#1f5c56;border-radius:16px;min-height:48px;padding:10px 14px;font-weight:800;cursor:pointer}" +
@@ -97,18 +97,17 @@
   /* --- Bouton Agent + panneau d'aide ---
      Le bouton existe déjà en statique dans index.html (visible même si
      ce script tarde) ; on l'adopte et on y met la vraie seringue. */
-  var btn = document.getElementById("btn-agent") || el('<button type="button" id="btn-agent" class="agent-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="Agent Vydel, aide par écrit"></button>');
-  btn.className = "agent-btn";
+  var btn = document.getElementById("btn-agent") || el('<button type="button" id="btn-agent" class="agent-tab" aria-haspopup="dialog" aria-expanded="false" aria-label="Agent Vydel, aide par écrit"></button>');
+  btn.className = "agent-tab";
   btn.setAttribute("aria-haspopup", "dialog");
-  btn.setAttribute("aria-label", "Agent Vydel, aide par écrit. Touchez pour ouvrir, faites glisser pour déplacer la bulle.");
-  btn.title = "Touchez pour ouvrir · glissez pour déplacer";
-  btn.innerHTML = seringue() + '<span>Agent</span>';
+  btn.setAttribute("aria-label", "Agent Vydel, aide par écrit");
+  btn.title = "Agent Vydel, aide par écrit";
+  btn.innerHTML = '<span class="agent-round" aria-hidden="true">' + seringue() + '</span><span class="tab-lab">Agent</span>';
 
   var panel = el('<div id="agent-panel" class="agent-panel" role="dialog" aria-label="Agent Vydel" hidden>' +
     '<div class="agent-head">' + seringue("agent-svg-lg") +
     '<div><h2>Agent Vydel</h2><p>Aide par écrit, sans données patients</p></div>' +
     '<button type="button" class="agent-x" aria-label="Fermer l\'aide">×</button></div>' +
-    '<button type="button" class="agent-reset">Remettre la bulle à sa place</button>' +
     '<div class="agent-qs"></div>' +
     '<div class="agent-answer" aria-live="polite" hidden></div>' +
     '<p class="agent-safe">Aucune donnée patient ne sort du téléphone au niveau 1.</p></div>');
@@ -152,100 +151,15 @@
     btn.setAttribute("aria-expanded", open ? "true" : "false");
     btn.classList.toggle("agent-open", open);
   }
-  /* --- Bulle déplaçable (demande Fabien/Marion) ---
-     Tap court = ouvrir/fermer l'aide (inchangé). Glisser = déplacer
-     sans ouvrir, pour ne plus gêner transmission rapide / galerie.
-     Position mémorisée sur CET appareil seulement (localStorage,
-     jamais synchronisée, aucune donnée patient), en fractions de
-     l'écran pour rester valable après rotation. Bornée à l'écran.
-     Par défaut : bas à droite, au-dessus du « + » créer patient. */
-  var POS_KEY = "vydel-agent-pos-v1";
-  var suppressClickUntil = 0;
-  function clampPos(left, top) {
-    var w = btn.offsetWidth || 74, h = btn.offsetHeight || 74;
-    var maxL = Math.max(6, window.innerWidth - w - 6);
-    var maxT = Math.max(6, window.innerHeight - h - 6);
-    return { left: Math.min(Math.max(6, left), maxL), top: Math.min(Math.max(6, top), maxT), maxL: maxL, maxT: maxT };
-  }
-  function placeAt(left, top) {
-    var c = clampPos(left, top);
-    btn.style.left = c.left + "px";
-    btn.style.top = c.top + "px";
-    btn.style.right = "auto";
-    btn.style.bottom = "auto";
-    return c;
-  }
-  function savePos() {
-    try {
-      var r = btn.getBoundingClientRect();
-      var c = clampPos(r.left, r.top);
-      localStorage.setItem(POS_KEY, JSON.stringify({
-        rx: c.maxL > 6 ? (c.left - 6) / (c.maxL - 6) : 1,
-        ry: c.maxT > 6 ? (c.top - 6) / (c.maxT - 6) : 1
-      }));
-    } catch (e) {}
-  }
-  function applySavedPos() {
-    try {
-      var raw = localStorage.getItem(POS_KEY);
-      if (!raw) return;
-      var pos = JSON.parse(raw);
-      if (typeof pos.rx !== "number" || typeof pos.ry !== "number") return;
-      var w = btn.offsetWidth || 74, h = btn.offsetHeight || 74;
-      var maxL = Math.max(6, window.innerWidth - w - 6);
-      var maxT = Math.max(6, window.innerHeight - h - 6);
-      placeAt(6 + Math.min(1, Math.max(0, pos.rx)) * (maxL - 6),
-              6 + Math.min(1, Math.max(0, pos.ry)) * (maxT - 6));
-    } catch (e) {}
-  }
-  function resetPos() {
-    try { localStorage.removeItem(POS_KEY); } catch (e) {}
-    btn.style.left = ""; btn.style.top = "";
-    btn.style.right = ""; btn.style.bottom = "";
-  }
-  var drag = null;
-  btn.addEventListener("pointerdown", function (e) {
-    if (e.button !== undefined && e.button !== 0) return;
-    var r = btn.getBoundingClientRect();
-    drag = { id: e.pointerId, startX: e.clientX, startY: e.clientY,
-             left: r.left, top: r.top, moved: false };
-    try { btn.setPointerCapture(e.pointerId); } catch (err) {}
-  });
-  btn.addEventListener("pointermove", function (e) {
-    if (!drag || e.pointerId !== drag.id) return;
-    var dx = e.clientX - drag.startX, dy = e.clientY - drag.startY;
-    if (!drag.moved && Math.hypot(dx, dy) < 8) return;
-    if (!drag.moved) { drag.moved = true; btn.classList.add("agent-dragging"); }
-    e.preventDefault();
-    placeAt(drag.left + dx, drag.top + dy);
-  });
-  function endDrag(e) {
-    if (!drag || (e.pointerId !== undefined && e.pointerId !== drag.id)) return;
-    var moved = drag.moved;
-    drag = null;
-    btn.classList.remove("agent-dragging");
-    if (moved) {
-      savePos();
-      suppressClickUntil = Date.now() + 400;
-      e.preventDefault();
-    }
-  }
-  btn.addEventListener("pointerup", endDrag);
-  btn.addEventListener("pointercancel", endDrag);
-  btn.addEventListener("click", function (e) {
-    if (Date.now() < suppressClickUntil) { e.preventDefault(); e.stopPropagation(); return; }
+  /* --- Agent dans la barre du bas (1.99.89-app) ---
+     Plus de bulle flottante ni déplaçable : le bouton est le 5e
+     onglet, tout à droite. Tap = ouvrir/fermer la même aide
+     au-dessus de la barre. Ancienne position mémorisée de la
+     bulle nettoyée sur cet appareil. */
+  try { localStorage.removeItem("vydel-agent-pos-v1"); } catch (e) {}
+  btn.addEventListener("click", function () {
     setPanel(panel.hidden);
   });
-  /* Pas de double-toucher : sur téléphone, les deux taps ouvraient/
-     fermaient l'aide avant dblclick. Remise en place par le gros
-     bouton vert en haut de l'aide, fiable en un toucher. */
-  panel.querySelector(".agent-reset").addEventListener("click", function () {
-    resetPos();
-    setPanel(false);
-  });
-  window.addEventListener("resize", applySavedPos);
-  window.addEventListener("orientationchange", function () { setTimeout(applySavedPos, 80); });
-  applySavedPos();
   panel.querySelector(".agent-x").addEventListener("click", function () { setPanel(false); });
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape" && !panel.hidden) setPanel(false);
@@ -355,7 +269,9 @@
     try {
       if (!document.body) return false;
       injectCss();
-      if (!btn.isConnected) document.body.appendChild(btn);
+      var bar = document.getElementById("tabbar");
+      if (bar && btn.parentNode !== bar) bar.appendChild(btn);
+      else if (!bar && !btn.isConnected) document.body.appendChild(btn);
       if (!panel.isConnected) document.body.appendChild(panel);
       addDicter("tx-rapide-text", "#modal-tx-rapide .sheet", "#modal-tx-rapide .row-btns");
       window.__vydelAgentReady = !!document.getElementById("btn-agent") &&

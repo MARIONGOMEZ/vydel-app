@@ -2724,10 +2724,6 @@ html:not(.tab-tournee) #ordo-banner { display: none !important; }
 .card.done-fold > .fait .fait-by { display: none; }
 
 /* Agent niveau 1 (1.99.66) : bouton seringue, aide écrite, dictée. */
-.agent-btn{position:fixed;right:16px;bottom:calc(132px + var(--safe-b,0px));z-index:31;width:74px;height:74px;border-radius:50%;background:#fff;border:2px solid var(--teal);box-shadow:var(--shadow);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;font:inherit;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;animation:agent-bob 2.4s ease-in-out infinite}
-.agent-btn.agent-dragging{animation:none;transform:scale(1.06);box-shadow:0 18px 36px rgba(44,122,115,.38)}
-.agent-reset{display:block;width:100%;background:#fff;border:2px solid var(--teal);color:var(--teal-d);border-radius:16px;min-height:48px;padding:10px 14px;font:inherit;font-weight:800;cursor:pointer;margin:12px 0 0}
-.agent-btn span{font-size:11px;font-weight:800;color:var(--teal-d);margin-top:-3px;line-height:1}
 .agent-svg{width:40px;height:50px;flex:none}
 .agent-svg-lg{width:46px;height:57px}
 .agent-eye{transform-origin:center;transform-box:fill-box;animation:agent-blink 3.6s infinite}
@@ -2735,7 +2731,6 @@ html:not(.tab-tournee) #ordo-banner { display: none !important; }
 @keyframes agent-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
 @keyframes agent-blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.08)}}
 @keyframes agent-smile{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
-body.agent-is-listening .agent-btn .agent-svg{animation:agent-listen .7s ease-in-out infinite}
 @keyframes agent-listen{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg) translateY(-3px)}}
 .agent-panel{position:fixed;left:10px;right:10px;bottom:calc(62px + var(--safe-b,0px));z-index:41;max-height:min(72vh,640px);overflow:auto;background:#fff;border-radius:26px;box-shadow:var(--shadow);padding:16px}
 .agent-panel[hidden]{display:none!important}
@@ -2753,7 +2748,7 @@ body.agent-is-listening .agent-btn .agent-svg{animation:agent-listen .7s ease-in
 .agent-dicter{background:#fff;border:2px solid var(--teal);color:var(--teal-d);border-radius:16px;min-height:48px;padding:10px 14px;font-weight:800;cursor:pointer}
 .agent-dicter.agent-listening{background:#fdecec;border-color:#a33b3b;color:#a33b3b}
 .agent-dicter-status{flex:1 0 100%}
-@media (prefers-reduced-motion:reduce){.agent-btn,.agent-eye,.agent-smile,body.agent-is-listening .agent-btn .agent-svg,.agent-panel.agent-happy .agent-svg-lg{animation:none}}
+@media (prefers-reduced-motion:reduce){.agent-eye,.agent-smile,body.agent-is-listening #btn-agent .agent-svg,.agent-panel.agent-happy .agent-svg-lg{animation:none}}
 
 /* 1.99.84-app : dégradé direction B validé par Fabien — vert profond en haut,
    s'éclaircissant vers le bas. Application inchangée par ailleurs :
@@ -2897,3 +2892,37 @@ html:not(.tab-tournee) .app-head #day-date { color: var(--teal-d); }
   box-shadow: 0 4px 12px rgba(44, 122, 115, 0.25);
 }
 .card.done-fold > .card-tx-rapide-done .tab-ico { font-size: 20px; }
+
+/* 1.99.89-app : Agent dans la barre du bas (validé Fabien/Marion) — 5e
+   bouton tout à droite après Messages, vraie seringue dans un petit
+   rond, « Agent » dessous comme les autres onglets. Plus de bulle
+   flottante ni déplaçable. Libellés lisibles sur le fond clair du
+   bas du dégradé (texte foncé, jamais blanc sur clair). */
+.tabbar { grid-template-columns: repeat(5, 1fr); }
+.tabbar .tab-lab {
+  font-size: clamp(9px, 2.7vw, 10.5px);
+  white-space: nowrap;
+  letter-spacing: -0.02em;
+}
+#btn-agent.agent-tab { color: #1f5c56; }
+#btn-agent .agent-round {
+  width: 30px; height: 30px; border-radius: 50%;
+  background: #fff; border: 2px solid #2c7a73;
+  display: flex; align-items: center; justify-content: center;
+  overflow: hidden; flex: none;
+  box-shadow: 0 3px 8px rgba(12, 56, 51, 0.18);
+}
+#btn-agent .agent-svg { width: 17px; height: 21px; }
+#btn-agent .tab-lab { color: #1f5c56; font-weight: 800; }
+#btn-agent.agent-open { background: var(--teal-s); }
+#btn-agent.agent-open .agent-round {
+  border-color: #14524b;
+  box-shadow: 0 0 0 3px rgba(44, 122, 115, 0.25);
+}
+body.agent-is-listening #btn-agent .agent-svg {
+  animation: agent-listen .7s ease-in-out infinite;
+}
+.agent-panel { bottom: calc(66px + var(--safe-b, 0px)); }
+@media (prefers-reduced-motion: reduce) {
+  body.agent-is-listening #btn-agent .agent-svg { animation: none; }
+}

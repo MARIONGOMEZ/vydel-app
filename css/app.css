@@ -2877,6 +2877,23 @@ html:not(.tab-tournee) .app-head #day-date { color: var(--teal-d); }
   padding: 4px 6px;
 }
 
-/* 1.99.86-app : swipe mois du planning — le défilement vertical reste au
+/* 1.99.87-app : swipe mois du planning — le défilement vertical reste au
    navigateur, le glissement horizontal est lu par le JS du calendrier. */
 #plan-grid { touch-action: pan-y; }
+
+/* 1.99.87-app : bulle transmission rapide sur la ligne du patient fait/barré
+   (demande Marion). La carte repliée ne masque plus la bulle : posée à
+   côté du bouton Fait, pleine opacité pendant que nom et bouton restent
+   atténués, 44 px touchable au pouce. */
+.card.done-fold { position: relative; }
+.list-today .card.done-fold { opacity: 1; }
+.list-today .card.done-fold .card-main,
+.list-today .card.done-fold > .fait { opacity: .62; }
+.card.done-fold .card-main { padding-right: 54px; }
+.card.done-fold > .card-tx-rapide-done {
+  position: absolute; right: 116px; top: 50%; transform: translateY(-50%);
+  width: 44px; min-width: 44px; height: 44px; min-height: 44px;
+  margin: 0; z-index: 2; background: #fff;
+  box-shadow: 0 4px 12px rgba(44, 122, 115, 0.25);
+}
+.card.done-fold > .card-tx-rapide-done .tab-ico { font-size: 20px; }

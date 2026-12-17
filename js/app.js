@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.67-app";
+  var APP_VER = "1.99.68-app";
   var CGU_VER = "12"; /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -4500,6 +4500,63 @@
   function telHref(tel) {
     return "tel:" + String(tel).replace(/[^\d+]/g, "");
   }
+
+  /* Améliorations validées (Reste à faire, échéances, rappels, bilan,
+     appel, planning semaine) : instantané en mémoire pour
+     js/ameliorations.js. Données déjà déchiffrées pour l'affichage,
+     lues sur ce téléphone seulement : aucun envoi, aucun appel
+     externe, envoi et chiffrement inchangés. */
+  window.__vydelSnapshot = function () {
+    try {
+      if (!unlocked || !state) return { unlocked: false };
+      var today = todayISO();
+      var actifs = (state.patients || []).filter(function (p) {
+        return p && !p.example && !isPatientGone(p) && isPatientActif(p);
+      });
+      var todayPassages = actifs.filter(function (p) {
+        return visitsOnISO(p, today) && patientOnSlot(p);
+      }).map(function (p) {
+        var m = ordoMeta(p);
+        return {
+          id: String(p.id), name: displayName(p), done: isFaitOnDay(p.id, today),
+          tel: p.tel || "", ordoDays: m ? m.days : null, ordoDate: m ? m.date : ""
+        };
+      });
+      var ordos = actifs.map(function (p) {
+        var m = ordoMeta(p);
+        return m ? { id: String(p.id), name: displayName(p), days: m.days, date: m.date } : null;
+      }).filter(Boolean).sort(function (a, b) { return a.days - b.days; });
+      var alertes = actifs.filter(function (p) { return alerteOn(p, today); }).map(function (p) {
+        return { id: String(p.id), name: displayName(p), text: String((p.alerte && p.alerte.t) || "") };
+      });
+      var rec = state.transmissions && state.transmissions[today];
+      var items = liveTxItems(rec);
+      var me = localDisplayName() || "";
+      var planningWeek = [];
+      for (var i = 0; i < 7; i++) {
+        var d = new Date(parseISODate(today).getTime() + i * 86400000);
+        var iso = toISODate(d);
+        var dayPatients = actifs.filter(function (p) { return visitsOnISO(p, iso); });
+        planningWeek.push({
+          iso: iso,
+          label: JOUR_SHORT_FR[d.getDay()] + " " + d.getDate() + "/" + (d.getMonth() + 1),
+          who: planName(iso) || "",
+          count: dayPatients.length,
+          doneCount: dayPatients.filter(function (p) { return isFaitOnDay(p.id, iso); }).length
+        });
+      }
+      return {
+        unlocked: true, today: today, me: me,
+        todayPassages: todayPassages, ordos: ordos, alertes: alertes,
+        txToday: {
+          count: items.length,
+          mine: items.some(function (it) { return me && String(it.from || "") === me; })
+        },
+        planningWeek: planningWeek,
+        roster: (state.roster || []).map(function (r) { return r && r.name ? String(r.name) : ""; }).filter(Boolean)
+      };
+    } catch (e) { return { unlocked: false }; }
+  };
 
   function render() {
     appliquerMatinSeul();
@@ -9922,7 +9979,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.67-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.68-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 

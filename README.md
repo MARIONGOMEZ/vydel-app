@@ -2,6 +2,7 @@
 
 Copie publique de l’appli Vydel pour l’essai gratuit de 14 jours, servie sur https://app.vydel.fr/ (GitHub Pages, branche `main`, racine).
 
+- 1.99.68 : 6 améliorations validées par Fabien : « Reste à faire » (filtre + compteur), échéance d'ordonnance rouge/orange réglable avec « Marquer comme demandé », rappels de l'agent calculés sur le téléphone (ordonnances, alertes, transmission non écrite), bilan de fin de journée, bouton « 📞 Appeler » sur la carte patient, planning des 7 prochains jours (qui, passages, remplaçant). Fichier séparé js/ameliorations.js, instantané en mémoire seulement : aucune donnée ne sort du téléphone, envoi et chiffrement inchangés, bouton Agent laissé en bas à droite.
 - 1.99.67 : agent rendu visible à coup sûr. Sur un téléphone, la version affichée était à jour mais ni le bouton Agent ni « 🎤 Dicter transmission » n'apparaissaient (cache partiel probable : fichiers d'âges différents). Les boutons existent maintenant dès le HTML, avec leurs styles critiques intégrés à la page ; js/agent.js les adopte, met la vraie seringue, réinjecte en cas de re-rendu et réessaie pendant 30 s ; un watchdog recharge agent.js hors cache s'il ne s'est pas exécuté. Aucune donnée patient, envoi et chiffrement inchangés, aucune manipulation sur les téléphones.
 - 1.99.67 : mise à jour automatique durcie, aucun changement visible. Au moindre réveil de l'appli (retour au premier plan, focus, retour du réseau, notification reçue ou touchée), le téléphone revérifie immédiatement s'il existe une version plus récente et l'installe tout seul, sans manipulation. Le pré-cache du service worker contourne le cache HTTP de 10 minutes de GitHub Pages (cache: reload) pour ne jamais ranger une ancienne page dans le nouveau cache, et les scripts de l'appli (agent, photo-sync, import) sont servis réseau-d'abord comme la page. Rappel honnête : une appli fermée ou suspendue par iOS ne peut pas se mettre à jour pendant son sommeil ; elle le fait dès sa prochaine ouverture, comme pour les versions précédentes.
 - 1.99.65 : logo de l'agent corrigé d'après l'image validée : seringue verticale, grosse et ronde, contour turquoise, liquide bleu, grands yeux brillants, joues roses et sourire (au lieu du pictogramme fin incliné de la 1.99.64). Animations gardées : yeux qui clignent, sourire, mouvement pendant l'écoute. Rien d'autre ne change ; cette version relance aussi la mise à jour automatique sur les téléphones restés en 1.99.63/1.99.64.
@@ -54,4 +55,4 @@ Copie publique de l’appli Vydel pour l’essai gratuit de 14 jours, servie sur
 
 Contact : contact@vydel.fr
 
-Version : 1.99.67-app. © 2026 Orva Labs.
+Version : 1.99.68-app. © 2026 Orva Labs.

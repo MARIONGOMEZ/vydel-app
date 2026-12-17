@@ -124,6 +124,19 @@
       panel.classList.remove("agent-happy");
       void panel.offsetWidth;
       panel.classList.add("agent-happy");
+      /* Android (Marion) : la réponse est sous les questions, il fallait
+         descendre à la main pour la lire. Défilement automatique fluide
+         du panneau jusqu'à la réponse, visible immédiatement. */
+      requestAnimationFrame(function () {
+        try {
+          panel.scrollTo({ top: Math.max(0, answer.offsetTop - 12), behavior: "smooth" });
+        } catch (e) {
+          panel.scrollTop = Math.max(0, answer.offsetTop - 12);
+        }
+        setTimeout(function () {
+          try { answer.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (e2) {}
+        }, 60);
+      });
     });
     qs.appendChild(b);
   });

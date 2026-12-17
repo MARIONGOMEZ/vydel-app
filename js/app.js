@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.86-app";
+  var APP_VER = "1.99.87-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -4874,6 +4874,7 @@
       $("counter").textContent = localDisplayName() || "Cabinet";
       $("counter").hidden = false;
       renderMessages();
+      scrollMsgBottom();
       markMessagesSeen();
     } else {
       $("app-title").textContent = "Vydel";
@@ -10117,7 +10118,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.86-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.87-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -10211,6 +10212,7 @@
       $("counter").textContent = localDisplayName() || "Cabinet";
       $("counter").hidden = false;
       renderMessages();
+      scrollMsgBottom();
       markMessagesSeen();
     } else {
       $("app-title").textContent = "Vydel";
@@ -10370,10 +10372,33 @@
     if (wasRequired) setTimeout(maybeAskTuto, 500);
   }
 
+  /* 1.99.87-app : ouverture Messages en bas du fil, sur les derniers
+     messages (demande Fabien). La page entière défile aussi
+     (#screen-app en min-height, la liste grandit avec le contenu) :
+     descendre seulement #msg-list laissait l'ouverture sur le
+     premier message. On descend donc la liste ET la fenêtre,
+     répété après mise en page (rAF + délais pour les vocaux).
+     Uniquement sur l'onglet Messages : une synchro reçue sur un
+     autre écran ne fait jamais sauter la page. */
   function scrollMsgBottom() {
     var list = $("msg-list");
-    if (!list) return;
-    list.scrollTop = list.scrollHeight;
+    if (!list || currentTab !== "messages") return;
+    function go() {
+      if (currentTab !== "messages") return;
+      list.scrollTop = list.scrollHeight;
+      var doc = document.scrollingElement || document.documentElement;
+      var y = Math.max(doc ? doc.scrollHeight : 0,
+                       document.body ? document.body.scrollHeight : 0);
+      try { window.scrollTo({ top: y, left: 0, behavior: "instant" }); }
+      catch (e) { window.scrollTo(0, y); }
+      if (doc) doc.scrollTop = y;
+      lastScrollY = window.scrollY || y;
+      setBarsHidden(false);
+    }
+    go();
+    requestAnimationFrame(function () { go(); requestAnimationFrame(go); });
+    setTimeout(go, 60);
+    setTimeout(go, 180);
   }
 
   function deleteOwnMessage(id) {
@@ -10745,7 +10770,8 @@
       list.appendChild(row);
     });
     scheduleMsgGoneSweep();
-    setTimeout(scrollMsgBottom, 30);
+    /* Nouveau message (envoi, sticker, vocal, synchro) : en bas du fil. */
+    scrollMsgBottom();
     updateMsgBadge();
   }
 
@@ -15459,7 +15485,7 @@
   }
   if ($("btn-plan-prev")) $("btn-plan-prev").addEventListener("click", function () { shiftPlanMonth(-1); });
   if ($("btn-plan-next")) $("btn-plan-next").addEventListener("click", function () { shiftPlanMonth(1); });
-  /* 1.99.86-app : swipe sur le calendrier du planning, comme le calendrier du
+  /* 1.99.87-app : swipe sur le calendrier du planning, comme le calendrier du
      téléphone. Glisser de droite à gauche = mois suivant (décembre -> janvier),
      de gauche à droite = mois précédent. Seuil net pour ne pas confondre avec
      un tap sur un jour ; le clic qui suit un vrai swipe est neutralisé, donc

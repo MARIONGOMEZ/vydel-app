@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.73-app";
+  var APP_VER = "1.99.74-app";
   var CGU_VER = "12"; /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -141,18 +141,79 @@
   var JOUR_SHORT_FR = ["Dim.", "Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam."];
   var JOUR_ORDER = [1, 2, 3, 4, 5, 6, 0];
   var DAY_QUOTES = [
-    "Un passage à la fois. Le reste suivra.",
-    "Votre présence compte, aujourd’hui encore.",
-    "Prenez aussi soin de vous, entre deux portes.",
-    "Allez-y pas à pas : c’est déjà beaucoup.",
-    "Être là, simplement, ça change une journée.",
-    "Respirez. La tournée se fait un arrêt après l’autre.",
-    "La constance vaut mieux que la course.",
-    "Un sourire, une attention : ça suffit souvent.",
-    "Vous n’êtes pas seule sur la route.",
-    "Gardez une minute pour vous, c’est permis.",
-    "Le geste juste, au bon moment.",
-    "Chaque visite est une présence. Merci d’y être."
+    "La tournée commence, le sourire aussi.",
+    "Un bonjour à la fois, une porte à la fois.",
+    "Votre tournée a du sens, même les jours chargés.",
+    "Aujourd’hui, la douceur fait partie du soin.",
+    "Petit pas, grande présence.",
+    "Le café d’abord, les kilomètres ensuite.",
+    "Chaque patient mérite votre plus beau bonjour.",
+    "La route est longue, votre cœur est grand.",
+    "On respire, on sourit, on y va.",
+    "Votre présence rassure plus qu’un long discours.",
+    "Un soin bien fait, c’est aussi un mot gentil.",
+    "La tournée avance au rythme de votre bienveillance.",
+    "Gardez la tête haute, le carnet prêt.",
+    "Derrière chaque porte, quelqu’un vous attend.",
+    "Votre énergie du matin vaut de l’or.",
+    "Le soleil se lève aussi pour les IDEL.",
+    "Un passage, un sourire, une journée qui compte.",
+    "La patience est votre super-pouvoir du jour.",
+    "Vous connaissez vos patients, ils vous le rendent.",
+    "Entre deux visites, pensez à vous hydrater.",
+    "La bonne humeur se transmet aussi.",
+    "Chaque kilomètre rapproche quelqu’un d’un soin.",
+    "Votre tournée, votre rythme, votre fierté.",
+    "Le calme est contagieux, profitez-en.",
+    "Un geste précis, un regard doux : parfait.",
+    "Aujourd’hui encore, vous faites la différence.",
+    "La liste est longue, mais vous êtes plus forte.",
+    "On coche, on avance, on respire.",
+    "Votre bonne humeur est le premier soin du jour.",
+    "Les petites attentions font les grandes journées.",
+    "La route défile, votre sourire reste.",
+    "Prenez le temps d’un vrai bonjour.",
+    "Votre expérience parle pour vous.",
+    "Un patient rassuré, c’est déjà un soin réussi.",
+    "La tournée se gagne un arrêt après l’autre.",
+    "Gardez une pensée douce pour vous aussi.",
+    "Le matin appartient à celles et ceux qui soignent.",
+    "Votre présence est un rendez-vous attendu.",
+    "Chaque soin compte, chaque minute aussi.",
+    "La bienveillance ne prend pas de retard.",
+    "Vous êtes le rayon de soleil de la tournée.",
+    "Un pas après l’autre, jusqu’au dernier passage.",
+    "La confiance de vos patients est votre carburant.",
+    "Aujourd’hui, faites simple, faites bien, faites doux.",
+    "Le sourire est votre premier instrument.",
+    "Votre tournée mérite une belle journée.",
+    "On garde le cap, on garde le sourire.",
+    "Les patients sentent votre bonne énergie.",
+    "Une visite à la fois, sans courir après tout.",
+    "Votre douceur laisse des traces, les bonnes.",
+    "Le soin commence dès le pas de la porte.",
+    "Belle tournée à vous, vous la méritez.",
+    "La route est à vous, la journée aussi.",
+    "Un mot gentil peut illuminer un passage.",
+    "Votre rigueur rassure, votre sourire réconforte.",
+    "Chaque matin, une nouvelle tournée à réussir.",
+    "Pensez à déjeuner, vos patients y tiennent.",
+    "La patience d’aujourd’hui fera la fierté de ce soir.",
+    "Vous semez du réconfort à chaque adresse.",
+    "Le carnet est plein, le cœur aussi.",
+    "Une tournée réussie commence par un bonjour sincère.",
+    "Votre présence vaut tous les remèdes du matin.",
+    "Gardez votre lumière, elle éclaire les visites.",
+    "Les kilomètres passent, la gratitude reste.",
+    "Un soin, un échange, un petit moment humain.",
+    "Votre journée compte pour beaucoup de monde.",
+    "La douceur n’empêche pas l’efficacité, au contraire.",
+    "Respirez l’air du matin, la tournée peut commencer.",
+    "Chaque porte ouverte est une confiance renouvelée.",
+    "Vous êtes attendue, et ça, c’est précieux.",
+    "La fin de tournée se savoure, préparez-la bien.",
+    "Votre sourire du matin donne le ton de la journée.",
+    "Allez, belle tournée : on est avec vous."
   ];
 
   function emptyState() {
@@ -335,7 +396,7 @@
     if (elDate) elDate.textContent = otherTab
       ? JOUR_NAMES[d.getDay()] + " " + d.getDate() + " " + MONTHS_FR[d.getMonth()]
       : JOUR_NAMES[d.getDay()] + " " + d.getDate() + " " + MONTHS_FR[d.getMonth()] + " " + d.getFullYear();
-    if (elQuote) elQuote.textContent = DAY_QUOTES[dayOfYear(d) % DAY_QUOTES.length];
+    if (elQuote) elQuote.textContent = DAY_QUOTES[Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000) % DAY_QUOTES.length];
     var kind = viewDayKind();
     if (elHint && kind === "today") {
       elHint.hidden = true;
@@ -10116,7 +10177,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.73-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.74-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -10604,24 +10665,11 @@
   }
 
   function renderPresence() {
+    /* Présences non affichées sous « Bonjour » + citation : doublon avec le bouton « Qui est là ».
+       Les données de présence restent collectées (touchPresence) pour « Qui est là ». */
     ensureTx();
     if (!state.presence) state.presence = {};
     if (scrubHiddenPresence() && unlocked && key) persist(false);
-    var names = Object.keys(state.presence).filter(function (n) {
-      return n && !isHiddenPresence(n) && (state.presence[n] || 0) > 0;
-    }).sort(function (a, b) {
-      return (state.presence[b] || 0) - (state.presence[a] || 0);
-    });
-    var text = names.length ? names.map(function (n) {
-      return n + " · " + formatLastSeen(state.presence[n]);
-    }).join(" · ") : "";
-    ["home-presence"].forEach(function (id) {
-      var el = $(id);
-      if (!el) return;
-      if (!text) { el.hidden = true; el.textContent = ""; return; }
-      el.hidden = false;
-      el.textContent = text;
-    });
   }
 
   function isMsgGone(m) {

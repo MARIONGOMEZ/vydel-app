@@ -60,6 +60,7 @@
     st.textContent =
       ".amel-bar,.a2-bar{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 2px}" +
       ".amel-btn,.a2-btn{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:5px;background:#fff;border:1.5px solid #2c7a73;color:#1f5c56;border-radius:999px;min-height:40px;height:40px;padding:5px 11px;font-weight:800;cursor:pointer;font:inherit;font-size:14px;line-height:1.15;white-space:nowrap}" +
+      ".amel-bar .amel-btn,.a2-bar .a2-btn{flex:1 1 0;min-width:0;padding-left:6px;padding-right:6px}" +
       ".amel-btn.on{background:#2c7a73;color:#fff}" +
       ".amel-bubble{display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:19px;border-radius:999px;background:#d64545;color:#fff;font-size:11px;font-weight:800;padding:0 5px;vertical-align:middle}" +
       ".amel-btn.on .amel-bubble{background:#fff;color:#a33b3b}" +

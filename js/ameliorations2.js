@@ -281,7 +281,7 @@
   /* 8. Modèles de transmission */
   var TEMPLATES = ["Pansement fait.", "Injection faite.", "Tension relevée :", "Prise de sang faite.", "Patient vu, tout va bien.", "À revoir demain :"];
   function ensureTemplates() {
-    ["tx-today", "tx-rapide-text", "f-tx"].forEach(function (id) {
+    ["tx-rapide-text", "f-tx"].forEach(function (id) {
       var ta = document.getElementById(id);
       if (!ta || ta.getAttribute("data-a2-tpl")) return;
       ta.setAttribute("data-a2-tpl", "1");

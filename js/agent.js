@@ -21,7 +21,7 @@
     { q: "Une ordonnance se termine",
       a: "Le bouton 📄 de la tournée ouvre l'écran Ordonnances, trié par urgence : expirées, à renouveler sous 7 jours, bientôt (8 à 14 jours), sans date de fin, manquantes, à jour. « Voir » affiche la photo, « Fiche › » ouvre l'onglet Ordo du patient." },
     { q: "Dicter une transmission",
-      a: "Dans Transmissions ou en transmission rapide, touchez « 🎤 Dicter transmission », parlez, puis relisez et corrigez le texte avant de toucher Envoyer. Rien ne part tout seul dans le cabinet. Attention : la reconnaissance vocale est celle du navigateur ou du téléphone ; selon l’appareil, l’audio dicté peut être traité par ce fournisseur, hors de Vydel. Pour une information très sensible, tapez au clavier. Si la dictée directe est bloquée sur votre iPhone, le bouton place le curseur dans le champ : utilisez alors le micro du clavier." },
+      a: "En transmission rapide, sur la carte du patient, touchez « 🎤 Dicter transmission », parlez, puis relisez et corrigez le texte avant de toucher Envoyer. Rien ne part tout seul dans le cabinet. Attention : la reconnaissance vocale est celle du navigateur ou du téléphone ; selon l’appareil, l’audio dicté peut être traité par ce fournisseur, hors de Vydel. Pour une information très sensible, tapez au clavier. Si la dictée directe est bloquée sur votre iPhone, le bouton place le curseur dans le champ : utilisez alors le micro du clavier." },
     { q: "Ajouter un patient",
       a: "Sur la Tournée, touchez le bouton rond « + » en bas à droite, puis renseignez prénom, nom et jours de passage. L'ordre de la tournée suit les heures : pour déplacer un patient, changez l'heure dans sa fiche." },
     { q: "Rejoindre le cabinet sur un 2e téléphone",
@@ -355,10 +355,9 @@
       injectCss();
       if (!btn.isConnected) document.body.appendChild(btn);
       if (!panel.isConnected) document.body.appendChild(panel);
-      addDicter("tx-today", "#pane-transmissions .tx-composer-bar", "#btn-tx-send");
       addDicter("tx-rapide-text", "#modal-tx-rapide .sheet", "#modal-tx-rapide .row-btns");
       window.__vydelAgentReady = !!document.getElementById("btn-agent") &&
-        !!document.getElementById("btn-dicter-tx-today");
+        !!document.getElementById("btn-dicter-tx-rapide-text");
       return window.__vydelAgentReady;
     } catch (e) {
       try { console.warn("[Vydel agent] injection à réessayer", e); } catch (e2) {}
@@ -386,7 +385,7 @@
     var moTimer = null;
     new MutationObserver(function () {
       if (document.getElementById("btn-agent") &&
-          document.getElementById("btn-dicter-tx-today")) return;
+          document.getElementById("btn-dicter-tx-rapide-text")) return;
       clearTimeout(moTimer);
       moTimer = setTimeout(ensure, 250);
     }).observe(document.documentElement, { childList: true, subtree: true });

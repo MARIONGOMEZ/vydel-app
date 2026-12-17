@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.82-app";
+  var APP_VER = "1.99.83-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -214,7 +214,7 @@
   ];
 
   function emptyState() {
-    return { patients: [], done: {}, deleted: {}, transmissions: {}, patientTx: {}, invites: [], planning: {}, history: {}, messages: [], feedback: [], presence: {}, blocked: {}, roster: [] };
+    return { patients: [], done: {}, deleted: {}, transmissions: {}, patientTx: {}, invites: [], planning: {}, peopleColors: {}, history: {}, messages: [], feedback: [], presence: {}, blocked: {}, roster: [] };
   }
 
   /* vydel-app : essai gratuit de 14 jours daté de la création du cabinet (state.trial = { start, end, days }).
@@ -476,6 +476,7 @@
     if (!state.patientTx) state.patientTx = {};
     if (!state.invites) state.invites = [];
     if (!state.planning) state.planning = {};
+    if (!state.peopleColors) state.peopleColors = {};
     if (!state.history) state.history = {};
     if (!state.messages) state.messages = [];
     if (!state.feedback) state.feedback = [];
@@ -729,7 +730,7 @@
       var rec = s.done[id] || {};
       return id + ":" + String(rec.t || 0) + ":" + String(rec.d || "");
     });
-    return ids.join(",") + "|" + done.join(",") + "|" + JSON.stringify(s.deleted || {}) + "|" + JSON.stringify(s.transmissions || {}) + "|" + JSON.stringify(s.patientTx || {}) + "|" + JSON.stringify(s.planning || {}) + "|" + JSON.stringify(s.history || {}) + "|" + JSON.stringify(s.messages || []) + "|" + JSON.stringify(s.feedback || []) + "|" + JSON.stringify(s.presence || {}) + "|" + JSON.stringify(s.blocked || {}) + "|" + JSON.stringify(s.secu || {}) + "|" + JSON.stringify(s.trials || {}) + "|" + JSON.stringify(s.trial || {}) + "|" + (s.trialIssuer ? s.trialIssuer.kid + ":" + ((s.trialIssuer.chain || []).length) : "");
+    return ids.join(",") + "|" + done.join(",") + "|" + JSON.stringify(s.deleted || {}) + "|" + JSON.stringify(s.transmissions || {}) + "|" + JSON.stringify(s.patientTx || {}) + "|" + JSON.stringify(s.planning || {}) + "|" + JSON.stringify(s.peopleColors || {}) + "|" + JSON.stringify(s.history || {}) + "|" + JSON.stringify(s.messages || []) + "|" + JSON.stringify(s.feedback || []) + "|" + JSON.stringify(s.presence || {}) + "|" + JSON.stringify(s.blocked || {}) + "|" + JSON.stringify(s.secu || {}) + "|" + JSON.stringify(s.trials || {}) + "|" + JSON.stringify(s.trial || {}) + "|" + (s.trialIssuer ? s.trialIssuer.kid + ":" + ((s.trialIssuer.chain || []).length) : "");
   }
 
   function scheduleMqttFlush() {
@@ -2024,6 +2025,7 @@
     if (!s.patientTx) s.patientTx = {};
     if (!s.invites) s.invites = [];
     if (!s.planning) s.planning = {};
+    if (!s.peopleColors) s.peopleColors = {};
     if (!s.history) s.history = {};
     if (!s.messages) s.messages = [];
     if (!s.presence) s.presence = {};
@@ -4768,12 +4770,12 @@
       var peopleMap = {};
       (state.roster || []).forEach(function (r) {
         if (!r || !r.name || isHiddenPresence(r.name)) return;
-        peopleMap[foldName(r.name)] = { name: String(r.name), role: r.role || "", lastSeen: (state.presence && state.presence[r.name]) || 0 };
+        peopleMap[foldName(r.name)] = { name: String(r.name), role: r.role || "", color: planColor(r.name).strong, lastSeen: (state.presence && state.presence[r.name]) || 0 };
       });
       Object.keys(state.presence || {}).forEach(function (n) {
         if (!n || isHiddenPresence(n)) return;
         var k = foldName(n);
-        if (!peopleMap[k]) peopleMap[k] = { name: n, role: "", lastSeen: state.presence[n] || 0 };
+        if (!peopleMap[k]) peopleMap[k] = { name: n, role: "", color: planColor(n).strong, lastSeen: state.presence[n] || 0 };
         else peopleMap[k].lastSeen = Math.max(peopleMap[k].lastSeen || 0, state.presence[n] || 0);
       });
       var sync = { k: "ok", n: 0 };
@@ -4788,6 +4790,15 @@
         txAll: txAll.slice(0, 200), txRecent: txAll.slice(0, 20),
         txByPatient: txByPatient, historyByPatient: historyByPatient,
         people: Object.keys(peopleMap).map(function (k) { return peopleMap[k]; }),
+        peopleColors: (function () {
+          var out = {};
+          planPeople().forEach(function (n) { out[foldName(n)] = planColor(n).strong; });
+          Object.keys(state.peopleColors || {}).forEach(function (k) {
+            var r = state.peopleColors[k];
+            if (r && r.name && !out[foldName(r.name)]) out[foldName(r.name)] = planColor(r.name).strong;
+          });
+          return out;
+        })(),
         sync: sync
       };
     } catch (e) { return { unlocked: false }; }
@@ -8558,6 +8569,31 @@
     return { text: String(w.text || "").slice(0, 240), by: String(w.by || "").slice(0, 24), t: w.t };
   }
 
+
+  function mergePeopleColors(a, b) {
+    var out = {};
+    function consider(src) {
+      Object.keys(src || {}).forEach(function (k) {
+        var r = src[k];
+        if (!r || !r.name) return;
+        var key = foldName(r.name);
+        if (!key || key === "developpeur") return;
+        var color = String(r.color || "").toLowerCase();
+        if (color && !planPaletteEntry(color)) return;
+        var c = {
+          name: String(r.name).trim().slice(0, 24),
+          color: color,
+          t: Number(r.t) || 0,
+          by: String(r.by || "").slice(0, 24)
+        };
+        if (!out[key] || c.t >= out[key].t) out[key] = c;
+      });
+    }
+    consider(a);
+    consider(b);
+    return out;
+  }
+
   function mergeState(a, b) {
     var deleted = {};
     var da = a.deleted || {};
@@ -8591,6 +8627,7 @@
       patientTx: mergePatientTx(a.patientTx, b.patientTx),
       invites: mergeInvites(a.invites, b.invites),
       planning: mergePlanning(a.planning, b.planning),
+      peopleColors: mergePeopleColors(a.peopleColors, b.peopleColors),
       history: mergeHistory(a.history, b.history),
       messages: mergeMessages(a.messages, b.messages),
       feedback: mergeMessages(a.feedback, b.feedback),
@@ -9809,7 +9846,7 @@
     { tab: "transmissions", sel: "#tab-transmissions", title: "Transmissions", text: "Le relais du cabinet pour tout le monde. Pas un dossier médical, pas de diagnostic." },
     { tab: "transmissions", sel: "#tx-today-list", title: "Aujourd’hui", text: "Les transmissions du jour, par patient, et l’historique en dessous. Pour écrire : transmission rapide sur la carte du patient, ou dans sa fiche." },
     { tab: "planning", sel: "#tab-planning", title: "Planning", text: "Le mois du cabinet. Ça suit la date tout seul, rien à reset." },
-    { tab: "planning", sel: "#plan-grid", title: "Le calendrier", text: "Touchez un jour pour le sélectionner, puis touchez un prénom en haut pour assigner ce jour à cette personne : c’est enregistré et coloré tout de suite." },
+    { tab: "planning", sel: "#plan-grid", title: "Le calendrier", text: "Touchez un jour pour le sélectionner, puis touchez un prénom en haut pour assigner ce jour à cette personne : c’est enregistré et coloré tout de suite. Appui long sur un prénom : changer sa couleur (une couleur déjà prise par un autre associé ne peut pas être reprise)." },
     { tab: "messages", sel: "#tab-messages", title: "Messages", text: "Le fil entre associées. Stickers, vocaux. Pastille rouge = du neuf." },
     { tab: "messages", sel: "#msg-composer", title: "Écrire", text: "Un message, un sticker ou un vocal. Ce n’est pas le lieu des retours appli." },
     { tab: "tournee", sel: "#btn-menu", title: "Menu", text: "Prénom, Question SAV, sauvegarde. N’effacez pas les données du site dans Safari." }
@@ -10080,7 +10117,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.82-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.83-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -15017,26 +15054,142 @@
     }).map(function (f) { return byFold[f]; });
   }
 
-  function planColor(name) {
-    var known = {
-      marion: { bg: "#9fd5ca", strong: "#2c7a73" },
-      cedric: { bg: "#d3bce8", strong: "#7a4fa3" },
-      audrey: { bg: "#f4c48d", strong: "#c26d1b" },
-      julien: { bg: "#aecbeb", strong: "#2b6cb0" }
-    };
+  /* Couleurs des prénoms (planning + tournée). Palette fermée : texte
+     blanc lisible sur chaque couleur pleine, fond clair assorti pour
+     les cases du calendrier. Le choix d'un associé est synchronisé
+     dans state.peopleColors (clé = prénom replié, le plus récent
+     gagne ; color "" = retour à la couleur par défaut). */
+  var PLAN_PALETTE = [
+    { label: "Turquoise", strong: "#2c7a73", bg: "#9fd5ca" },
+    { label: "Violet", strong: "#7a4fa3", bg: "#d3bce8" },
+    { label: "Orange", strong: "#c26d1b", bg: "#f4c48d" },
+    { label: "Bleu", strong: "#2b6cb0", bg: "#aecbeb" },
+    { label: "Rose", strong: "#a33a5c", bg: "#f3b8c6" },
+    { label: "Vert", strong: "#4d7c3a", bg: "#b9dfae" },
+    { label: "Moutarde", strong: "#8a6d1d", bg: "#f6df8e" },
+    { label: "Indigo", strong: "#465fa3", bg: "#b8c7f0" },
+    { label: "Terracotta", strong: "#a0522d", bg: "#f0b9a5" },
+    { label: "Sarcelle", strong: "#2f6f6a", bg: "#a9d8d2" },
+    { label: "Cyan", strong: "#0e7490", bg: "#a5d8e6" },
+    { label: "Rouge", strong: "#b42318", bg: "#f5b5ae" },
+    { label: "Brun", strong: "#7c4a21", bg: "#e3c39a" },
+    { label: "Ardoise", strong: "#475569", bg: "#cbd5e1" }
+  ];
+
+  function planPaletteEntry(strong) {
+    var s = String(strong || "").toLowerCase();
+    for (var i = 0; i < PLAN_PALETTE.length; i++) {
+      if (PLAN_PALETTE[i].strong === s) return PLAN_PALETTE[i];
+    }
+    return null;
+  }
+
+  function planDefaultColor(name) {
+    var known = { marion: "#2c7a73", cedric: "#7a4fa3", audrey: "#c26d1b", julien: "#2b6cb0" };
     var f = foldName(name);
-    if (known[f]) return known[f];
-    var palette = [
-      { bg: "#f3b8c6", strong: "#a33a5c" },
-      { bg: "#b9dfae", strong: "#4d7c3a" },
-      { bg: "#f6df8e", strong: "#8a6d1d" },
-      { bg: "#b8c7f0", strong: "#465fa3" },
-      { bg: "#f0b9a5", strong: "#a0522d" },
-      { bg: "#a9d8d2", strong: "#2f6f6a" }
-    ];
+    if (known[f]) return planPaletteEntry(known[f]);
+    var palette = ["#a33a5c", "#4d7c3a", "#8a6d1d", "#465fa3", "#a0522d", "#2f6f6a"];
     var h = 0;
     for (var i = 0; i < f.length; i++) h = (h * 31 + f.charCodeAt(i)) >>> 0;
-    return palette[h % palette.length];
+    return planPaletteEntry(palette[h % palette.length]);
+  }
+
+  function planCustomColor(name) {
+    var rec = state && state.peopleColors && state.peopleColors[foldName(name)];
+    if (!rec || !rec.color) return null;
+    return planPaletteEntry(rec.color);
+  }
+
+  function planColor(name) {
+    return planCustomColor(name) || planDefaultColor(name);
+  }
+
+  /* Couleurs effectivement utilisées par les autres associés :
+     strong -> prénom. Sert à interdire de reprendre une couleur prise. */
+  function planTakenColors(exceptName) {
+    var taken = {};
+    planPeople().forEach(function (name) {
+      if (foldName(name) === foldName(exceptName)) return;
+      taken[planColor(name).strong] = name;
+    });
+    return taken;
+  }
+
+  function setPlanColor(name, strong) {
+    ensureTx();
+    if (!state.peopleColors) state.peopleColors = {};
+    state.peopleColors[foldName(name)] = {
+      name: String(name || "").trim().slice(0, 24),
+      color: strong || "",
+      t: Date.now(),
+      by: String(localDisplayName() || "").slice(0, 24)
+    };
+    closePlanColor();
+    renderPlanning();
+    render();
+    persist(true);
+    toast(strong
+      ? ("Couleur de " + name + " changée pour tout le cabinet.")
+      : (name + " retrouve sa couleur par défaut."));
+  }
+
+  var planColorName = "";
+
+  function openPlanColor(name) {
+    planColorName = name;
+    var title = $("plan-color-title");
+    if (title) title.textContent = "Couleur de " + name;
+    var box = $("plan-color-grid");
+    if (!box) return;
+    box.innerHTML = "";
+    var current = planColor(name).strong;
+    var taken = planTakenColors(name);
+    PLAN_PALETTE.forEach(function (entry) {
+      var holder = taken[entry.strong] || "";
+      var isCurrent = entry.strong === current;
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "plan-color-choice" + (isCurrent ? " on" : "");
+      b.style.background = entry.strong;
+      b.disabled = !!holder || isCurrent;
+      b.setAttribute("aria-pressed", isCurrent ? "true" : "false");
+      b.setAttribute("aria-label", holder
+        ? (entry.label + ", déjà utilisée par " + holder)
+        : isCurrent ? (entry.label + ", couleur actuelle de " + name)
+        : ("Choisir " + entry.label + " pour " + name));
+      b.textContent = (isCurrent ? "✓ " : "") + entry.label +
+        (holder ? (" · " + holder) : isCurrent ? " · actuelle" : "");
+      b.addEventListener("click", function () {
+        /* Revérifier au toucher : une synchro a pu prendre la couleur. */
+        var holderNow = planTakenColors(name)[entry.strong];
+        if (holderNow) {
+          toast(entry.label + " vient d’être prise par " + holderNow + ".");
+          openPlanColor(name);
+          return;
+        }
+        setPlanColor(name, entry.strong);
+      });
+      box.appendChild(b);
+    });
+    var def = planDefaultColor(name);
+    var defBtn = $("btn-plan-color-default");
+    if (defBtn) {
+      var defHolder = taken[def.strong] || "";
+      var hasCustom = !!planCustomColor(name);
+      defBtn.disabled = !hasCustom || !!defHolder;
+      defBtn.textContent = !hasCustom
+        ? ("Couleur par défaut déjà utilisée (" + def.label + ")")
+        : defHolder
+          ? ("Couleur par défaut (" + def.label + ") prise par " + defHolder)
+          : ("Revenir à la couleur par défaut (" + def.label + ")");
+      defBtn.style.background = def.strong;
+    }
+    if ($("modal-plan-color")) $("modal-plan-color").hidden = false;
+  }
+
+  function closePlanColor() {
+    planColorName = "";
+    if ($("modal-plan-color")) $("modal-plan-color").hidden = true;
   }
 
   function planDayCounts(iso, actifs) {
@@ -15081,9 +15234,30 @@
       b.setAttribute("aria-pressed", on ? "true" : "false");
       b.setAttribute("aria-label", isClear
         ? "Effacer la personne assignée au jour sélectionné"
-        : "Assigner le jour sélectionné à " + name);
+        : "Assigner le jour sélectionné à " + name + ". Appui long : changer la couleur de " + name);
+      if (!isClear) b.title = "Appui long : changer la couleur de " + name;
       b.style.setProperty("--plan-color", isClear ? "#5b7772" : planColor(name).strong);
+      var longTimer = null;
+      var longFiredAt = 0;
+      if (!isClear) {
+        var cancelLong = function () {
+          if (longTimer) { clearTimeout(longTimer); longTimer = null; }
+        };
+        b.addEventListener("pointerdown", function () {
+          cancelLong();
+          longTimer = setTimeout(function () {
+            longTimer = null;
+            longFiredAt = Date.now();
+            openPlanColor(name);
+          }, 550);
+        });
+        b.addEventListener("pointerup", cancelLong);
+        b.addEventListener("pointerleave", cancelLong);
+        b.addEventListener("pointercancel", cancelLong);
+        b.addEventListener("contextmenu", function (ev) { ev.preventDefault(); });
+      }
       b.addEventListener("click", function () {
+        if (longFiredAt && Date.now() - longFiredAt < 800) return;
         if (!planSelectedIso) return;
         assignPlanDay(planSelectedIso, isClear ? "" : name);
       });
@@ -15241,6 +15415,17 @@
     assignPlanDay(iso, name);
   }
 
+  if ($("btn-plan-color-default")) $("btn-plan-color-default").addEventListener("click", function () {
+    if (!planColorName) return;
+    var holder = planTakenColors(planColorName)[planDefaultColor(planColorName).strong];
+    if (holder) {
+      toast("Couleur par défaut prise par " + holder + " pour l’instant.");
+      openPlanColor(planColorName);
+      return;
+    }
+    setPlanColor(planColorName, "");
+  });
+  if ($("btn-plan-color-cancel")) $("btn-plan-color-cancel").addEventListener("click", closePlanColor);
   if ($("btn-plan-prev")) $("btn-plan-prev").addEventListener("click", function () {
     planMonth -= 1;
     if (planMonth < 0) { planMonth = 11; planYear -= 1; }

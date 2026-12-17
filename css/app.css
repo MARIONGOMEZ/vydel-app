@@ -1181,6 +1181,47 @@ textarea#tx-today:focus {
 }
 .plan-filter.on::before { content: "✓ "; }
 .plan-hint { margin: 0 0 8px; color: #5b7772; font-size: 12.5px; font-weight: 700; }
+.plan-filter { touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.plan-color-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+.plan-color-choice {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 52px;
+  padding: 10px 8px;
+  border: 2px solid transparent;
+  border-radius: 16px;
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.15;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.plan-color-choice.on { box-shadow: inset 0 0 0 2px #fff, 0 0 0 3px #173b37; }
+.plan-color-choice:disabled { opacity: .45; cursor: default; }
+.plan-color-choice.on:disabled { opacity: 1; }
+.plan-color-default {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  margin: 0 0 10px;
+  padding: 10px 8px;
+  border: 2px solid transparent;
+  border-radius: 16px;
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.plan-color-default:disabled { opacity: .45; cursor: default; }
 .plan-filter:disabled { opacity: .45; }
 .plan-weekdays,
 .plan-grid {

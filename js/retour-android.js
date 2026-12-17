@@ -48,6 +48,7 @@
     ["modal-tx-rapide", function () { return click("tx-rapide-cancel") || hide("modal-tx-rapide"); }],
     ["modal-releve", function () { return hide("modal-releve"); }],
     ["modal-map", function () { return click("btn-close-map") || hide("modal-map"); }],
+    ["modal-plan-color", function () { return hide("modal-plan-color"); }],
     ["modal-planning", function () { return hide("modal-planning"); }],
     ["modal-ordos", function () { return click("btn-ordos-close") || hide("modal-ordos"); }],
     ["modal-ph-view", function () {

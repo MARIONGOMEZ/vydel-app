@@ -16,7 +16,10 @@
   function act() { return window.__vydelActions || {}; }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function fold(s) { return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
+  var PEOPLE_COLORS = {};
   function colorOf(name) {
+    var custom = PEOPLE_COLORS[fold(name)];
+    if (custom) return custom;
     var known = { marion: "#2c7a73", cedric: "#7a4fa3", audrey: "#c26d1b", julien: "#2b6cb0" };
     var f = fold(name);
     if (known[f]) return known[f];
@@ -302,11 +305,14 @@
   /* 6. Code couleur : planning + semaine + présence */
   function colorize() {
     Array.prototype.forEach.call(document.querySelectorAll(".plan-who, .amel-day .who"), function (el) {
-      if (el.getAttribute("data-a2-c")) return;
-      var name = el.textContent.replace(/\s*\(remplaçant\)\s*/, "").trim();
+      var label = el.getAttribute("data-a2-name") || el.textContent;
+      var name = label.replace(/\s*\(remplaçant\)\s*/, "").trim();
       if (!name || name === "à définir") return;
-      el.setAttribute("data-a2-c", "1");
-      el.innerHTML = dot(name) + esc(el.textContent);
+      var color = colorOf(name);
+      if (el.getAttribute("data-a2-c") === color) return;
+      el.setAttribute("data-a2-name", label);
+      el.setAttribute("data-a2-c", color);
+      el.innerHTML = dot(name) + esc(label);
     });
   }
 
@@ -466,7 +472,7 @@
       box.setAttribute("aria-label", "Prénoms du cabinet : touchez un prénom pour enregistrer qui travaille ce jour");
       input.parentNode.insertBefore(box, input.nextSibling);
     }
-    var sig = people.map(function (p) { return p.name; }).join("|");
+    var sig = people.map(function (p) { return p.name + ":" + colorOf(p.name); }).join("|");
     if (box.getAttribute("data-sig") !== sig) {
       box.setAttribute("data-sig", sig);
       box.innerHTML = people.map(function (p) {
@@ -494,6 +500,7 @@
     try {
       injectCss();
       var s = snap();
+      PEOPLE_COLORS = (s && s.peopleColors) || {};
       ensureGlobalSearch();
       ensureBar(s);
       ensurePlanChips(s);

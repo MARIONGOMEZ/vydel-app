@@ -414,7 +414,7 @@
       box = document.createElement("div");
       box.id = "a2-plan-chips"; box.className = "a2-plan-chips";
       box.setAttribute("role", "group");
-      box.setAttribute("aria-label", "Prénoms du cabinet : touchez un prénom pour remplir le planning");
+      box.setAttribute("aria-label", "Prénoms du cabinet : touchez un prénom pour enregistrer qui travaille ce jour");
       input.parentNode.insertBefore(box, input.nextSibling);
     }
     var sig = people.map(function (p) { return p.name; }).join("|");
@@ -428,7 +428,8 @@
           input.value = b.getAttribute("data-name") || "";
           input.dispatchEvent(new Event("input", { bubbles: true }));
           if (input.blur) input.blur();
-          ensurePlanChips(snap());
+          var save = document.getElementById("btn-plan-save");
+          if (save) save.click();
         });
       });
     }

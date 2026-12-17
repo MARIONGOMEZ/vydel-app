@@ -2,6 +2,7 @@
 
 Copie publique de l’appli Vydel pour l’essai gratuit de 14 jours, servie sur https://app.vydel.fr/ (GitHub Pages, branche `main`, racine).
 
+- 1.99.65 : logo de l'agent corrigé d'après l'image validée : seringue verticale, grosse et ronde, contour turquoise, liquide bleu, grands yeux brillants, joues roses et sourire (au lieu du pictogramme fin incliné de la 1.99.64). Animations gardées : yeux qui clignent, sourire, mouvement pendant l'écoute. Rien d'autre ne change ; cette version relance aussi la mise à jour automatique sur les téléphones restés en 1.99.63/1.99.64.
 - 1.99.64 : Agent niveau 1. Bouton Agent (petite seringue animée : yeux qui clignent, sourire, mouvement pendant l'écoute) ouvrant une aide par écrit avec questions et réponses préparées dans l'appli (invitation remplaçant 10 minutes, alerte, ordonnance, dictée, 2e téléphone, mise à jour) : aucune donnée patient lue, aucun appel externe, aucun coût par question. Bouton « 🎤 Dicter transmission » près du champ Transmissions du jour et en transmission rapide : dictée sur le téléphone quand elle est disponible, sinon curseur dans le champ pour le micro du clavier iPhone ; texte à relire et corriger avant Envoyer, envoi et chiffrement inchangés. Fichier séparé js/agent.js.
 - 1.99.55 : tournée : le bouton « Transmission » de chaque carte patient porte le même logo que l'onglet Transmissions (📝) au lieu de la bulle de discussion. Rien d'autre ne change.
 - 1.99.63 : Transmissions : le texte « Transmission du jour » saisi dans la fiche patient (onglet « Transm. ») apparaît dans l’onglet Transmissions, avec son auteur ; les textes déjà saisis réapparaissent, avec la mention « Depuis la fiche » quand l’auteur n’est pas connu ; les alertes restent inchangées.
@@ -51,4 +52,4 @@ Copie publique de l’appli Vydel pour l’essai gratuit de 14 jours, servie sur
 
 Contact : contact@vydel.fr
 
-Version : 1.99.64-app. © 2026 Orva Labs.
+Version : 1.99.65-app. © 2026 Orva Labs.

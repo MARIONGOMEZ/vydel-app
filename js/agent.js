@@ -1,4 +1,4 @@
-/* Vydel — Agent niveau 1 (1.99.65).
+/* Vydel — Agent niveau 1 (1.99.66).
    Aide par écrit avec réponses préparées dans l'appli, et dictée de
    transmission sur le téléphone. Aucune donnée patient n'est lue par
    l'aide, aucun appel externe, aucun coût par question. La dictée écrit

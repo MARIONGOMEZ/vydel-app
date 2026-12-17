@@ -2590,7 +2590,7 @@ html:not(.tab-tournee) #ordo-banner { display: none !important; }
 .card.done-fold > .fait .mark { font-size: 1.1rem; }
 .card.done-fold > .fait .fait-by { display: none; }
 
-/* Agent niveau 1 (1.99.65) : bouton seringue, aide écrite, dictée. */
+/* Agent niveau 1 (1.99.66) : bouton seringue, aide écrite, dictée. */
 .agent-btn{position:fixed;right:16px;bottom:calc(132px + var(--safe-b,0px));z-index:31;width:74px;height:74px;border-radius:50%;background:#fff;border:2px solid var(--teal);box-shadow:var(--shadow);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;font:inherit;animation:agent-bob 2.4s ease-in-out infinite}
 .agent-btn span{font-size:11px;font-weight:800;color:var(--teal-d);margin-top:-3px;line-height:1}
 .agent-svg{width:40px;height:50px;flex:none}

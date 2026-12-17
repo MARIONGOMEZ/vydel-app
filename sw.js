@@ -1,25 +1,25 @@
 /* Vydel — cache de l’appli + veille du blob chiffré (aucun nom hors appareil). */
-const CACHE = "tournee-shell-1.99.65-app";
+const CACHE = "tournee-shell-1.99.66-app";
 const SHELL = [
   "./",
   "./index.html",
-  "./css/app.css?v=1.99.65-app",
+  "./css/app.css?v=1.99.66-app",
   "./css/leaflet.css",
-  "./css/leaflet.css?v=1.99.65-app",
+  "./css/leaflet.css?v=1.99.66-app",
   "./js/app.js",
-  "./js/app.js?v=1.99.65-app",
+  "./js/app.js?v=1.99.66-app",
   "./js/photo-sync.js",
-  "./js/photo-sync.js?v=1.99.65-app",
+  "./js/photo-sync.js?v=1.99.66-app",
   "./js/agent.js",
-  "./js/agent.js?v=1.99.65-app",
+  "./js/agent.js?v=1.99.66-app",
   "./js/import.js",
-  "./js/import.js?v=1.99.65-app",
+  "./js/import.js?v=1.99.66-app",
   "./js/leaflet.js",
-  "./js/leaflet.js?v=1.99.65-app",
+  "./js/leaflet.js?v=1.99.66-app",
   "./js/mqtt.min.js",
-  "./js/mqtt.min.js?v=1.99.65-app",
+  "./js/mqtt.min.js?v=1.99.66-app",
   "./js/mqtt-lite.js",
-  "./js/mqtt-lite.js?v=1.99.65-app",
+  "./js/mqtt-lite.js?v=1.99.66-app",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
@@ -41,7 +41,10 @@ self.addEventListener("install", (event) => {
     try {
       const cache = await caches.open(CACHE);
       for (const u of SHELL) {
-        try { await cache.add(u); } catch (e) {}
+        /* 1.99.66 : cache "reload" — GitHub Pages envoie un cache HTTP de
+           10 minutes ; sans cela, le nouveau cache pouvait ranger une
+           ancienne page récupérée dans le cache HTTP du téléphone. */
+        try { await cache.add(new Request(u, { cache: "reload" })); } catch (e) {}
       }
     } catch (e) {}
     await self.skipWaiting();
@@ -105,7 +108,7 @@ self.addEventListener("activate", (event) => {
                     body: "Nouvelle version installée — touchez pour l'ouvrir",
                     icon: "./icons/icon-192.png",
                     badge: "./icons/icon-192.png",
-                    tag: "vydel-update-1.99.65-app",
+                    tag: "vydel-update-1.99.66-app",
                     renotify: false,
                     data: { k: "", tab: "tournee" }
                   });
@@ -133,7 +136,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(fetch(req, { cache: "no-store" }));
     return;
   }
-  const isDoc = req.mode === "navigate" || url.pathname.endsWith(".html") || url.pathname.endsWith("/") || url.pathname === "" || url.pathname.endsWith("/js/app.js") || url.pathname.endsWith("/js/import.js") || url.pathname.endsWith("/sw.js") || url.pathname.endsWith("/css/app.css");
+  const isDoc = req.mode === "navigate" || url.pathname.endsWith(".html") || url.pathname.endsWith("/") || url.pathname === "" || url.pathname.endsWith("/js/app.js") || url.pathname.endsWith("/js/import.js") || url.pathname.endsWith("/js/agent.js") || url.pathname.endsWith("/js/photo-sync.js") || url.pathname.endsWith("/sw.js") || url.pathname.endsWith("/css/app.css");
   /* 1.99.43 : la page et ses scripts ne doivent jamais venir d'un cache HTTP
      périmé — on va au réseau à chaque fois, avec repli sur le cache de
      l'appli si le réseau est coupé (hors-ligne). Les autres fichiers
@@ -213,6 +216,11 @@ function tabForNotif(data) {
   return TAB_FOR_K[String(d.k || "")] || "tournee";
 }
 self.addEventListener("push", (event) => {
+  /* 1.99.66 : une notification réveille le service worker même appli
+     fermée — on en profite pour demander au navigateur de vérifier
+     s'il existe un service worker plus récent. Il s'installera tout
+     seul (skipWaiting + claim) et rechargera les pages ouvertes. */
+  try { event.waitUntil(self.registration.update().catch(() => {})); } catch (e) {}
   let k = "";
   try { k = (event.data && event.data.json() || {}).k || ""; } catch (e) {}
   const body = PUSH_TEXT[k] || "Du nouveau dans ton cabinet";

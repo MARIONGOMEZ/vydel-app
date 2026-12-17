@@ -2,6 +2,7 @@
 
 Copie publique de l’appli Vydel pour l’essai gratuit de 14 jours, servie sur https://app.vydel.fr/ (GitHub Pages, branche `main`, racine).
 
+- 1.99.66 : mise à jour automatique durcie, aucun changement visible. Au moindre réveil de l'appli (retour au premier plan, focus, retour du réseau, notification reçue ou touchée), le téléphone revérifie immédiatement s'il existe une version plus récente et l'installe tout seul, sans manipulation. Le pré-cache du service worker contourne le cache HTTP de 10 minutes de GitHub Pages (cache: reload) pour ne jamais ranger une ancienne page dans le nouveau cache, et les scripts de l'appli (agent, photo-sync, import) sont servis réseau-d'abord comme la page. Rappel honnête : une appli fermée ou suspendue par iOS ne peut pas se mettre à jour pendant son sommeil ; elle le fait dès sa prochaine ouverture, comme pour les versions précédentes.
 - 1.99.65 : logo de l'agent corrigé d'après l'image validée : seringue verticale, grosse et ronde, contour turquoise, liquide bleu, grands yeux brillants, joues roses et sourire (au lieu du pictogramme fin incliné de la 1.99.64). Animations gardées : yeux qui clignent, sourire, mouvement pendant l'écoute. Rien d'autre ne change ; cette version relance aussi la mise à jour automatique sur les téléphones restés en 1.99.63/1.99.64.
 - 1.99.64 : Agent niveau 1. Bouton Agent (petite seringue animée : yeux qui clignent, sourire, mouvement pendant l'écoute) ouvrant une aide par écrit avec questions et réponses préparées dans l'appli (invitation remplaçant 10 minutes, alerte, ordonnance, dictée, 2e téléphone, mise à jour) : aucune donnée patient lue, aucun appel externe, aucun coût par question. Bouton « 🎤 Dicter transmission » près du champ Transmissions du jour et en transmission rapide : dictée sur le téléphone quand elle est disponible, sinon curseur dans le champ pour le micro du clavier iPhone ; texte à relire et corriger avant Envoyer, envoi et chiffrement inchangés. Fichier séparé js/agent.js.
 - 1.99.55 : tournée : le bouton « Transmission » de chaque carte patient porte le même logo que l'onglet Transmissions (📝) au lieu de la bulle de discussion. Rien d'autre ne change.
@@ -52,4 +53,4 @@ Copie publique de l’appli Vydel pour l’essai gratuit de 14 jours, servie sur
 
 Contact : contact@vydel.fr
 
-Version : 1.99.65-app. © 2026 Orva Labs.
+Version : 1.99.66-app. © 2026 Orva Labs.

@@ -1,4 +1,4 @@
-/* Vydel — Agent niveau 1 (1.99.64).
+/* Vydel — Agent niveau 1 (1.99.65).
    Aide par écrit avec réponses préparées dans l'appli, et dictée de
    transmission sur le téléphone. Aucune donnée patient n'est lue par
    l'aide, aucun appel externe, aucun coût par question. La dictée écrit
@@ -30,19 +30,36 @@
   ];
 
   function seringue(cls) {
-    return '<svg class="agent-svg ' + (cls || "") + '" viewBox="0 0 100 100" aria-hidden="true" focusable="false">' +
-      '<g transform="rotate(35 50 50)">' +
-      '<rect x="38" y="18" width="24" height="46" rx="10" fill="#fff" stroke="#2c7a73" stroke-width="4"/>' +
-      '<rect x="41" y="42" width="18" height="19" rx="6" fill="#7fd1c4"/>' +
-      '<rect x="30" y="12" width="40" height="8" rx="4" fill="#2c7a73"/>' +
-      '<rect x="46" y="2" width="8" height="12" rx="3" fill="#1f5a55"/>' +
-      '<path d="M50 64 L50 84" stroke="#5c706e" stroke-width="4" stroke-linecap="round"/>' +
-      '<path d="M41 30h7M41 38h7" stroke="#c5ddd8" stroke-width="3" stroke-linecap="round"/></g>' +
-      '<circle class="agent-eye" cx="42" cy="46" r="4.5" fill="#1c2b2a"/>' +
-      '<circle class="agent-eye" cx="58" cy="46" r="4.5" fill="#1c2b2a"/>' +
-      '<path class="agent-smile" d="M42 57 Q50 64 58 57" fill="none" stroke="#1c2b2a" stroke-width="3.5" stroke-linecap="round"/>' +
-      '<circle cx="34" cy="55" r="4" fill="#f6c6c6" opacity=".8"/>' +
-      '<circle cx="66" cy="55" r="4" fill="#f6c6c6" opacity=".8"/></svg>';
+    /* Seringue redessinée d'après l'image validée par Fabien :
+       verticale, grosse et ronde, contour turquoise épais, liquide
+       bleu, grands yeux brillants, joues roses, sourire. */
+    return '<svg class="agent-svg ' + (cls || "") + '" viewBox="0 0 100 124" aria-hidden="true" focusable="false">' +
+      /* aiguille courte */
+      '<rect x="46" y="108" width="8" height="14" rx="4" fill="#cfd8dc" stroke="#90a4ae" stroke-width="2.5"/>' +
+      /* embout */
+      '<path d="M38 96h24l-3 14a6 6 0 0 1-6 5h-6a6 6 0 0 1-6-5z" fill="#29b6d8" stroke="#0e9bbd" stroke-width="4" stroke-linejoin="round"/>' +
+      /* corps gros et rond */
+      '<path d="M28 34h44v52a16 16 0 0 1-16 16h-12a16 16 0 0 1-16-16z" fill="#fff" stroke="#0e9bbd" stroke-width="5" stroke-linejoin="round"/>' +
+      /* liquide bleu (bas du corps) */
+      '<path d="M31.5 58h37v28a12.5 12.5 0 0 1-12.5 12.5h-12A12.5 12.5 0 0 1 31.5 86z" fill="#29b6d8"/>' +
+      /* reflet */
+      '<rect x="35" y="40" width="6" height="52" rx="3" fill="#bdeef7" opacity=".85"/>' +
+      /* graduations */
+      '<path d="M58 74h8M60 82h6M60 90h6" stroke="#fff" stroke-width="3" stroke-linecap="round"/>' +
+      /* collerette large */
+      '<rect x="16" y="24" width="68" height="13" rx="6.5" fill="#fff" stroke="#0e9bbd" stroke-width="5"/>' +
+      /* tige du piston */
+      '<rect x="41" y="12" width="18" height="14" fill="#fff" stroke="#0e9bbd" stroke-width="4"/>' +
+      /* poussoir ovale turquoise */
+      '<rect x="30" y="2" width="40" height="13" rx="6.5" fill="#29b6d8" stroke="#0e9bbd" stroke-width="4"/>' +
+      '<rect x="36" y="5.5" width="20" height="4" rx="2" fill="#8fe3f2"/>' +
+      /* grands yeux brillants */
+      '<g class="agent-eye"><circle cx="41" cy="60" r="8" fill="#fff"/><circle cx="41" cy="60" r="6.2" fill="#263238"/><path d="M38.5 55.5l1.2 2.6 2.6 1.2-2.6 1.2-1.2 2.6-1.2-2.6-2.6-1.2 2.6-1.2z" fill="#fff"/></g>' +
+      '<g class="agent-eye"><circle cx="59" cy="60" r="8" fill="#fff"/><circle cx="59" cy="60" r="6.2" fill="#263238"/><path d="M56.5 55.5l1.2 2.6 2.6 1.2-2.6 1.2-1.2 2.6-1.2-2.6-2.6-1.2 2.6-1.2z" fill="#fff"/></g>' +
+      /* joues roses + sourire */
+      '<ellipse cx="34" cy="70" rx="4.5" ry="3" fill="#f8a5b8"/>' +
+      '<ellipse cx="66" cy="70" rx="4.5" ry="3" fill="#f8a5b8"/>' +
+      '<path class="agent-smile" d="M44 69 Q50 75.5 56 69" fill="none" stroke="#263238" stroke-width="3.2" stroke-linecap="round"/></svg>';
   }
 
   function el(html) {

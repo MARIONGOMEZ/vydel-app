@@ -31,6 +31,10 @@
      exactement le même comportement qu'un toucher manuel (brouillon fiche,
      confirmation annulée, etc.). */
   var CLOSERS = [
+    ["a2-guide", function () { var c = document.querySelector("#a2-guide-cancel"); if (c) { c.click(); return true; } return hide("a2-guide"); }],
+    ["a2-panel", function () { var x = document.querySelector("#a2-panel .a2-x"); if (x) { x.click(); return true; } return hide("a2-panel"); }],
+    ["amel-bilan", function () { return hide("amel-bilan"); }],
+    ["car-mode", function () { return click("btn-car-exit") || hide("car-mode"); }],
     ["modal-confirm", function () { return click("confirm-no"); }],
     ["agent-panel", function () {
       var x = document.querySelector("#agent-panel .agent-x");

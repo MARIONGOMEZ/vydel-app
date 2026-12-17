@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.87-app";
+  var APP_VER = "1.99.88-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -5081,7 +5081,18 @@
         e.stopPropagation();
         openTxRapide(p.id);
       });
-      if (telA) telA.parentNode.appendChild(rapide);
+      /* 1.99.88-app : patient fait/barré, carte repliée sur une ligne : la bulle
+         transmission rapide reste sur la ligne, visible et touchable, pour
+         enchaîner toutes les transmissions en fin de tournée sans rouvrir
+         chaque fiche (demande Marion). Même transmission rapide du patient,
+         raccourcis et dictée inchangés ; toucher le reste de la ligne
+         déplie toujours la carte. */
+      if (foldDone) {
+        rapide.classList.add("card-tx-rapide-done");
+        rapide.setAttribute("aria-label", "Transmission rapide — " + displayName(p));
+        rapide.title = "Transmission rapide — " + displayName(p);
+        card.appendChild(rapide);
+      } else if (telA) telA.parentNode.appendChild(rapide);
       else actions.appendChild(rapide);
       card.appendChild(main);
       card.appendChild(cb);
@@ -9828,7 +9839,7 @@
     { guide: true, tab: "tournee", title: "Les notifications", info: guideNotifInfo },
     { guide: true, tab: "tournee", title: "Le PIN", text: "Le PIN (6 chiffres) ouvre Vydel sur ce téléphone : choisissez-le et retenez-le. On le donne à une collègue en personne, jamais par message. PIN oublié : le code de récupération (Menu → Sécurité)." },
     { guide: true, tab: "tournee", sel: "#btn-menu", soft: true, title: "Inviter des collègues", text: "Menu → Personnes du cabinet → Créer une invitation. Une invitation par personne : envoyez-la, puis donnez le PIN en personne.\nSans réponse ? Touchez « Renvoyer » sur l’invitation : n’en créez pas une seconde pour la même personne.\nUne invitation en trop se retire avec « Révoquer ».\nRemplaçants : 2 au plus, invitations en attente comprises. Si l’appli refuse une 3ᵉ invitation, révoquez d’abord une invitation en attente.\nLa personne invitée ouvre son appli Vydel, touche « Rejoindre avec une invitation », colle le lien ou tape le code, puis le PIN." },
-    { guide: true, tab: "tournee", sel: "#list .card-tx-rapide", soft: true, title: "Transmission rapide", text: "L’icône bulle (Transmission rapide) sur la carte d’un patient : un mémo sur ce patient, visible par tout le cabinet dans Transmissions. Relais du passage, pas de diagnostic." },
+    { guide: true, tab: "tournee", sel: "#list .card-tx-rapide", soft: true, title: "Transmission rapide", text: "L’icône bulle (Transmission rapide) sur la carte d’un patient, même fait/barré en fin de tournée : un mémo sur ce patient, visible par tout le cabinet dans Transmissions. Relais du passage, pas de diagnostic." },
     { guide: true, tab: "tournee", sel: "#list .card-tx-rapide", soft: true, title: "Relevés", text: "Dans cette fenêtre, l’icône « Relevé » : choisissez tension, pouls, glycémie, poids, fréquence respiratoire ou saturation, puis tapez la valeur. Les relevés s’affichent par patient dans Transmissions, pour tout le cabinet. Valeurs brutes, sans interprétation. L’icône « Photo » joint une photo au mémo (elle peut montrer le patient) : elle reste dans le cabinet, protégée par sa clé, et s’efface au bout de 90 jours." }
   ];
   var tutoActFn = null;
@@ -10118,7 +10129,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.87-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.88-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -10372,7 +10383,7 @@
     if (wasRequired) setTimeout(maybeAskTuto, 500);
   }
 
-  /* 1.99.87-app : ouverture Messages en bas du fil, sur les derniers
+  /* 1.99.88-app : ouverture Messages en bas du fil, sur les derniers
      messages (demande Fabien). La page entière défile aussi
      (#screen-app en min-height, la liste grandit avec le contenu) :
      descendre seulement #msg-list laissait l'ouverture sur le
@@ -15485,7 +15496,7 @@
   }
   if ($("btn-plan-prev")) $("btn-plan-prev").addEventListener("click", function () { shiftPlanMonth(-1); });
   if ($("btn-plan-next")) $("btn-plan-next").addEventListener("click", function () { shiftPlanMonth(1); });
-  /* 1.99.87-app : swipe sur le calendrier du planning, comme le calendrier du
+  /* 1.99.88-app : swipe sur le calendrier du planning, comme le calendrier du
      téléphone. Glisser de droite à gauche = mois suivant (décembre -> janvier),
      de gauche à droite = mois précédent. Seuil net pour ne pas confondre avec
      un tap sur un jour ; le clic qui suit un vrai swipe est neutralisé, donc

@@ -29,8 +29,11 @@
     if (document.getElementById("a2-css")) return;
     var st = document.createElement("style"); st.id = "a2-css";
     st.textContent =
-      ".a2-bar{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 2px}" +
-      ".a2-btn{background:#fff;border:1.5px solid #2c7a73;color:#1f5c56;border-radius:999px;min-height:38px;padding:5px 11px;font-weight:800;cursor:pointer;font:inherit;font-size:14px;line-height:1.15}" +
+      ".amel-bar,.a2-bar{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 2px}" +
+      ".amel-btn,.a2-btn{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:5px;background:#fff;border:1.5px solid #2c7a73;color:#1f5c56;border-radius:999px;min-height:40px;height:40px;padding:5px 11px;font-weight:800;cursor:pointer;font:inherit;font-size:14px;line-height:1.15;white-space:nowrap}" +
+      ".a2-plan-chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 2px}" +
+      ".a2-plan-chip{box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;background:#fff;border:1.5px solid #2c7a73;color:#1f5c56;border-radius:999px;min-height:44px;padding:8px 14px;font-weight:800;cursor:pointer;font:inherit;font-size:15px;line-height:1.15}" +
+      ".a2-plan-chip.on{background:#2c7a73;color:#fff}" +
       ".a2-note{background:#fff8ec;border:1.5px solid #e8a33d;border-radius:16px;padding:10px 12px;margin:8px 0;color:#5c4300}" +
       ".a2-note b{color:#9a5b00}.a2-note button{margin-left:8px}" +
       ".a2-oubli{background:#fdecec;border:1.5px solid #d64545;border-radius:16px;padding:10px 12px;margin:8px 0;color:#7a1f1f}" +
@@ -383,11 +386,62 @@
     if (box.getAttribute("data-k") !== key) { box.innerHTML = html; box.setAttribute("data-k", key); }
   }
 
+  /* Planning : prénoms du cabinet à toucher (un tap remplit le champ
+     du jour choisi) ; la saisie libre reste possible en complément.
+     Prénoms lus dans les données du cabinet (roster + présence,
+     « Développeur » déjà exclu de l'instantané) : personne inventée. */
+  function ensurePlanChips(s) {
+    var input = document.getElementById("plan-name");
+    if (!input || !input.parentNode || !s || !s.unlocked) return;
+    var seen = {}, people = [];
+    (s.people || []).forEach(function (p) {
+      var name = p && p.name ? String(p.name).trim() : "";
+      if (!name || seen[fold(name)]) return;
+      seen[fold(name)] = 1;
+      people.push({ name: name, admin: p.role === "admin" });
+    });
+    people.sort(function (a, b) {
+      if (a.admin !== b.admin) return a.admin ? -1 : 1;
+      return a.name.localeCompare(b.name, "fr");
+    });
+    var box = document.getElementById("a2-plan-chips");
+    if (!people.length) { if (box) box.remove(); return; }
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "a2-plan-chips"; box.className = "a2-plan-chips";
+      box.setAttribute("role", "group");
+      box.setAttribute("aria-label", "Prénoms du cabinet : touchez un prénom pour remplir le planning");
+      input.parentNode.insertBefore(box, input.nextSibling);
+    }
+    var sig = people.map(function (p) { return p.name; }).join("|");
+    if (box.getAttribute("data-sig") !== sig) {
+      box.setAttribute("data-sig", sig);
+      box.innerHTML = people.map(function (p) {
+        return '<button type="button" class="a2-plan-chip" data-name="' + esc(p.name) + '" aria-pressed="false">' + dot(p.name) + esc(p.name) + "</button>";
+      }).join("");
+      Array.prototype.forEach.call(box.querySelectorAll(".a2-plan-chip"), function (b) {
+        b.addEventListener("click", function () {
+          input.value = b.getAttribute("data-name") || "";
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          if (input.blur) input.blur();
+          ensurePlanChips(snap());
+        });
+      });
+    }
+    var cur = fold(input.value.trim());
+    Array.prototype.forEach.call(box.querySelectorAll(".a2-plan-chip"), function (b) {
+      var on = fold(b.getAttribute("data-name") || "") === cur && cur !== "";
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+
   function refresh() {
     try {
       injectCss();
       var s = snap();
       ensureBar(s);
+      ensurePlanChips(s);
       ensureTemplates();
       colorize();
       ensureCar(s);

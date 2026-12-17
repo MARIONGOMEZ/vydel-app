@@ -9,15 +9,15 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Vydel">
   <meta name="description" content="Checklist Vydel pour IDEL. Pas un dossier médical.">
-  <meta name="tournee-version" content="1.99.77-app">
+  <meta name="tournee-version" content="1.99.78-app">
   <!-- Vydel v1 -->
   <title>Vydel</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="manifest" href="./manifest.json">
-  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png?v=1.99.77-app">
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=1.99.77-app">
-  <link rel="stylesheet" href="./css/leaflet.css?v=1.99.77-app">
-  <link rel="stylesheet" href="./css/app.css?v=1.99.77-app">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png?v=1.99.78-app">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=1.99.78-app">
+  <link rel="stylesheet" href="./css/leaflet.css?v=1.99.78-app">
+  <link rel="stylesheet" href="./css/app.css?v=1.99.78-app">
   <style id="agent-critical-css">.agent-btn{position:fixed;right:16px;bottom:calc(132px + env(safe-area-inset-bottom,0px));z-index:46;width:74px;height:74px;border-radius:50%;background:#fff;border:2px solid #2c7a73;box-shadow:0 12px 28px rgba(44,122,115,.25);display:flex;flex-direction:column;align-items:center;justify-content:center;font:inherit;cursor:pointer}.agent-btn span{font-size:11px;font-weight:800;color:#1f5c56}.agent-dicter{background:#fff;border:2px solid #2c7a73;color:#1f5c56;border-radius:16px;min-height:48px;padding:10px 14px;font-weight:800;cursor:pointer}</style>
 </head>
 <body>
@@ -26,7 +26,7 @@
     <!-- CGU -->
     <section id="screen-cgu" class="screen" hidden>
       <div class="form-screen cgu-screen">
-        <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.77-app" alt="">
+        <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.78-app" alt="">
         <h1>Conditions d’utilisation</h1>
         <div class="cgu-body">
           <p>Vydel est une <strong>checklist de passages</strong> et un outil de relais entre les membres d’un même cabinet d’IDEL. Ce n’est <strong>pas un dossier médical</strong> ni un dossier de soins : il ne remplace ni le dossier du patient, ni le suivi par le médecin. Vydel ne pose aucun diagnostic et n’interprète aucune valeur.</p>
@@ -37,17 +37,18 @@
           <p>L’utilisateur reste seul responsable du respect du secret médical et de ses obligations professionnelles. L’éditeur ne saurait être tenu responsable des dommages indirects liés à l’utilisation de l’application.</p>
           <h2 class="cgu-h" id="cgu-chiffrement">Chiffrement de vos données</h2>
           <ul class="cgu-list">
-            <li><strong>Chiffré sur le téléphone, avant tout envoi.</strong> Le chiffrement utilisé, AES-GCM 256 bits, est un standard reconnu, du niveau de celui des banques.</li>
+            <li><strong>Chiffré sur le téléphone, avant tout envoi.</strong> Le chiffrement utilisé, AES-GCM 256 bits, est un standard reconnu. Il protège les données pendant l’échange et sur les téléphones verrouillés ; il ne remplace ni le verrouillage du téléphone, ni les obligations professionnelles du cabinet.</li>
             <li><strong>Une clé secrète par cabinet.</strong> Chaque cabinet a sa propre clé, tirée au hasard par l’appli (32 octets). Elle ne dépend pas du PIN.</li>
             <li id="cgu-pin-6"><strong>PIN de 6 chiffres requis à la création d’un nouveau cabinet.</strong> Les cabinets existants gardent leur PIN actuel.</li>
             <li><strong>Le PIN protège la clé sur votre téléphone.</strong> Il ne sert qu’à ça. Pour qu’il soit très long à deviner, l’appli fait un calcul volontairement lent (600 000 tours), avec un « sel » aléatoire propre à chaque téléphone.</li>
-            <li><strong>Pas de compte.</strong> Pour partager la tournée entre téléphones, l’appli passe par des relais publics. Ils ne voient que du texte chiffré, illisible sans la clé. Seules les photos sont aussi gardées sur un serveur de stockage, chiffrées sur le téléphone (voir « Photos »).</li>
+            <li><strong>Pas de compte.</strong> Pour partager la tournée entre téléphones, l’appli passe par le relais Vydel, réservé aux téléphones du cabinet : il ne reçoit que du texte chiffré, illisible sans la clé du cabinet. Seules les photos sont aussi gardées sur un serveur de stockage, chiffrées sur le téléphone (voir « Photos »). Vydel n’est pas présenté comme un hébergeur de données de santé certifié (HDS) : le cabinet reste responsable de ses obligations.</li>
             <li><strong>Le brouillon aussi.</strong> Une fiche patient en cours de saisie est gardée chiffrée sur le téléphone, même si l’appli est fermée ; elle est effacée une fois la fiche enregistrée ou annulée. Hors ligne, les changements attendent sur le téléphone, chiffrés, et partent au retour du réseau.</li>
           </ul>
           <p><strong>Ce que le chiffrement ne couvre pas :</strong></p>
           <ul class="cgu-list">
             <li>La « Question SAV » part par e-mail <strong>non chiffré</strong> : n’y mettez aucun nom ni information sur un patient.</li>
-            <li>Pour placer les patients sur la carte, l’appli envoie l’adresse seule, sans nom, à un service de cartographie (Photon). « Y aller » transmet l’adresse seule à l’appli GPS choisie.</li>
+            <li>Carte : le placement des adresses est désactivé par défaut. Si vous l’activez sur un téléphone (case dans la carte), l’appli envoie l’adresse seule, sans nom, à un service de cartographie (Photon, OpenStreetMap). « Y aller » transmet l’adresse seule à l’appli GPS choisie.</li>
+            <li>Dictée : la reconnaissance vocale est celle du navigateur ou du téléphone (par exemple le fournisseur du navigateur). Selon l’appareil, l’audio dicté peut être traité par ce fournisseur, hors de Vydel. Relisez toujours le texte avant de l’envoyer ; pour une information très sensible, tapez-la au clavier.</li>
             <li>Un téléphone ouvert dans l’appli affiche les données : verrouillez-le et ne le prêtez pas.</li>
             <li>Le PIN se donne en personne, jamais par message. Le lien d’invitation s’envoie uniquement à la bonne personne ; chaque lien ne sert qu’une fois.</li>
             <li><strong>PIN oublié : le code de récupération.</strong> À la création du cabinet, l’admin reçoit en main propre, sur son écran, un code de récupération (code de secours) de 24 caractères, affiché une seule fois. Il peut, s’il le souhaite, se l’envoyer par e-mail à sa propre adresse. Ce code permet de choisir un nouveau PIN sans perdre les données ; il est alors remplacé par un nouveau code. Chaque utilisation est notée dans l’historique du cabinet et signalée sur les autres téléphones. Sans PIN ni code de récupération, les données ne sont pas récupérables, pas même par l’éditeur. Gardez ce code à part du PIN, jamais au même endroit.</li>
@@ -64,7 +65,7 @@
           <ul class="cgu-list">
             <li><strong>Deux usages.</strong> Dans la fiche du patient : des documents (accès ou clé, ordonnance, carte vitale). Dans une transmission rapide : une photo utile au relais du passage, qui peut montrer le patient (par exemple un pansement).</li>
             <li><strong>Photo d’un patient : seulement avec son accord</strong>, ou celui de son représentant, et seulement ce qui est utile aux soins. Pas de visage si ce n’est pas nécessaire.</li>
-            <li id="cgu-photos-partage"><strong>Partagées avec tous les membres du cabinet (associés et remplaçants).</strong> Elles sont chiffrées sur le téléphone, puis envoyées aux autres téléphones par des relais publics, qui ne les gardent pas, et par un serveur de stockage, qui en garde une copie chiffrée. Elles ne sont jamais en clair, ni sur les relais, ni sur ce serveur, ni dans le stockage des téléphones. Elles s’effacent automatiquement : à la fin de l’ordonnance pour une photo d’ordonnance, au bout de 90 jours pour les autres, y compris les photos jointes à une transmission rapide. L’accès est protégé par le PIN du cabinet et le contenu est chiffré sur le téléphone avec la clé du cabinet. Chaque téléphone du cabinet en garde une copie chiffrée. Un cabinet pas encore sécurisé les garde sur le seul téléphone qui les a prises.</li>
+            <li id="cgu-photos-partage"><strong>Partagées avec tous les membres du cabinet (associés et remplaçants).</strong> Elles sont chiffrées sur le téléphone, puis envoyées aux autres téléphones par le relais Vydel du cabinet, et par un serveur de stockage, qui en garde une copie chiffrée. Elles ne sont jamais en clair, ni sur les relais, ni sur ce serveur, ni dans le stockage des téléphones. Elles s’effacent automatiquement : à la fin de l’ordonnance pour une photo d’ordonnance, au bout de 90 jours pour les autres, y compris les photos jointes à une transmission rapide. L’accès est protégé par le PIN du cabinet et le contenu est chiffré sur le téléphone avec la clé du cabinet. Chaque téléphone du cabinet en garde une copie chiffrée. Un cabinet pas encore sécurisé les garde sur le seul téléphone qui les a prises.</li>
             <li><strong>Gardées en ligne, chiffrées, pour les membres du cabinet.</strong> Une copie chiffrée de chaque photo est gardée sur un serveur de stockage (Cloudflare) : les membres du cabinet la reçoivent même si les téléphones qui l’ont sont éteints. Le serveur ne reçoit que des fichiers chiffrés sur le téléphone, sans nom de patient ni type de photo : il ne peut pas les lire. La copie en ligne est effacée quand la photo est supprimée et, sinon, automatiquement à sa date d’effacement (pour une ordonnance dont la date de fin a été avancée, à l’ancienne date).</li>
             <li><strong>Effacées automatiquement sur tous les téléphones.</strong> Une photo d’ordonnance reste jusqu’à la date de fin de l’ordonnance indiquée sur la fiche du patient (la plus tardive s’il y en a deux), puis elle est effacée ; si cette date est modifiée, l’effacement suit. Sans date de fin, elle est effacée au bout de 90 jours. Les photos d’accès ou de carte vitale sont effacées au bout de 90 jours, ou à la fin de l’ordonnance si elle arrive avant. Une photo supprimée l’est partout. Un téléphone resté éteint l’efface à sa prochaine ouverture.</li>
             <li>Une capture d’écran ou une sauvegarde du téléphone échappe à cet effacement : évitez-les.</li>
@@ -96,7 +97,7 @@
          comme pour « Démarrer l’essai de 14 jours » sur l’accueil -->
     <section id="screen-essai" class="screen" hidden>
       <div class="splash">
-        <img class="splash-icon" src="./icons/icon-192.png?v=1.99.77-app" alt="">
+        <img class="splash-icon" src="./icons/icon-192.png?v=1.99.78-app" alt="">
         <h1>Essai gratuit de 14 jours</h1>
         <p class="lede">Voici la nouvelle application Vydel : la checklist du jour pour IDEL. Essayez-la pendant 14 jours ; si elle vous plaît, vous pourrez souscrire à l’abonnement (14,99 € par mois).</p>
         <p class="hint">Vous allez créer votre propre cabinet, protégé par un PIN de 6 chiffres.</p>
@@ -109,7 +110,7 @@
     <!-- Accueil -->
     <section id="screen-welcome" class="screen" hidden>
       <div class="splash">
-        <img class="splash-icon" src="./icons/icon-192.png?v=1.99.77-app" alt="">
+        <img class="splash-icon" src="./icons/icon-192.png?v=1.99.78-app" alt="">
         <div class="onb-progress" id="onb-progress-welcome" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
         <p class="onb-step" id="onb-step-welcome">Étape 1 sur 5</p>
         <div id="onb-install" class="onb-install" hidden>
@@ -146,7 +147,7 @@
     <!-- Vos cabinets (plusieurs cabinets sur ce téléphone, avant le PIN) -->
     <section id="screen-cabs" class="screen" hidden>
       <div class="choix-wrap">
-        <img class="splash-icon" src="./icons/icon-192.png?v=1.99.77-app" alt="">
+        <img class="splash-icon" src="./icons/icon-192.png?v=1.99.78-app" alt="">
         <h1>Mes cabinets</h1>
         <p class="lede">Touchez un cabinet pour l’ouvrir.</p>
         <div class="choix-list" id="cabs-list"></div>
@@ -160,7 +161,7 @@
     <!-- Code PIN (création / confirmation / déverrouillage) -->
     <section id="screen-pin" class="screen" hidden>
       <div class="pin-wrap">
-        <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.77-app" alt="">
+        <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.78-app" alt="">
         <div class="onb-progress" id="pin-onb" hidden aria-hidden="true"><span class="on"></span><span class="on"></span><span class="on"></span><span></span><span></span></div>
         <p class="onb-step" id="pin-onb-step" hidden>Étape 3 sur 5 · Votre PIN</p>
         <h1 id="pin-cab-name">Vydel</h1>
@@ -230,7 +231,7 @@
       <div class="app-head">
         <header class="topbar">
           <button type="button" class="icon-btn" id="btn-menu" aria-label="Menu">
-            <img class="topbar-logo" src="./icons/icon-192.png?v=1.99.77-app" alt="">
+            <img class="topbar-logo" src="./icons/icon-192.png?v=1.99.78-app" alt="">
           </button>
           <div class="topbar-title">
             <div class="topbar-brand">
@@ -730,7 +731,7 @@
   <!-- Fin d’essai (1.99.8) : appli bloquée, export des données 30 jours, abonnement -->
   <div id="modal-essai-fin" class="modal modal-center modal-essai" hidden>
     <div class="sheet" role="dialog" aria-labelledby="essai-fin-title">
-      <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.77-app" alt="">
+      <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.78-app" alt="">
       <h2 id="essai-fin-title">Votre essai de 14 jours est terminé</h2>
       <p id="essai-fin-text" class="hint"></p>
       <button type="button" class="btn btn-primary" id="btn-essai-fin-sub">Souscrire — 14,99 € par mois</button>
@@ -826,7 +827,7 @@
   <!-- 1.99.12 : arrivée dans un cabinet — remplaçant en attente de validation, associé en attente de paiement -->
   <div id="modal-role" class="modal modal-center modal-essai" hidden>
     <div class="sheet" role="dialog" aria-labelledby="role-title">
-      <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.77-app" alt="">
+      <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.78-app" alt="">
       <h2 id="role-title">En attente de validation</h2>
       <p id="role-text" class="hint"></p>
       <p id="role-error" class="error" hidden></p>
@@ -1197,7 +1198,8 @@
   <div id="modal-map" class="modal" hidden>
     <div class="sheet sheet-map" role="dialog" aria-labelledby="map-title">
       <h2 id="map-title">Carte de la tournée</h2>
-      <p id="map-hint" class="hint">Épingles d’après les adresses. L’adresse passe par OpenStreetMap pour le placement.</p>
+      <p id="map-hint" class="hint">Épingles d’après les adresses déjà placées.</p>
+      <label class="hint" style="display:block;margin:8px 0"><input type="checkbox" id="geo-optin"> Placer les adresses sur la carte : envoie l’adresse seule, sans nom, à Photon (OpenStreetMap). Désactivé par défaut, choix gardé sur ce téléphone.</label>
       <div id="tournee-map"></div>
       <p id="map-miss" class="hint" hidden></p>
       <div class="row-btns">
@@ -1287,23 +1289,23 @@
 
 <div id="toast" class="toast" hidden role="status"></div>
 
-  <script src="./js/leaflet.js?v=1.99.77-app"></script>
-  <script src="./js/mqtt.min.js?v=1.99.77-app"></script>
-  <script src="./js/mqtt-lite.js?v=1.99.77-app"></script>
-  <script src="./js/import.js?v=1.99.77-app"></script>
-  <script src="./js/app.js?v=1.99.77-app" defer></script>
-  <script src="./js/photo-sync.js?v=1.99.77-app" defer></script>
+  <script src="./js/leaflet.js?v=1.99.78-app"></script>
+  <script src="./js/mqtt.min.js?v=1.99.78-app"></script>
+  <script src="./js/mqtt-lite.js?v=1.99.78-app"></script>
+  <script src="./js/import.js?v=1.99.78-app"></script>
+  <script src="./js/app.js?v=1.99.78-app" defer></script>
+  <script src="./js/photo-sync.js?v=1.99.78-app" defer></script>
   <button type="button" id="btn-agent" class="agent-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="Agent Vydel, aide par écrit"><span aria-hidden="true" style="font-size:28px;line-height:1">💉</span><span>Agent</span></button>
-  <script src="./js/agent.js?v=1.99.77-app" defer></script>
-  <script src="./js/ameliorations.js?v=1.99.77-app" defer></script>
-  <script src="./js/ameliorations2.js?v=1.99.77-app" defer></script>
-  <script src="./js/retour-android.js?v=1.99.77-app" defer></script>
+  <script src="./js/agent.js?v=1.99.78-app" defer></script>
+  <script src="./js/ameliorations.js?v=1.99.78-app" defer></script>
+  <script src="./js/ameliorations2.js?v=1.99.78-app" defer></script>
+  <script src="./js/retour-android.js?v=1.99.78-app" defer></script>
   <script>/* 1.99.67 watchdog agent : si agent.js ne s'est pas exécuté
      (cache partiel sur iPhone), le recharger une fois hors cache. */
   (function(){var n=0;function check(){n++;if(window.__vydelAgentReady)return;
     if(window.__vydelAgentEnsure){window.__vydelAgentEnsure();if(window.__vydelAgentReady)return;}
     if(n>2)return;var s=document.createElement("script");
-    s.src="./js/agent.js?v=1.99.77-app&retry="+Date.now();document.body.appendChild(s);
+    s.src="./js/agent.js?v=1.99.78-app&retry="+Date.now();document.body.appendChild(s);
     setTimeout(check,3000);}setTimeout(check,3000);})();</script>
 </body>
 </html>

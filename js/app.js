@@ -29,6 +29,8 @@
   var LS_SHARE_BANNER = "tournee.shareHide";
   var LS_NOTIF_ASKED = "tournee.notifAsked";
   var LS_CGU = "tournee.cguAccepted";
+  var LS_GEO_OPTIN = "tournee.geoOptin"; /* "1" : adresse seule envoyée à Photon, choix explicite sur ce téléphone */
+  var LS_PIN_TRIES = cabLs("tournee.pinTries");
   var LS_NAME = "tournee.displayName";
   var LS_MSG_SEEN = cabLs("tournee.msgSeen");
   var LS_TX_SEEN = cabLs("tournee.txSeen");
@@ -38,15 +40,13 @@
   var LS_TUTO = "tournee.tutoSeen";
   var LS_NAV_APP = "tournee-nav-app";
   var IDB_NAME = CAB_BOUND === CAB_MAIN ? "tournee-idb" : "tournee-idb." + CAB_BOUND;
-  var JSONBLOB = "https://jsonblob.com/api/jsonBlob";
-  var JSONSTORAGE = "https://api.jsonstorage.net/v1/json";
   var MAX_FAMILLE = 10;
   var POLL_MS = 18000;
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.77-app";
-  var CGU_VER = "12"; /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
+  var APP_VER = "1.99.78-app";
+  var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
   var meta = null;
@@ -93,15 +93,12 @@
   var PH_CLOUD_URL = "https://vydel-photos.vydel-push.workers.dev";
   var LS_PUSH_ASK_RE = "tournee.pushAskRe"; /* « 1 » : choix « allow » mais abonnement absent → fenêtre déjà réaffichée une fois */
   var LS_PUSH_ASK = "tournee.pushAsk"; /* « allow » | « deny » : choix fait dans la fenêtre d’ouverture, plus jamais redemandé */
-  var MQTT_URLS = ["vydel:wss://vydel-relais.vydel-push.workers.dev", "wss://broker.hivemq.com:8884/mqtt", "wss://broker.emqx.io:8084/mqtt", "wss://test.mosquitto.org:8081/mqtt"];
-  /* 1.99.13 : relais Vydel (Cloudflare Worker vydel-relais + Durable Objects), réservé aux téléphones du cabinet.
-     Entrée « vydel:… » de la liste : retirée de MQTT_URLS (relais publics, gardés en pont pendant la transition).
-     Sans entrée « vydel:… » (ancienne config) : comportement 1.99.12 (relais publics seuls, invitations « vj= »). */
-  var RELAIS_URL = "";
-  MQTT_URLS = MQTT_URLS.filter(function (u) {
-    if (String(u).indexOf("vydel:") === 0) { RELAIS_URL = String(u).slice(6).replace(/\/+$/, ""); return false; }
-    return true;
-  });
+  /* Relais Vydel (Cloudflare Worker vydel-relais + Durable Objects), réservé aux téléphones du cabinet.
+     MQTT_URLS = brokers publics, migration legacy bornée uniquement (ancien sujet PIN en transition,
+     cabinet pas encore sécurisé, jonction par PIN et copie de récupération anciennes, en lecture ponctuelle).
+     Un cabinet sécurisé n'y publie ni ne s'y connecte plus. */
+  var RELAIS_URL = "wss://vydel-relais.vydel-push.workers.dev";
+  var MQTT_URLS = ["wss://broker.hivemq.com:8884/mqtt", "wss://broker.emqx.io:8084/mqtt", "wss://test.mosquitto.org:8081/mqtt"];
   var RELAIS_HTTP = RELAIS_URL ? RELAIS_URL.replace(/^ws/, "http") : "";
   /* Retours (Question SAV) : envoyés par notre Worker vydel-relais (POST /retour : 5 par téléphone et par jour, rien n’est gardé). Plus de FormSubmit. */
   var RETOUR_URL = "https://vydel-relais.vydel-push.workers.dev";
@@ -454,28 +451,6 @@
   }
 
 
-  function shareUrl(code) {
-    var c = String(code || "").trim();
-    if (!c) return "";
-    if (/^https?:\/\//i.test(c)) return c.replace(/\s+/g, "");
-    if (c.indexOf("/") !== -1) return JSONSTORAGE + "/" + c.replace(/^\/+/, "");
-    return JSONBLOB + "/" + encodeURIComponent(c);
-  }
-
-  function idFromShareUri(uri) {
-    var u = String(uri || "").replace(/\s+/g, "");
-    var m = u.match(/\/v1\/json\/(.+)$/i);
-    if (m) return m[1].replace(/\/$/, "");
-    var parts = u.replace(/\/$/, "").split("/");
-    return parts[parts.length - 1] || u;
-  }
-
-  function activeShareUrl() {
-    if (meta && meta.blobUrl) return meta.blobUrl;
-    if (meta && meta.blobId) return shareUrl(meta.blobId);
-    return "";
-  }
-
   function packInvite(token, blobId) {
     return String(token || "") + "#" + String(blobId || "");
   }
@@ -784,7 +759,7 @@
     return b64(await sha256(concat(salt, p)));
   }
 
-  async function deriveKey(pin, salt) {
+  async function deriveKey(pin, salt, iters) {
     var mat = await crypto.subtle.importKey(
       "raw",
       new TextEncoder().encode(pin),
@@ -793,7 +768,7 @@
       ["deriveKey"]
     );
     return crypto.subtle.deriveKey(
-      { name: "PBKDF2", salt: salt, iterations: PBKDF2_ITERS, hash: "SHA-256" },
+      { name: "PBKDF2", salt: salt, iterations: iters || PBKDF2_ITERS, hash: "SHA-256" },
       mat,
       { name: "AES-GCM", length: 256 },
       false,
@@ -938,6 +913,27 @@
      Déverrouillage, jonction, changement et récupération de PIN : inchangés (4 à 6 chiffres), aucun cabinet existant n’est touché. */
   function isCreatePinMode() { return pinMode === "setup" || pinMode === "confirm"; }
 
+  /* PIN : délai progressif après échecs (3 échecs puis 15 s, 30 s, 1 min… jusqu'à 15 min), gardé sur ce téléphone. */
+  function pinTries() {
+    try { var t = JSON.parse(localStorage.getItem(LS_PIN_TRIES) || "null"); return t && typeof t.n === "number" ? t : { n: 0, until: 0 }; } catch (e) { return { n: 0, until: 0 }; }
+  }
+  function pinFail() {
+    var t = pinTries();
+    t.n += 1;
+    t.until = t.n >= 3 ? Date.now() + Math.min(900000, 15000 * Math.pow(2, t.n - 3)) : 0;
+    try { localStorage.setItem(LS_PIN_TRIES, JSON.stringify(t)); } catch (e) {}
+    return t;
+  }
+  function pinOkReset() { try { localStorage.removeItem(LS_PIN_TRIES); } catch (e) {} }
+  function pinWaitMs() {
+    var t = pinTries();
+    return t.until && Date.now() < t.until ? t.until - Date.now() : 0;
+  }
+  function pinWaitLabel(ms) {
+    var s = Math.ceil(ms / 1000);
+    return s < 60 ? s + " s" : Math.ceil(s / 60) + " min";
+  }
+
   async function submitPin() {
     if (isCreatePinMode() && pinBuf.length < NEW_CABINET_PIN_LEN) {
       $("pin-error").textContent = "Pour un nouveau cabinet, le PIN doit faire 6 chiffres.";
@@ -948,6 +944,16 @@
       $("pin-error").textContent = "Le PIN doit faire 4 à 6 chiffres.";
       $("pin-error").hidden = false;
       return;
+    }
+    if (pinMode === "unlock" || pinMode === "change-old") {
+      var waitPin = pinWaitMs();
+      if (waitPin > 0) {
+        $("pin-error").textContent = "Trop d’essais. Réessayez dans " + pinWaitLabel(waitPin) + ".";
+        $("pin-error").hidden = false;
+        pinBuf = "";
+        setPinDots();
+        return;
+      }
     }
     if (pinMode === "setup") {
       pinFirst = pinBuf;
@@ -979,12 +985,14 @@
         okOld = (await pinHash(pinBuf, unb64(meta.salt))) === meta.pinHash;
       }
       if (!okOld) {
+        pinFail();
         $("pin-error").textContent = "PIN incorrect.";
         $("pin-error").hidden = false;
         pinBuf = "";
         setPinDots();
         return;
       }
+      pinOkReset();
       openPin("change-setup", "Nouveau PIN", secu ? "4 à 6 chiffres, pour ce téléphone." : "4 à 6 chiffres, commun à toutes les associées.");
       return;
     }
@@ -1236,7 +1244,12 @@
 
   function startMqtt(id, onEnv) {
     if (!id) return;
-    var bridgeId = (secu && secu.old && secu.topic === id) ? secu.old.topic : "";
+    /* Sécurité : un cabinet sécurisé ne parle qu'au relais Vydel (salle du cabinet).
+       Les brokers publics ne servent plus qu'à la migration legacy bornée :
+       l'ancien sujet dérivé du PIN, pendant la transition (14 jours max, puis vidé),
+       ou le sujet d'un cabinet pas encore sécurisé (jusqu'à sa sécurisation). */
+    var bridgeId = (secu && secu.old && !secu.closed && secu.topic === id) ? secu.old.topic : "";
+    var legacyId = secu ? bridgeId : id;
     var handleId = id + (bridgeId ? "|" + bridgeId : "");
     if (mqttHandle && mqttTopicId === handleId) return;
     stopMqtt();
@@ -1244,6 +1257,7 @@
     mainSynced = false;
     var topic = "tournee/" + id;
     var oldTopic = bridgeId ? "tournee/" + bridgeId : "";
+    var legacyTopic = legacyId ? "tournee/" + legacyId : "";
     function route(t, payload, cb) {
       t = String(t || "");
       if (oldTopic && (t === oldTopic || t.indexOf(oldTopic + "/voix/") === 0)) {
@@ -1259,117 +1273,136 @@
       first = null;
       f(env);
     };
-    if (window.mqtt && mqtt.connect) {
-      var uidx = 0;
-      var client = null;
-      /* 1.99.13 : en plus du relais public (pont pour les téléphones pas encore à jour), le relais Vydel du cabinet. */
-      var rc = null;
-      function anyLive() { return !!((client && client.connected) || (rc && rc.connected)); }
-      function attach(c) {
-        c.on("connect", function () {
-          mqttLive = true;
-          outboxTries = 0;
-          setTimeout(refreshSyncUi, 0);
-          try {
-            c.subscribe(topic);
-            c.subscribe(topic + "/voix/+");
-            c.subscribe(topic + "/rec");
-            c.subscribe(topic + "/ph");
-            if (oldTopic) {
-              c.subscribe(oldTopic);
-              c.subscribe(oldTopic + "/voix/+");
-            }
-          } catch (eS) {}
-          markShare(true, "");
-          shareDirty = true;
-          scheduleMqttFlush();
-          setTimeout(function () { touchPresence(true); }, 300);
-          setTimeout(function () { checkSecuClose(); }, 5000);
-          recOnConnect();
-          phOnConnect();
-        });
-        c.on("message", function (t, payload) { route(t, payload, eatFirst); });
-        c.on("error", function () {});
-        c.on("close", function () {
-          mqttLive = anyLive();
-          refreshSyncUi();
-          if (!meta || meta.shareOk) return;
-        });
-        c.on("offline", function () { mqttLive = anyLive(); refreshSyncUi(); });
-        c.on("reconnect", function () { mqttLive = anyLive(); refreshSyncUi(); });
-      }
-      function go() {
-        if (uidx >= MQTT_URLS.length) {
-          if (rc && rc.connected) return;
-          markShare(false, "mqtt");
-          return;
-        }
-        var url = MQTT_URLS[uidx++];
+    var client = null, rc = null, lite = null, liteLive = false;
+    function anyLive() { return !!((client && client.connected) || (rc && rc.connected) || liteLive); }
+    function onLive() {
+      mqttLive = true;
+      outboxTries = 0;
+      setTimeout(refreshSyncUi, 0);
+      markShare(true, "");
+      shareDirty = true;
+      scheduleMqttFlush();
+      setTimeout(function () { touchPresence(true); }, 300);
+      setTimeout(function () { checkSecuClose(); }, 5000);
+      recOnConnect();
+      phOnConnect();
+    }
+    function attachRelay(c) {
+      c.on("connect", function () {
         try {
-          client = mqtt.connect(url, {
-            protocolVersion: 4,
-            connectTimeout: 8000,
-            reconnectPeriod: 5000,
-            clean: true,
-            clientId: "t" + Math.random().toString(16).slice(2, 10)
-          });
-        } catch (eC) { go(); return; }
-        attach(client);
-        var timer = setTimeout(function () {
-          if (meta && meta.shareOk) return;
-          try { client.end(true); } catch (eE) {}
-          go();
-        }, 9000);
-        client.on("connect", function () { clearTimeout(timer); });
-      }
-      if (MQTT_URLS.length) go();
-      if (RELAIS_URL && secu && secu.topic === id && secu.ckRaw) {
-        rc = relaisConnect(id, secu.ckRaw);
-        attach(rc);
-      } else if (!MQTT_URLS.length) markShare(false, "mqtt");
-      /* Envoi sur chaque connexion ouverte ; accusé de réception dès qu’une connexion l’a pris. */
-      var live = function () { return [client, rc].filter(function (k) { return k && k.connected; }); };
-      var pubAll = function (full, text, retain, onAck) {
-        var mine = full === topic || full.indexOf(topic + "/") === 0;
-        var ks = live().filter(function (k) { return mine || k !== rc; });
-        if (!ks.length) return false;
-        var fired = false, errs = 0, sent = false;
-        var one = function (err) {
-          if (fired) return;
-          if (!err) { fired = true; if (onAck) onAck(null); return; }
-          if (++errs >= ks.length) { fired = true; if (onAck) onAck(err); }
+          c.subscribe(topic);
+          c.subscribe(topic + "/voix/+");
+          c.subscribe(topic + "/rec");
+          c.subscribe(topic + "/ph");
+        } catch (eS) {}
+        onLive();
+      });
+      c.on("message", function (t, payload) { route(t, payload, eatFirst); });
+      c.on("error", function () {});
+      c.on("close", function () { mqttLive = anyLive(); refreshSyncUi(); });
+      c.on("offline", function () { mqttLive = anyLive(); refreshSyncUi(); });
+      c.on("reconnect", function () { mqttLive = anyLive(); refreshSyncUi(); });
+    }
+    function attachLegacy(c) {
+      c.on("connect", function () {
+        try {
+          c.subscribe(legacyTopic);
+          c.subscribe(legacyTopic + "/voix/+");
+          if (!secu) { c.subscribe(legacyTopic + "/rec"); c.subscribe(legacyTopic + "/ph"); }
+        } catch (eS) {}
+        onLive();
+      });
+      c.on("message", function (t, payload) { route(t, payload, eatFirst); });
+      c.on("error", function () {});
+      c.on("close", function () { mqttLive = anyLive(); refreshSyncUi(); });
+      c.on("offline", function () { mqttLive = anyLive(); refreshSyncUi(); });
+      c.on("reconnect", function () { mqttLive = anyLive(); refreshSyncUi(); });
+    }
+    if (secu && RELAIS_URL && secu.topic === id && secu.ckRaw) {
+      rc = relaisConnect(id, secu.ckRaw);
+      attachRelay(rc);
+    }
+    if (legacyTopic) {
+      if (window.mqtt && mqtt.connect) {
+        var uidx = 0;
+        var go = function () {
+          if (uidx >= MQTT_URLS.length) {
+            if (!anyLive()) markShare(false, "mqtt");
+            return;
+          }
+          var url = MQTT_URLS[uidx++];
+          try {
+            client = mqtt.connect(url, {
+              protocolVersion: 4,
+              connectTimeout: 8000,
+              reconnectPeriod: 5000,
+              clean: true,
+              clientId: "t" + Math.random().toString(16).slice(2, 10)
+            });
+          } catch (eC) { go(); return; }
+          attachLegacy(client);
+          var timer = setTimeout(function () {
+            if (meta && meta.shareOk) return;
+            try { client.end(true); } catch (eE) {}
+            go();
+          }, 9000);
+          client.on("connect", function () { clearTimeout(timer); });
         };
-        ks.forEach(function (k) {
-          try { k.publish(full, text, { retain: retain !== false, qos: 1 }, one); sent = true; } catch (eP) { one(eP); }
-        });
-        return sent;
-      };
-      mqttHandle = {
-        acks: true,
-        publish: function (text, retain, onAck) { return pubAll(topic, text, retain, onAck); },
-        publishTo: function (sub, text, retain) { return pubAll(topic + "/" + sub, text, retain, null); },
-        /* Sujets hors du cabinet (ancien sujet « pont » du PIN) : le relais Vydel les refuse, ils restent sur le relais public. */
-        publishRaw: function (full, text, retain) { return pubAll(full, text, retain, null); },
-        close: function () {
-          try { if (client) client.end(true); } catch (eX) {}
-          try { if (rc) rc.end(true); } catch (eY) {}
-          client = null;
-          rc = null;
-        }
-      };
-      return;
+        go();
+      } else if (window.TourneeMqtt) {
+        lite = window.TourneeMqtt.connect(
+          MQTT_URLS,
+          legacyTopic,
+          function (payload) { handleSharePayload(payload, eatFirst, secu ? "old" : "main", ""); },
+          function () { liteLive = true; onLive(); },
+          function () { liteLive = false; if (!anyLive()) markShare(false, "mqtt"); }
+        );
+      }
     }
-    if (window.TourneeMqtt) {
-      mqttHandle = window.TourneeMqtt.connect(
-        MQTT_URLS,
-        topic,
-        function (payload) { handleSharePayload(payload, eatFirst, "main"); },
-        function () { mqttLive = true; markShare(true, ""); shareDirty = true; scheduleMqttFlush(); setTimeout(function () { touchPresence(true); }, 300); phOnConnect(); },
-        function () { markShare(false, "mqtt"); }
-      );
-      return;
-    }
-    markShare(false, "lib");
+    if (!rc && !legacyTopic) markShare(false, "mqtt");
+    var pubAll = function (full, text, retain, onAck) {
+      var mine = full === topic || full.indexOf(topic + "/") === 0;
+      var legacy = !!legacyTopic && (full === legacyTopic || full.indexOf(legacyTopic + "/") === 0);
+      var ks = [];
+      if (mine && secu) { if (rc && rc.connected) ks = [rc]; }
+      else if (mine || legacy) { if (client && client.connected) ks = [client]; }
+      if (!ks.length && lite && liteLive && (legacy || (mine && !secu))) {
+        var okLite = false;
+        try {
+          if (full === legacyTopic) okLite = lite.publish(text, retain);
+          else if (full.indexOf(legacyTopic + "/") === 0) okLite = lite.publishTo(full.slice(legacyTopic.length + 1), text, retain);
+        } catch (eL) { okLite = false; }
+        if (okLite && onAck) onAck(null);
+        return !!okLite;
+      }
+      if (!ks.length) return false;
+      var fired = false, errs = 0, sent = false;
+      var one = function (err) {
+        if (fired) return;
+        if (!err) { fired = true; if (onAck) onAck(null); return; }
+        if (++errs >= ks.length) { fired = true; if (onAck) onAck(err); }
+      };
+      ks.forEach(function (k) {
+        try { k.publish(full, text, { retain: retain !== false, qos: 1 }, one); sent = true; } catch (eP) { one(eP); }
+      });
+      return sent;
+    };
+    mqttHandle = {
+      acks: true,
+      publish: function (text, retain, onAck) { return pubAll(topic, text, retain, onAck); },
+      publishTo: function (sub, text, retain) { return pubAll(topic + "/" + sub, text, retain, null); },
+      /* Ancien sujet « pont » uniquement : tout autre sujet hors cabinet est refusé. */
+      publishRaw: function (full, text, retain) { return pubAll(full, text, retain, null); },
+      close: function () {
+        try { if (client) client.end(true); } catch (eX) {}
+        try { if (rc) rc.end(true); } catch (eY) {}
+        try { if (lite) lite.close(); } catch (eZ) {}
+        client = null;
+        rc = null;
+        lite = null;
+        liteLive = false;
+      }
+    };
   }
 
   function waitMqttEnv(id, ms) {
@@ -2066,13 +2099,17 @@
       }
       if (remote) state = normState(mergeState(state, normState(remote)));
       /* Cas rare (deux sécurisations en même temps) : on laisse un renvoi sur l’ancien sujet sécurisé. */
-      if (prev && prev.topic !== m2.topic && mqttHandle && mqttHandle.publishRaw) {
+      if (prev && prev.topic !== m2.topic && prev.ckRaw && RELAIS_URL) {
         try {
           var fwd = JSON.parse(JSON.stringify(state));
           fwd.secuPtr = { t: m2.topic, k: b64(ckRaw), at: m2.at };
           var fenv = await encV2(fwd, prev.ck);
           noteOwnCt(fenv.ct);
-          mqttHandle.publishRaw("tournee/" + prev.topic, JSON.stringify(fenv), true);
+          var frc = relaisConnect(prev.topic, prev.ckRaw, { once: true });
+          frc.on("connect", function () {
+            frc.publish("tournee/" + prev.topic, JSON.stringify(fenv), { retain: true, qos: 1 }, function () { try { frc.end(); } catch (eE) {} });
+          });
+          setTimeout(function () { try { frc.end(); } catch (eE2) {} }, 15000);
         } catch (eF) {}
       }
       /* Multi-cabinets (étape 1) : bascule du MÊME cabinet (pointeur reçu chiffré sur son propre canal,
@@ -2504,81 +2541,48 @@
      Rejette avec code "net" (aucun relais joint) ou "empty" (relais joints, mais aucun état du cabinet). */
   function peekAllRelays(id, ms, ckRaw) {
     if (ckRaw) relaisRemember(id, ckRaw);
+    /* Cabinet sécurisé : relais Vydel seul, jamais de broker public. */
     return new Promise(function (resolve, reject) {
-      if (!window.mqtt || !mqtt.connect) {
-        waitMqttEnv(id, ms).then(function (env) { resolve({ env: env, relay: -1 }); }, function () { reject(joinErr("other")); });
-        return;
-      }
-      var full = "tournee/" + id, clients = [], connected = 0, done = false;
+      var rk = RELAIS_URL ? relaisKeyFor(id) : null;
+      if (!rk) { reject(joinErr("net")); return; }
+      var full = "tournee/" + id, done = false, connected = false;
+      var rcl = relaisConnect(id, rk, { once: true });
       function finish(err, res) {
         if (done) return;
         done = true;
         clearTimeout(to);
-        clients.forEach(function (c) { try { c.end(true); } catch (eE) {} });
+        try { rcl.end(); } catch (eE) {}
         if (err) reject(err); else resolve(res);
       }
       var to = setTimeout(function () { finish(joinErr(connected ? "empty" : "net")); }, ms || 25000);
-      MQTT_URLS.forEach(function (url, i) {
-        var c;
+      rcl.on("connect", function () { connected = true; });
+      rcl.on("message", function (t, payload) {
+        if (String(t) !== full) return;
         try {
-          c = mqtt.connect(url, { protocolVersion: 4, connectTimeout: 10000, reconnectPeriod: 3000, clean: true, clientId: "t" + Math.random().toString(16).slice(2, 10) });
-        } catch (eC) { return; }
-        clients.push(c);
-        var was = false;
-        c.on("connect", function () { if (!was) { was = true; connected++; } try { c.subscribe(full); } catch (eS) {} });
-        c.on("message", function (t, payload) {
-          if (String(t) !== full) return;
-          try {
-            var env = JSON.parse(payloadToText(payload) || "{}");
-            if (env && env.ct && !env.kind) finish(null, { env: env, relay: i });
-          } catch (eP) {}
-        });
-        c.on("error", function () {});
+          var env = JSON.parse(payloadToText(payload) || "{}");
+          if (env && env.ct && !env.kind) finish(null, { env: env, relay: "vydel" });
+        } catch (eP) {}
       });
-      /* 1.99.13 : le relais Vydel du cabinet, en parallèle des relais publics. */
-      var rk = RELAIS_URL ? relaisKeyFor(id) : null;
-      if (rk) {
-        var rcl = relaisConnect(id, rk, { once: true });
-        clients.push(rcl);
-        var wasR = false;
-        rcl.on("connect", function () { if (!wasR) { wasR = true; connected++; } });
-        rcl.on("message", function (t, payload) {
-          if (String(t) !== full) return;
-          try {
-            var env = JSON.parse(payloadToText(payload) || "{}");
-            if (env && env.ct && !env.kind) finish(null, { env: env, relay: "vydel" });
-          } catch (eP) {}
-        });
-      }
+      rcl.on("error", function () { if (!connected) finish(joinErr("net")); });
+      rcl.on("close", function () { if (!connected) finish(joinErr("net")); });
     });
   }
 
-  /* 1.99.4 : après une invitation, copie l’état chiffré (retained) sur chaque relais, pour que l’invité(e)
+  /* Après une invitation, copie l’état chiffré (retained) sur chaque relais, pour que l’invité(e)
      le trouve même si son réseau n’atteint pas le même relais que ce téléphone. */
   function fanoutRetained() {
-    if (!secu || !window.mqtt || !mqtt.connect) return Promise.resolve(0);
+    if (!secu || !RELAIS_URL || !secu.ckRaw) return Promise.resolve(0);
     return sealState(state).then(function (env) {
       var text = JSON.stringify(env), full = "tournee/" + secu.topic;
-      var viaVydel = (RELAIS_URL && secu.ckRaw) ? [new Promise(function (res) {
+      return new Promise(function (res) {
         var over = false, rcl = relaisConnect(secu.topic, secu.ckRaw, { once: true });
         var end = function (ok) { if (over) return; over = true; clearTimeout(tm); try { rcl.end(); } catch (eE) {} res(ok ? 1 : 0); };
         var tm = setTimeout(function () { end(false); }, 15000);
         rcl.on("connect", function () { rcl.publish(full, text, { retain: true, qos: 1 }, function (err) { end(!err); }); });
         rcl.on("close", function () { end(false); });
-      })] : [];
-      return Promise.all(viaVydel.concat(MQTT_URLS.map(function (url) {
-        return new Promise(function (res) {
-          var c, over = false;
-          var end = function (ok) { if (over) return; over = true; clearTimeout(tm); try { c.end(true); } catch (eE) {} res(ok ? 1 : 0); };
-          var tm = setTimeout(function () { end(false); }, 15000);
-          try {
-            c = mqtt.connect(url, { protocolVersion: 4, connectTimeout: 10000, reconnectPeriod: 0, clean: true, clientId: "t" + Math.random().toString(16).slice(2, 10) });
-          } catch (eC) { end(false); return; }
-          c.on("connect", function () { c.publish(full, text, { retain: true, qos: 1 }, function (err) { end(!err); }); });
-          c.on("error", function () {});
-        });
-      })));
-    }).then(function (r) { return r.reduce(function (a, b) { return a + b; }, 0); }).catch(function () { return 0; });
+        rcl.on("error", function () { end(false); });
+      });
+    }).catch(function () { return 0; });
   }
 
   /* Lit une fois l’état chiffré d’un sujet, sur une connexion à part (ne touche pas la connexion en cours). */
@@ -2604,7 +2608,8 @@
       if ((window.mqtt && mqtt.connect) || rk) {
         var uidx = 0, client = null, rcl = null, pubDead = !(window.mqtt && mqtt.connect) || !MQTT_URLS.length, relDead = !rk;
         h = { close: function () { try { if (client) client.end(true); } catch (eE) {} client = null; try { if (rcl) rcl.end(); } catch (eR) {} rcl = null; } };
-        /* 1.99.13 : le relais Vydel du cabinet, en parallèle du relais public. */
+        /* Clé du cabinet connue : relais Vydel seul. Sans clé (jonction PIN legacy, ancienne copie de
+           récupération) : lecture ponctuelle bornée sur l'ancien sujet, aucune publication. */
         if (rk) {
           rcl = relaisConnect(id, rk, { once: true });
           rcl.on("message", function (t, payload) { if (String(t) === full) onText(payload); });
@@ -2629,7 +2634,7 @@
           c.on("message", function (t, payload) { if (String(t) === full) onText(payload); });
           c.on("error", function () {});
         };
-        if (!pubDead) go(); else if (relDead) finish(new Error("mqtt"));
+        if (!rk && !pubDead) go(); else if (relDead) finish(new Error("mqtt"));
         return;
       }
       if (!window.TourneeMqtt || sub) { finish(new Error("mqtt")); return; }
@@ -2689,12 +2694,14 @@
   async function unlockV2(pin, m2) {
     var ckRaw;
     try { ckRaw = await unwrapWithPin(m2.wrap, pin); } catch (eW) {
+      pinFail();
       $("pin-error").textContent = "PIN incorrect.";
       $("pin-error").hidden = false;
       pinBuf = "";
       setPinDots();
       return;
     }
+    pinOkReset();
     meta = loadMeta() || {};
     rememberPin(pin);
     localLegacyKey = null;
@@ -2764,6 +2771,7 @@
     var remote = null;
     var env = null;
     try {
+      relaisRemember(inv.topic, ckRaw);
       env = await peekMqttEnv(inv.topic, 25000);
       remote = normState(await decryptEnvelope(env, await importAes(ckRaw)));
     } catch (eR) {
@@ -3508,11 +3516,8 @@
   async function tryUnlockWithRemote(pin) {
     if (!meta || !meta.blobId) return false;
     try {
-      var res = await fetch(activeShareUrl(), {
-        headers: { Accept: "application/json" }
-      });
-      if (!res.ok) return false;
-      var env = await res.json();
+      /* PIN changé par un autre téléphone (cabinet legacy) : lecture ponctuelle de l'ancien sujet. */
+      env = await peekMqttEnv(await pinTopicId(pin), 12000, "", function (e) { return e && e.iv && e.ct && e.salt && !e.kind; });
       if (!env || !env.iv || !env.ct || !env.salt) return false;
       var salt = unb64(env.salt);
       var k = await deriveKey(pin, salt);
@@ -3565,12 +3570,14 @@
         var remoteOk = await tryUnlockWithRemote(pin);
         if (remoteOk) return;
       }
+      pinFail();
       $("pin-error").textContent = "PIN incorrect.";
       $("pin-error").hidden = false;
       pinBuf = "";
       setPinDots();
       return;
     }
+    pinOkReset();
     rememberPin(pin);
     key = await deriveKey(pin, salt);
     try {
@@ -3883,6 +3890,13 @@
       var invP = pendingInvite;
       pendingInvite = null;
       setTimeout(function () { useInviteOnLegacy(invP); }, 800);
+    }
+    /* Cabinet pas encore sécurisé : un administrateur le sécurise tout seul à l'ouverture
+       (pointeur sur l'ancien sujet pendant la transition bornée, puis relais Vydel seul). */
+    if (!secu && !pendingInvite && isAdmin() && !isKicked()) {
+      setTimeout(function () {
+        if (!secu && unlocked && isAdmin() && !isKicked() && mqttLive) secureCabinetNow();
+      }, 6000);
     }
   }
 
@@ -4421,7 +4435,11 @@
     return String(s || "").replace(/\s+/g, " ").trim();
   }
 
+  function geoOptin() {
+    try { return localStorage.getItem(LS_GEO_OPTIN) === "1"; } catch (e) { return false; }
+  }
   function queueGeocode(id) {
+    if (!geoOptin()) return; /* Photon seulement si choix explicite sur ce téléphone */
     if (!id) return;
     if (geoQueue.indexOf(id) >= 0) return;
     geoQueue.push(id);
@@ -4456,6 +4474,7 @@
   }
 
   async function geocodePatient(id) {
+    if (!geoOptin()) return;
     var p = patientById(id);
     if (!p) return;
     var ad = normAddr(p.adresse);
@@ -4504,7 +4523,9 @@
     var hint = $("map-miss");
     if (hint) {
       hint.hidden = miss === 0;
-      hint.textContent = miss ? (miss + " adresse" + (miss > 1 ? "s" : "") + " pas encore placée" + (miss > 1 ? "s" : "") + ". Vérifiez l’orthographe, ou patientez.") : "";
+      hint.textContent = miss ? (geoOptin()
+        ? (miss + " adresse" + (miss > 1 ? "s" : "") + " pas encore placée" + (miss > 1 ? "s" : "") + ". Vérifiez l’orthographe, ou patientez.")
+        : "Placement des adresses désactivé : cochez la case ci-dessus pour envoyer l’adresse seule, sans nom, à Photon (OpenStreetMap).") : "";
     }
     if (tourneeMap) {
       tourneeMap.remove();
@@ -4546,6 +4567,8 @@
 
   function openTourneeMap() {
     $("modal-map").hidden = false;
+    var go = $("geo-optin");
+    if (go) go.checked = geoOptin();
     queueMissingGeocodes();
     setTimeout(drawTourneeMap, 80);
   }
@@ -7320,56 +7343,62 @@
     return { ok: true, legacy: false, id: p.i, exp: p.x, code: code, to: String(p.t || ""), from: String(p.f || ""), depth: ch.depth, issuerPub: ch.pub, h: await trialHash(code) };
   }
 
-  /* Un tour sur tous les relais : publie (retained) puis lit les sujets demandés. reached = relais joints. */
+  /* Essais offerts : salle du relais Vydel dérivée de l'empreinte du code (h),
+     sous-sujets voix/use, voix/rev, voix/cert. Plus aucun broker public.
+     Les enregistrements restent authentifiés (MAC du code / signature émetteur). */
+  async function trialRoomKey(h) {
+    return new Uint8Array(await crypto.subtle.digest("SHA-256", teTrial.encode("vydel-essai-relais-v1|" + h)));
+  }
   function trialRelay(subs, pubs, waitMs) {
-    return new Promise(function (resolve) {
-      var urls = MQTT_URLS.slice();
-      var got = {};
-      var reached = 0;
-      var pending = urls.length;
-      var done = false;
-      var clients = [];
-      function finish() {
-        if (done) return;
-        done = true;
-        clearTimeout(all);
-        clients.forEach(function (c) { try { c.end(true); } catch (e) {} });
-        resolve({ reached: reached, got: got });
-      }
-      var all = setTimeout(finish, 14000);
-      if (!(window.mqtt && mqtt.connect) || !urls.length) { finish(); return; }
-      urls.forEach(function (url) {
-        var c = null, over = false, connected = false;
-        function one() { if (over) return; over = true; pending--; if (pending <= 0) setTimeout(finish, 50); }
-        try {
-          c = mqtt.connect(url, { protocolVersion: 4, connectTimeout: 7000, reconnectPeriod: 0, clean: true, clientId: "e" + Math.random().toString(16).slice(2, 10) });
-        } catch (eC) { one(); return; }
-        clients.push(c);
-        var tm = setTimeout(function () { try { c.end(true); } catch (e) {} one(); }, 9000);
-        c.on("connect", function () {
-          connected = true;
-          clearTimeout(tm);
-          (pubs || []).forEach(function (p) { try { c.publish(p.t, p.m, { retain: true, qos: 1 }); } catch (e) {} });
-          if (!subs || !subs.length) {
-            setTimeout(function () { reached++; try { c.end(false); } catch (e) {} one(); }, waitMs || 800);
-            return;
-          }
-          c.subscribe(subs, { qos: 1 }, function (err) {
-            if (err) { one(); return; }
-            reached++;
-            setTimeout(function () { try { c.end(false); } catch (e) {} one(); }, waitMs || 1500);
+    var rooms = {};
+    function roomOf(t) {
+      var m = String(t || "").match(/^tournee\/essai\/([0-9a-f]+)\/(use|rev|cert)$/);
+      return m ? { h: m[1], sub: m[2] } : null;
+    }
+    (subs || []).forEach(function (t) { var r = roomOf(t); if (r) (rooms[r.h] = rooms[r.h] || { subs: [], pubs: [] }).subs.push(r.sub); });
+    (pubs || []).forEach(function (p) { var r = roomOf(p && p.t); if (r) (rooms[r.h] = rooms[r.h] || { subs: [], pubs: [] }).pubs.push({ sub: r.sub, m: p.m }); });
+    var hs = Object.keys(rooms);
+    if (!hs.length || !RELAIS_URL) return Promise.resolve({ reached: 0, got: {} });
+    return Promise.all(hs.map(async function (h) {
+      var got = {}, reached = 0;
+      var ck = await trialRoomKey(h);
+      await new Promise(function (resolve) {
+        var done = false;
+        var rcl = relaisConnect("essai-" + h, ck, { once: true });
+        var finish = function () { if (done) return; done = true; clearTimeout(all); try { rcl.end(); } catch (eE) {} resolve(); };
+        var all = setTimeout(finish, 14000);
+        rcl.on("connect", function () {
+          reached = 1;
+          var pend = rooms[h].pubs.length;
+          var after = function () { setTimeout(finish, waitMs || 1500); };
+          if (!pend) { after(); return; }
+          rooms[h].pubs.forEach(function (p) {
+            rcl.publish("tournee/essai-" + h + "/voix/" + p.sub, p.m, { retain: true, qos: 1 }, function () {
+              if (--pend <= 0) after();
+            });
           });
         });
-        c.on("message", function (t, payload) {
-          var s = payloadToText(payload) || (payload && payload.toString ? payload.toString() : "");
+        rcl.on("message", function (t, payload) {
+          var m = String(t || "").match(/\/voix\/(use|rev|cert)$/);
+          if (!m) return;
+          var s = payloadToText(payload) || "";
           if (!s) return;
-          if (!got[t]) got[t] = [];
-          got[t].push(s);
+          var key = trialTopic(h, m[1]);
+          if (!got[key]) got[key] = [];
+          got[key].push(s);
         });
-        c.on("error", function () {});
-        c.on("close", function () { if (!connected) { clearTimeout(tm); one(); } });
+        rcl.on("error", function () { if (!reached) finish(); });
+        rcl.on("close", function () { if (!reached) finish(); });
       });
-    });
+      return { reached: reached, got: got };
+    })).then(function (parts) {
+      var out = { reached: 0, got: {} };
+      parts.forEach(function (p) {
+        out.reached += p.reached;
+        Object.keys(p.got).forEach(function (k) { out.got[k] = (out.got[k] || []).concat(p.got[k]); });
+      });
+      return out;
+    }).catch(function () { return { reached: 0, got: {} }; });
   }
 
   async function trialMacKey(code) {
@@ -8358,17 +8387,14 @@
       return;
     }
     try {
-      var env;
-      if (secu) {
-        if (!sessionPin) { toast("Déverrouillez d’abord."); return; }
-        var bSalt = crypto.getRandomValues(new Uint8Array(16));
-        env = await encryptState(state, await deriveKey(sessionPin, bSalt), bSalt);
-      } else {
-        env = await encryptState(state, key, unb64(meta.salt));
-      }
+      if (!sessionPin) { toast("Déverrouillez d’abord."); return; }
+      /* Sauvegarde : PBKDF2 600 000 tours, sel frais, nombre de tours écrit dans le fichier. */
+      var bSalt = crypto.getRandomValues(new Uint8Array(16));
+      var env = await encryptState(state, await deriveKey(sessionPin, bSalt, 600000), bSalt);
       var file = {
         kind: "tournee-backup",
-        ver: 1,
+        ver: 2,
+        n: 600000,
         salt: env.salt,
         iv: env.iv,
         ct: env.ct
@@ -8395,7 +8421,9 @@
     try {
       var obj = JSON.parse(await readFileText(file));
       if (!isBackupEnvelope(obj)) throw new Error("kind");
-      var aes = await deriveKey(sessionPin, unb64(obj.salt));
+      var bIters = Number(obj.n) || 100000; /* anciennes sauvegardes (ver 1) : 100 000 tours */
+      if (bIters < 100000 || bIters > 2000000) throw new Error("iters");
+      var aes = await deriveKey(sessionPin, unb64(obj.salt), bIters);
       var imported = await decryptEnvelope(obj, aes);
       if (!imported || typeof imported !== "object") throw new Error("empty");
       state = mergeState(state, imported);
@@ -8958,7 +8986,7 @@
     if (names.length === 1) body = names[0] + " — fait";
     else body = names.length + " passages cochés : " + names.join(", ");
     toast(body);
-    showSysNotif(body);
+    showSysNotif(names.length === 1 ? "Passage fait dans ton cabinet" : names.length + " passages faits dans ton cabinet");
   }
 
   /* ---- Notifications push (Web Push) ----
@@ -9229,105 +9257,6 @@
     }, PUT_DEBOUNCE);
   }
 
-  function idFromHeaders(res) {
-    if (!res) return null;
-    var raw = null;
-    var names = ["x-jsonblob-id", "x-jsonblob", "location"];
-    for (var i = 0; i < names.length; i++) {
-      raw = res.headers.get(names[i]);
-      if (raw) break;
-    }
-    if (!raw) {
-      try {
-        res.headers.forEach(function (val, name) {
-          if (raw) return;
-          var n = String(name).toLowerCase();
-          if (n.indexOf("jsonblob") !== -1 || n === "location") raw = val;
-        });
-      } catch (eH) {}
-    }
-    if (!raw) return null;
-    raw = String(raw).replace(/\s+/g, "");
-    if (/^https?:\/\//i.test(raw)) return { url: raw, id: idFromShareUri(raw) };
-    return { url: JSONBLOB + "/" + raw, id: raw };
-  }
-
-  function foundFromBody(body, postUrl) {
-    if (!body) return null;
-    if (typeof body === "string") {
-      var s = body.replace(/\s+/g, "");
-      if (/^https?:\/\//i.test(s)) return { url: s, id: idFromShareUri(s) };
-      return null;
-    }
-    var uri = body.uri || body.url || body.id || body.blobId || (body.data && (body.data.uri || body.data.id));
-    if (!uri) return null;
-    uri = String(uri).replace(/\s+/g, "");
-    if (!/^https?:\/\//i.test(uri)) uri = String(postUrl).replace(/\/$/, "") + "/" + uri;
-    return { url: uri, id: idFromShareUri(uri) };
-  }
-
-  async function postShareHost(url, env) {
-    var res = await fetch(url, {
-      method: "POST",
-      mode: "cors",
-      credentials: "omit",
-      cache: "no-store",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(env)
-    });
-    var found = idFromHeaders(res);
-    if (found && found.id) return found;
-    var text = "";
-    try { text = await res.text(); } catch (eT) {}
-    if (text) {
-      try { found = foundFromBody(JSON.parse(text), url); } catch (eP) {
-        found = foundFromBody(text, url);
-      }
-    }
-    if (found && found.id) return found;
-    var err = new Error("share");
-    err.status = res.status;
-    throw err;
-  }
-
-  async function tryCreateBlobUnused() {
-    if (!key || !meta) return;
-    try {
-      var env = await sealState(state);
-      saveLocalEnv(env);
-      var found = null;
-      var lastErr = "";
-      try { found = await postShareHost(JSONBLOB, env); } catch (eB) {
-        lastErr = "blob " + (eB && eB.status ? eB.status : "réseau");
-      }
-      if (!found || !found.id) {
-        try { found = await postShareHost(JSONSTORAGE, env); } catch (eS) {
-          lastErr = (lastErr ? lastErr + " / " : "") + "stock " + (eS && eS.status ? eS.status : "réseau");
-        }
-      }
-      if (found && found.id) {
-        meta.blobId = found.id;
-        meta.blobUrl = found.url || shareUrl(found.id);
-        meta.shareOk = true;
-        meta.shareErr = "";
-        saveMeta();
-        showShareBanner();
-        render();
-        syncWatchToIdb();
-        toast("Partage prêt. Menu → Autoriser une associée, une fois par personne.");
-        return;
-      }
-      throw new Error(lastErr || "no-id");
-    } catch (e) {
-      meta.shareOk = false;
-      meta.shareErr = (e && e.message) ? String(e.message).slice(0, 80) : "no-id";
-      saveMeta();
-      showShareBanner();
-      render();
-      toast("Partage bloqué. Wi-Fi, ou désactiver le bloqueur de pubs, puis Réessayer.");
-    }
-  }
-
   async function putBlob(env) {
     if (!meta || !meta.blobId) return false;
     if (mqttHandle) {
@@ -9365,28 +9294,10 @@
       }
       return false;
     }
-    var url = activeShareUrl();
-    if (!url || String(url).indexOf("mqtt:") === 0) {
-      shareDirty = true;
-      scheduleMqttFlush();
-      return false;
-    }
-    try {
-      var res = await fetch(url, {
-        method: "PUT",
-        mode: "cors",
-        credentials: "omit",
-        cache: "no-store",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(env)
-      });
-      if (!res.ok) throw new Error("put");
-      shareDirty = false;
-      return true;
-    } catch (e) {
-      shareDirty = true;
-      return false;
-    }
+    /* Plus aucun hébergeur public de secours : on garde l'envoi en attente pour le relais. */
+    shareDirty = true;
+    scheduleMqttFlush();
+    return false;
   }
 
   async function applyRemoteEnv(env, notify) {
@@ -9516,69 +9427,8 @@
   }
 
   async function pullRemote(notify) {
-    if (!unlocked || !key || !meta || !meta.blobId) return;
-    if (mqttHandle || (meta.blobUrl && String(meta.blobUrl).indexOf("mqtt:") === 0)) return;
-    var env = null;
-    try {
-      var res = await fetch(activeShareUrl(), {
-        headers: { Accept: "application/json" }
-      });
-      if (!res.ok) return;
-      env = await res.json();
-      if (!env || !env.ct) return;
-      var remote = await decryptEnvelope(env, key);
-      var prev = lastFait.slice();
-      var prevTx = txStampMap();
-      var mePull = localDisplayName();
-      var myPull = 0;
-      if (mePull && state.presence) {
-        var mfP = foldName(mePull);
-        Object.keys(state.presence).forEach(function (n) {
-          if (foldName(n) === mfP) myPull = Math.max(myPull, state.presence[n] || 0);
-        });
-      }
-      state = mergeState(state, remote);
-      if (!state.transmissions) state.transmissions = {};
-      if (!state.patientTx) state.patientTx = {};
-      if (!state.planning) state.planning = {};
-      if (!state.history) state.history = {};
-      if (!state.messages) state.messages = [];
-      if (!state.presence) state.presence = {};
-      if (!state.blocked) state.blocked = {};
-      if (mePull && !isHiddenPresence(mePull) && myPull) {
-        var mfP2 = foldName(mePull);
-        Object.keys(state.presence).forEach(function (n) {
-          if (n !== mePull && foldName(n) === mfP2) delete state.presence[n];
-        });
-        if ((state.presence[mePull] || 0) < myPull) state.presence[mePull] = myPull;
-      }
-      var restored = restoreMorningFaits();
-      var next = faitTodayIds();
-      if (notify) {
-        if (!restored) detectRemoteFaits(prev, next);
-        detectRemoteTx(prevTx);
-        detectRemoteMsg(lastMsgT);
-      }
-      lastFait = next;
-      lastFaitReady = true;
-      lastTxMap = txStampMap();
-      lastTxReady = true;
-      lastMsgT = maxOtherMsgT();
-      lastMsgReady = true;
-      meta.shareOk = true;
-      saveMeta();
-      var localEnv = await sealState(state);
-      saveLocalEnv(localEnv);
-      render();
-      renderPresence();
-      renderTransmissions();
-      if (currentTab === "messages") renderMessages();
-      showShareBanner();
-      syncWatchToIdb();
-    } catch (e) {
-      if (env && env.ct) applyRemoteEnv(env, notify);
-      /* silence : pas de log patient */
-    }
+    /* Synchro par le relais uniquement : plus de lecture sur un hébergeur public. */
+    return;
   }
 
   function startPolling() {
@@ -10111,17 +9961,9 @@
     refreshPushBtn();
     schedulePushAsk();
     pushRefresh();
-    idbPut("cryptoKey", key);
-    idbPut("watch", {
-      blobId: meta.blobId || null,
-      blobUrl: meta.blobUrl || null,
-      lastFait: faitTodayIds(),
-      names: {},
-      day: todayISO(),
-      lastTx: maxTxStamp(),
-      lastMsg: maxOtherMsgT(),
-      myName: localDisplayName() || ""
-    });
+    /* Le service worker ne lit plus l'état : aucune clé, aucun nom dans IndexedDB. */
+    idbDel("cryptoKey");
+    idbDel("watch");
   }
 
   function clearWatchKey() {
@@ -10190,7 +10032,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.77-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.78-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -10413,6 +10255,14 @@
     }
     if (isBlockedName(raw)) {
       toast("Ce prénom n’a plus accès.");
+      return;
+    }
+    /* Ne pas prendre le prénom d'un administrateur existant en changeant de prénom,
+       ni en arrivant comme associé/remplaçant. « Déjà membre » (2e téléphone de
+       l'administrateur) reste possible : l'invitation et le PIN font foi. */
+    var rawIsAdmin = rosterRole(raw) === "admin" || isAdminName(raw);
+    if (rawIsAdmin && foldName(raw) !== foldName(cur || "") && (cur || joinRolePending())) {
+      toast("Ce prénom est celui d’un administrateur du cabinet. Choisissez-en un autre (ex. Léa M.).");
       return;
     }
     if (!acceptSeatName(raw, cur)) return;
@@ -11000,6 +10850,10 @@
     }
     var role = rosterRole(raw);
     if (role) {
+      if (role === "admin" && cur && foldName(cur) !== foldName(raw)) {
+        toast("Ce prénom est celui d’un administrateur du cabinet. Choisissez-en un autre (ex. Léa M.).");
+        return false;
+      }
       if (cur && foldName(cur) !== foldName(raw)) renameRoster(cur, raw);
       return true;
     }
@@ -11535,7 +11389,7 @@
     var body = from ? ("Nouveau message — " + from) : "Nouveau message";
     if (currentTab !== "messages") {
       toast(body);
-      showSysNotif(body);
+      showSysNotif("Nouveau message dans ton cabinet");
     }
     updateMsgBadge();
   }
@@ -11565,7 +11419,7 @@
       body = onlyToday ? "Nouvelle transmission" : "Transmission mise à jour";
     }
     toast(body);
-    showSysNotif(body, "tournee-tx");
+    showSysNotif("Nouvelle transmission dans ton cabinet", "tournee-tx");
   }
 
 
@@ -14888,6 +14742,11 @@
 
   if ($("btn-carte")) $("btn-carte").addEventListener("click", openTourneeMap);
   if ($("btn-close-map")) $("btn-close-map").addEventListener("click", closeTourneeMap);
+  if ($("geo-optin")) $("geo-optin").addEventListener("change", function () {
+    try { localStorage.setItem(LS_GEO_OPTIN, this.checked ? "1" : "0"); } catch (e) {}
+    if (this.checked) { queueMissingGeocodes(); }
+    setTimeout(drawTourneeMap, 80);
+  });
   if ($("btn-map-itin")) $("btn-map-itin").addEventListener("click", function () {
     var ads = (state.patients || []).filter(function (p) {
       if (!p || !p.id) return false;

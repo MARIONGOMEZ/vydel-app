@@ -2876,3 +2876,7 @@ html:not(.tab-tournee) .app-head #day-date { color: var(--teal-d); }
   box-shadow: none;
   padding: 4px 6px;
 }
+
+/* 1.99.86-app : swipe mois du planning — le défilement vertical reste au
+   navigateur, le glissement horizontal est lu par le JS du calendrier. */
+#plan-grid { touch-action: pan-y; }

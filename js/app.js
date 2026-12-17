@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.85-app";
+  var APP_VER = "1.99.86-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -9846,7 +9846,7 @@
     { tab: "transmissions", sel: "#tab-transmissions", title: "Transmissions", text: "Le relais du cabinet pour tout le monde. Pas un dossier médical, pas de diagnostic." },
     { tab: "transmissions", sel: "#tx-today-list", title: "Aujourd’hui", text: "Les transmissions du jour, par patient, et l’historique en dessous. Pour écrire : transmission rapide sur la carte du patient, ou dans sa fiche." },
     { tab: "planning", sel: "#tab-planning", title: "Planning", text: "Le mois du cabinet. Ça suit la date tout seul, rien à reset." },
-    { tab: "planning", sel: "#plan-grid", title: "Le calendrier", text: "Touchez un jour pour le sélectionner, puis touchez un prénom en haut pour assigner ce jour à cette personne : c’est enregistré et coloré tout de suite. Appui long sur un prénom : changer sa couleur (une couleur déjà prise par un autre associé ne peut pas être reprise)." },
+    { tab: "planning", sel: "#plan-grid", title: "Le calendrier", text: "Touchez un jour pour le sélectionner, puis touchez un prénom en haut pour assigner ce jour à cette personne : c’est enregistré et coloré tout de suite. Appui long sur un prénom : changer sa couleur (une couleur déjà prise par un autre associé ne peut pas être reprise). Glissez le calendrier de droite à gauche pour passer au mois suivant, de gauche à droite pour revenir au mois précédent, comme le calendrier du téléphone." },
     { tab: "messages", sel: "#tab-messages", title: "Messages", text: "Le fil entre associées. Stickers, vocaux. Pastille rouge = du neuf." },
     { tab: "messages", sel: "#msg-composer", title: "Écrire", text: "Un message, un sticker ou un vocal. Ce n’est pas le lieu des retours appli." },
     { tab: "tournee", sel: "#btn-menu", title: "Menu", text: "Prénom, Question SAV, sauvegarde. N’effacez pas les données du site dans Safari." }
@@ -10117,7 +10117,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.85-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.86-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -15451,16 +15451,51 @@
     setPlanColor(planColorName, "");
   });
   if ($("btn-plan-color-cancel")) $("btn-plan-color-cancel").addEventListener("click", closePlanColor);
-  if ($("btn-plan-prev")) $("btn-plan-prev").addEventListener("click", function () {
-    planMonth -= 1;
+  function shiftPlanMonth(delta) {
+    planMonth += delta;
     if (planMonth < 0) { planMonth = 11; planYear -= 1; }
-    renderPlanning();
-  });
-  if ($("btn-plan-next")) $("btn-plan-next").addEventListener("click", function () {
-    planMonth += 1;
     if (planMonth > 11) { planMonth = 0; planYear += 1; }
     renderPlanning();
-  });
+  }
+  if ($("btn-plan-prev")) $("btn-plan-prev").addEventListener("click", function () { shiftPlanMonth(-1); });
+  if ($("btn-plan-next")) $("btn-plan-next").addEventListener("click", function () { shiftPlanMonth(1); });
+  /* 1.99.86-app : swipe sur le calendrier du planning, comme le calendrier du
+     téléphone. Glisser de droite à gauche = mois suivant (décembre -> janvier),
+     de gauche à droite = mois précédent. Seuil net pour ne pas confondre avec
+     un tap sur un jour ; le clic qui suit un vrai swipe est neutralisé, donc
+     ni sélection de jour ni ouverture de fiche. Les flèches restent, le tap
+     jour, le tap prénom et l'appui long couleur (hors grille) inchangés. */
+  (function () {
+    var grid = $("plan-grid");
+    if (!grid || !window.PointerEvent) return;
+    var start = null;
+    var suppressClickUntil = 0;
+    grid.addEventListener("pointerdown", function (ev) {
+      if (start) return;
+      if (ev.pointerType === "mouse" && ev.button !== 0) return;
+      start = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, t: Date.now() };
+    });
+    grid.addEventListener("pointerup", function (ev) {
+      if (!start || ev.pointerId !== start.id) return;
+      var dx = ev.clientX - start.x;
+      var dy = ev.clientY - start.y;
+      var dt = Date.now() - start.t;
+      start = null;
+      if (dt > 900) return;
+      if (Math.abs(dx) < 56) return;
+      if (Math.abs(dy) > 48) return;
+      if (Math.abs(dx) < Math.abs(dy) * 1.4) return;
+      suppressClickUntil = Date.now() + 500;
+      shiftPlanMonth(dx < 0 ? 1 : -1);
+    });
+    grid.addEventListener("pointercancel", function () { start = null; });
+    grid.addEventListener("click", function (ev) {
+      if (Date.now() < suppressClickUntil) {
+        ev.preventDefault();
+        ev.stopPropagation();
+      }
+    }, true);
+  })();
   if ($("btn-plan-save")) $("btn-plan-save").addEventListener("click", function () {
     savePlanDay($("plan-name") ? $("plan-name").value : "");
   });

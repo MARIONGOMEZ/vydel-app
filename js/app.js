@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.116-app";
+  var APP_VER = "1.99.117-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -1246,7 +1246,13 @@
       }
       if (!env.ct) return;
       if (onEnv) onEnv(env);
-      if (unlocked && key) applyRemoteEnv(env, true);
+      if (unlocked && key) {
+        mainEnvPending++;
+        Promise.resolve(applyRemoteEnv(env, true)).catch(function () {}).then(function () {
+          mainEnvPending = Math.max(0, mainEnvPending - 1);
+          if (!mainEnvPending && !mainSynced) armMainSyncTimeout();
+        });
+      }
     } catch (e) {}
   }
 
@@ -1263,6 +1269,8 @@
     stopMqtt();
     mqttTopicId = handleId;
     mainSynced = false;
+    mainEnvPending = 0;
+    armMainSyncTimeout();
     var topic = "tournee/" + id;
     var oldTopic = bridgeId ? "tournee/" + bridgeId : "";
     var legacyTopic = legacyId ? "tournee/" + legacyId : "";
@@ -1305,6 +1313,7 @@
         } catch (eS) {}
         onLive();
       });
+      c.on("ready", function () { if (!mainEnvPending) markMainSynced(); });
       c.on("message", function (t, payload) { route(t, payload, eatFirst); });
       c.on("error", function () {});
       c.on("close", function () { mqttLive = anyLive(); refreshSyncUi(); });
@@ -1556,6 +1565,19 @@
   var legacySeq = 0;
   var movedShown = false;
   var mainSynced = false; /* état du nouveau sujet reçu depuis la connexion (avant tout envoi « pont ») */
+  var mainEnvPending = 0;
+  var mainSyncTimer = null;
+  var mainGateTimer = null;
+  function markMainSynced() {
+    if (mainSynced) return;
+    mainSynced = true;
+    clearTimeout(mainSyncTimer); mainSyncTimer = null;
+    if (shareDirty && unlocked && key && meta) scheduleMqttFlush();
+  }
+  function armMainSyncTimeout() {
+    clearTimeout(mainSyncTimer);
+    mainSyncTimer = setTimeout(function () { if (!mainEnvPending) markMainSynced(); }, 10000);
+  }
 
   function loadMeta2() {
     try { var m = JSON.parse(localStorage.getItem(LS_META2) || "null"); return m && m.v === 2 && m.topic && m.wrap ? m : null; } catch (e) { return null; }
@@ -2037,7 +2059,7 @@
   }
 
 
-  /* 1.99.116-app : réparation accès remplaçant, parcours réel Marion/Laetitia.
+  /* 1.99.117-app : réparation accès remplaçant, parcours réel Marion/Laetitia.
      L’ancienne beta perdait roles à la fusion et mergeBlocked effaçait en plus
      Marion/Cédric (administrateurs codés en dur de leur propre cabinet) : la
      preuve blocked.on=false de la validation disparaissait aussi. Il ne reste
@@ -2336,7 +2358,7 @@
       secuAck();
       stopMqtt();
       startMqtt(meta.blobId);
-      mainSynced = true;
+      markMainSynced();
       await persist(true);
       toast("Cabinet sécurisé. Les autres téléphones suivent tout seuls.");
       renderSecuModal();
@@ -5379,7 +5401,7 @@
         e.stopPropagation();
         openTxRapide(p.id);
       });
-      /* 1.99.116-app : patient fait/barré, carte repliée sur une ligne : la bulle
+      /* 1.99.117-app : patient fait/barré, carte repliée sur une ligne : la bulle
          transmission rapide reste sur la ligne, visible et touchable, pour
          enchaîner toutes les transmissions en fin de tournée sans rouvrir
          chaque fiche (demande Marion). Même transmission rapide du patient,
@@ -7490,7 +7512,7 @@
     if (!r) return false;
     Object.keys(patch).forEach(function (k) { r[k] = patch[k]; });
     r.t = Date.now(); r.by = (localDisplayName() || "").slice(0, 24);
-    /* 1.99.116-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
+    /* 1.99.117-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
        sinon sa ligne Arrivées et le bouton d’envoi du lien restent masqués. */
     if (r.role === "remp" && r.st === "ok") {
       ensureTx();
@@ -8431,7 +8453,7 @@ async function createInvite() {
      1.99.49 : un remplaçant refusé (« Refuser », st « no ») ne prend plus de place ; l’administrateur peut aussi
      « Libérer la place » d’une invitation utilisée dans l’historique (elle est marquée révoquée, l’accès de personne ne change). */
   var REMP_MAX = 2;
-  /* 1.99.116-app : compter des personnes distinctes, jamais des lignes d’historique.
+  /* 1.99.117-app : compter des personnes distinctes, jamais des lignes d’historique.
      Validation (activeOnly) : seuls les remplaçants réellement actifs comptent, plus les anciennes
      arrivées identifiées sans entrée de rôle. Refusés, en attente, expirés, révoqués, retirés,
      masqués, doublons et invitations utilisées inconnues ne bloquent jamais une validation.
@@ -8474,7 +8496,7 @@ async function createInvite() {
   /* 1.99.49 : invitation utilisée qui prend encore une place et que l’administrateur peut libérer dans l’historique
      (personne inconnue ou pas encore validée ; un remplaçant validé se retire dans « Personnes du cabinet »). */
   function inviteSeatFreeable(inv) {
-    return false; /* 1.99.116-app : l’historique ne prend plus de place, rien à libérer */
+    return false; /* 1.99.117-app : l’historique ne prend plus de place, rien à libérer */
     if (!inv || !inv.code || !inv.usedAt || inv.revokedAt || isLegacyInvite(inv) || inv.role === "assoc") return false;
     var who = String(inv.usedBy || "");
     var rw = who ? roleOf(who) : null;
@@ -9162,7 +9184,7 @@ async function createInvite() {
     return Object.keys(out).map(function (k) { return out[k]; });
   }
 
-  /* 1.99.116-app : la validation la plus récente gagne sur un ancien retrait ;
+  /* 1.99.117-app : la validation la plus récente gagne sur un ancien retrait ;
      un retrait postérieur à la validation continue de bloquer. */
   function reconcileValidatedBlocked(blocked, roles) {
     Object.keys(roles || {}).forEach(function (k) {
@@ -9834,6 +9856,16 @@ async function createInvite() {
 
   async function putBlob(env) {
     if (!meta || !meta.blobId) return false;
+    if (mqttHandle && unlocked && !mainSynced) {
+      /* Ne jamais écraser le retained du cabinet avec un état local périmé
+         avant d'avoir fusionné l'état retenu reçu à la connexion. */
+      shareDirty = true;
+      if (!mainGateTimer) mainGateTimer = setTimeout(function () {
+        mainGateTimer = null;
+        if (unlocked && key && meta && shareDirty) persist(true);
+      }, 1000);
+      return false;
+    }
     if (mqttHandle) {
       var sentSeq = outboxGet().seq || 0;
       var hasAck = !!mqttHandle.acks;
@@ -9878,7 +9910,7 @@ async function createInvite() {
   async function applyRemoteEnv(env, notify) {
     if (!unlocked || !key || !env || !env.ct) return;
     if (secu && isOwnCt(env.ct) && !mainSynced) {
-      mainSynced = true;
+      markMainSynced();
       if (!checkSecuClose() && secu.old && !secu.closed) bridgePublish().catch(function () {});
       return;
     }
@@ -9895,7 +9927,7 @@ async function createInvite() {
       delete r2.secuPtr;
       await mergeRemote(r2, notify);
       if (!mainSynced) {
-        mainSynced = true;
+        markMainSynced();
         if (!checkSecuClose() && secu && secu.old && !secu.closed) bridgePublish().catch(function () {});
       }
       return;
@@ -9927,6 +9959,7 @@ async function createInvite() {
         return;
       }
       await mergeRemote(remote, notify);
+      markMainSynced();
     } catch (e) {}
   }
 
@@ -10607,7 +10640,7 @@ async function createInvite() {
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.116-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.117-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -10862,7 +10895,7 @@ async function createInvite() {
     if (wasRequired) setTimeout(maybeAskTuto, 500);
   }
 
-  /* 1.99.116-app : ouverture Messages en bas du fil, sur les derniers
+  /* 1.99.117-app : ouverture Messages en bas du fil, sur les derniers
      messages (demande Fabien). La page entière défile aussi
      (#screen-app en min-height, la liste grandit avec le contenu) :
      descendre seulement #msg-list laissait l'ouverture sur le
@@ -16053,7 +16086,7 @@ async function createInvite() {
   }
   if ($("btn-plan-prev")) $("btn-plan-prev").addEventListener("click", function () { shiftPlanMonth(-1); });
   if ($("btn-plan-next")) $("btn-plan-next").addEventListener("click", function () { shiftPlanMonth(1); });
-  /* 1.99.116-app : swipe sur le calendrier du planning, comme le calendrier du
+  /* 1.99.117-app : swipe sur le calendrier du planning, comme le calendrier du
      téléphone. Glisser de droite à gauche = mois suivant (décembre -> janvier),
      de gauche à droite = mois précédent. Seuil net pour ne pas confondre avec
      un tap sur un jour ; le clic qui suit un vrai swipe est neutralisé, donc

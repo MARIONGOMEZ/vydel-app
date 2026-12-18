@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.112-app";
+  var APP_VER = "1.99.113-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -2037,7 +2037,7 @@
   }
 
 
-  /* 1.99.112-app : réparation accès remplaçant, parcours réel Marion/Laetitia.
+  /* 1.99.113-app : réparation accès remplaçant, parcours réel Marion/Laetitia.
      L’ancienne beta perdait roles à la fusion et mergeBlocked effaçait en plus
      Marion/Cédric (administrateurs codés en dur de leur propre cabinet) : la
      preuve blocked.on=false de la validation disparaissait aussi. Il ne reste
@@ -5368,7 +5368,7 @@
         e.stopPropagation();
         openTxRapide(p.id);
       });
-      /* 1.99.112-app : patient fait/barré, carte repliée sur une ligne : la bulle
+      /* 1.99.113-app : patient fait/barré, carte repliée sur une ligne : la bulle
          transmission rapide reste sur la ligne, visible et touchable, pour
          enchaîner toutes les transmissions en fin de tournée sans rouvrir
          chaque fiche (demande Marion). Même transmission rapide du patient,
@@ -6854,6 +6854,7 @@
     render();
     if ($("btn-staff")) $("btn-staff").hidden = !isAdmin() || isKicked();
     if ($("btn-invite-menu")) $("btn-invite-menu").hidden = !isAdmin() || isKicked();
+    if ($("btn-admin-recovery")) $("btn-admin-recovery").hidden = !canAdminRecoveryInvite();
     if ($("btn-beta-mint")) $("btn-beta-mint").hidden = !isAdmin() || isKicked();
     if ($("btn-change-pin")) $("btn-change-pin").hidden = !isAdmin() || isKicked();
     if ($("menu-archives")) $("menu-archives").hidden = !isAdmin() || isKicked();
@@ -6897,13 +6898,13 @@
     persist(false);
   }
 
-  function inviteText(code, link, sc) {
-    var steps = "Marche à suivre :\n1. Ouvre Vydel sur ton téléphone. Pas encore l’appli ? Touche le lien ci-dessous.\n2. Touche « J’ai déjà un cabinet » (ou « J’ai reçu une invitation »).\n3. Tape ton prénom déjà membre.\n4. Colle le lien ci-dessous" + (sc ? " ou tape le code" : "") + ".\n5. Tape le PIN du cabinet, donné en personne (jamais par message).\n6. Valide : le cabinet s’ajoute dans ton Vydel.";
+  function inviteText(code, link, sc, recoveryName) {
+    var steps = recoveryName ? "Marche à suivre :\n1. Ouvre Vydel sur ton téléphone.\n2. Touche « J’ai déjà un cabinet ».\n3. Tape ton prénom : " + recoveryName + ".\n4. Colle le lien ci-dessous" + (sc ? " ou tape le code" : "") + " dans le champ invitation.\n5. Tape ton PIN habituel.\n6. Choisis « Déjà membre de ce cabinet » si Vydel le demande, puis valide. Tu retrouves ton cabinet existant : ne crée surtout pas un nouveau cabinet." : "Marche à suivre :\n1. Ouvre Vydel sur ton téléphone. Pas encore l’appli ? Touche le lien ci-dessous.\n2. Touche « J’ai déjà un cabinet » (ou « J’ai reçu une invitation »).\n3. Tape ton prénom déjà membre.\n4. Colle le lien ci-dessous" + (sc ? " ou tape le code" : "") + ".\n5. Tape le PIN du cabinet, donné en personne (jamais par message).\n6. Valide : le cabinet s’ajoute dans ton Vydel.";
     if (link) {
       var vi = link.indexOf("#vi=") !== -1;
-      return "Vydel — tu es ajoutée comme remplaçante\n\n" + steps + "\n\nLien : " + link + (sc ? "\nCode : " + fmtShortCode(sc) : "") + (!sc ? "\nCode seul non disponible pour cette invitation : colle le lien complet ci-dessus." : "") + (vi ? "\n\nInvitation valable 48 heures, une seule fois : passé ce délai, demande-en une nouvelle." : "");
+      return (recoveryName ? "Vydel — récupération de ton cabinet" : "Vydel — tu es ajoutée comme remplaçante") + "\n\n" + steps + "\n\nLien : " + link + (sc ? "\nCode : " + fmtShortCode(sc) : "") + (!sc ? "\nCode seul non disponible pour cette invitation : colle le lien complet ci-dessus." : "") + (vi ? "\n\nInvitation valable 48 heures, une seule fois : passé ce délai, demande-en une nouvelle." : "");
     }
-    return "Vydel — tu es ajoutée comme remplaçante\n\n" + steps + "\n\nAppli : " + inviteAppUrl() + "\nCode : " + fmtShortCode(code);
+    return (recoveryName ? "Vydel — récupération de ton cabinet" : "Vydel — tu es ajoutée comme remplaçante") + "\n\n" + steps + "\n\nAppli : " + inviteAppUrl() + "\nCode : " + fmtShortCode(code);
   }
 
   var lastInviteCode = "";
@@ -6911,10 +6912,10 @@
   var inviteDraftSeq = 0;
 
   /* Prépare le texte (et le lien chiffré, qui prend ~1 s) de l’invitation. Renvoie une promesse « prêt ». */
-  function showInviteDraft(code) {
+  function showInviteDraft(code, recoveryName) {
     var seq = ++inviteDraftSeq;
     lastInviteCode = code;
-    lastInviteText = inviteText(code);
+    lastInviteText = inviteText(code, "", "", recoveryName);
     inviteLinkReady = !secu;
     var paint = function () {
       var prev = $("invite-preview");
@@ -6922,8 +6923,10 @@
         prev.hidden = false;
         prev.textContent = lastInviteText;
       }
+      var rprev = $("admin-recovery-preview");
+      if (rprev && recoveryName) { rprev.hidden = false; rprev.textContent = lastInviteText; }
       if ($("invite-actions")) $("invite-actions").hidden = false;
-      ["btn-invite-copy", "btn-invite-share", "btn-invite-whatsapp", "btn-invite-sms", "btn-invite-mail"].forEach(function (id) {
+      ["btn-invite-copy", "btn-invite-share", "btn-invite-whatsapp", "btn-invite-sms", "btn-invite-mail", "btn-admin-recovery-copy", "btn-admin-recovery-share"].forEach(function (id) {
         if ($(id)) $(id).disabled = !inviteLinkReady;
       });
     };
@@ -6931,7 +6934,7 @@
     if (!secu) return Promise.resolve(true);
     return makeInviteLink(code).then(function (link) {
       if (seq !== inviteDraftSeq) return false;
-      if (link) lastInviteText = inviteText(code, link, invShortByLink[link] || "");
+      if (link) lastInviteText = inviteText(code, link, invShortByLink[link] || "", recoveryName);
       inviteLinkReady = true;
       if (link && link.indexOf("#vi=") !== -1) markInviteLinkAt(code, invShortByLink[link] === normInviteCode(code));
       paint();
@@ -7475,7 +7478,7 @@
     if (!r) return false;
     Object.keys(patch).forEach(function (k) { r[k] = patch[k]; });
     r.t = Date.now(); r.by = (localDisplayName() || "").slice(0, 24);
-    /* 1.99.112-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
+    /* 1.99.113-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
        sinon sa ligne Arrivées et le bouton d’envoi du lien restent masqués. */
     if (r.role === "remp" && r.st === "ok") {
       ensureTx();
@@ -8211,7 +8214,41 @@
     trialSync();
   }
 
-  async function createInvite() {
+  
+  /* Récupération administratrice : un membre déjà dans le cabinet (remplaçante validée,
+     même bloquée par l’ancien « Accès retiré » seatLocked, ou Développeur) peut générer
+     une invitation nominative pour l’administratrice déjà membre. Elle la colle dans
+     « J’ai déjà un cabinet » avec son prénom et son PIN : aucun code de récupération,
+     aucun nouveau cabinet, abonnement existant inchangé. Un accès réellement retiré
+     (blocked.on) ne peut pas l’utiliser. */
+  function adminRecoveryName() {
+    var me = foldName(localDisplayName()), hit = "";
+    ((state && state.roster) || []).forEach(function (r) {
+      if (!hit && r && r.name && r.role === "admin" && foldName(r.name) !== me) hit = String(r.name).trim().slice(0, 24);
+    });
+    return hit;
+  }
+  function canAdminRecoveryInvite() {
+    var me = localDisplayName();
+    return !!(unlocked && secu && sessionPin && me && !isBlockedName(me) && adminRecoveryName() &&
+      (seatLocked() || validatedRoleAccess(me) || isDevPhone()));
+  }
+  async function createAdminRecoveryInvite() {
+    if (!canAdminRecoveryInvite()) { toast("Récupération réservée à un membre déjà dans ce cabinet."); return; }
+    var admin = adminRecoveryName();
+    ensureTx();
+    var token = randomInvite();
+    state.invites.push({ code: token, createdAt: nowMs(), usedAt: null, v: 2, label: admin, recovery: 1 });
+    await persist(true);
+    if ($("modal-kicked")) $("modal-kicked").hidden = true;
+    if ($("modal-menu")) $("modal-menu").hidden = true;
+    if ($("modal-admin-recovery")) $("modal-admin-recovery").hidden = false;
+    showInviteDraft(token, admin);
+    fanoutRetained();
+    toast("Invitation de récupération prête pour " + admin + ".");
+  }
+
+async function createInvite() {
 
     if (!isAdmin() || isKicked()) {
       toast("Seul un administrateur peut inviter.");
@@ -8371,7 +8408,7 @@
      1.99.49 : un remplaçant refusé (« Refuser », st « no ») ne prend plus de place ; l’administrateur peut aussi
      « Libérer la place » d’une invitation utilisée dans l’historique (elle est marquée révoquée, l’accès de personne ne change). */
   var REMP_MAX = 2;
-  /* 1.99.112-app : compter des personnes distinctes, jamais des lignes d’historique.
+  /* 1.99.113-app : compter des personnes distinctes, jamais des lignes d’historique.
      Validation (activeOnly) : seuls les remplaçants réellement actifs comptent, plus les anciennes
      arrivées identifiées sans entrée de rôle. Refusés, en attente, expirés, révoqués, retirés,
      masqués, doublons et invitations utilisées inconnues ne bloquent jamais une validation.
@@ -8414,7 +8451,7 @@
   /* 1.99.49 : invitation utilisée qui prend encore une place et que l’administrateur peut libérer dans l’historique
      (personne inconnue ou pas encore validée ; un remplaçant validé se retire dans « Personnes du cabinet »). */
   function inviteSeatFreeable(inv) {
-    return false; /* 1.99.112-app : l’historique ne prend plus de place, rien à libérer */
+    return false; /* 1.99.113-app : l’historique ne prend plus de place, rien à libérer */
     if (!inv || !inv.code || !inv.usedAt || inv.revokedAt || isLegacyInvite(inv) || inv.role === "assoc") return false;
     var who = String(inv.usedBy || "");
     var rw = who ? roleOf(who) : null;
@@ -9102,7 +9139,7 @@
     return Object.keys(out).map(function (k) { return out[k]; });
   }
 
-  /* 1.99.112-app : la validation la plus récente gagne sur un ancien retrait ;
+  /* 1.99.113-app : la validation la plus récente gagne sur un ancien retrait ;
      un retrait postérieur à la validation continue de bloquer. */
   function reconcileValidatedBlocked(blocked, roles) {
     Object.keys(roles || {}).forEach(function (k) {
@@ -9433,6 +9470,7 @@
         if (inv.lastSentAt) prev.lastSentAt = inv.lastSentAt;
         if (inv.v === 2) prev.v = 2;
         if (inv.role === "assoc" || inv.role === "remp") prev.role = inv.role; /* 1.99.12 : invitation d’associé ; 1.99.111 : remplaçant explicite */
+        if (inv.recovery) prev.recovery = 1;
         if (inv.rempOk) { prev.rempOk = 1; prev.rempOkAt = Number(inv.rempOkAt) || Number(inv.createdAt) || 0; }
         if (inv.linkAt) prev.linkAt = inv.linkAt; /* 1.99.54 : date du lien (décompte de 48 heures) */
         if (inv.reinvAt) prev.reinvAt = inv.reinvAt;
@@ -9444,6 +9482,7 @@
       }
       if (inv.v === 2) prev.v = 2;
       if (inv.role === "assoc" || inv.role === "remp") prev.role = inv.role;
+      if (inv.recovery) prev.recovery = 1;
       if (inv.rempOk) { prev.rempOk = 1; if (!prev.rempOkAt || (Number(inv.rempOkAt) || 0) > prev.rempOkAt) prev.rempOkAt = Number(inv.rempOkAt) || Number(inv.createdAt) || prev.rempOkAt || 0; }
       if (inv.label && !prev.label) prev.label = String(inv.label).slice(0, 24);
       if ((inv.lastSentAt || 0) > (prev.lastSentAt || 0)) prev.lastSentAt = inv.lastSentAt;
@@ -10545,7 +10584,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.112-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.113-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -10799,7 +10838,7 @@
     if (wasRequired) setTimeout(maybeAskTuto, 500);
   }
 
-  /* 1.99.112-app : ouverture Messages en bas du fil, sur les derniers
+  /* 1.99.113-app : ouverture Messages en bas du fil, sur les derniers
      messages (demande Fabien). La page entière défile aussi
      (#screen-app en min-height, la liste grandit avec le contenu) :
      descendre seulement #msg-list laissait l'ouverture sur le
@@ -11516,6 +11555,8 @@
     if ($("modal-kicked")) $("modal-kicked").hidden = !kicked || !!rg;
     if ($("btn-staff")) $("btn-staff").hidden = !isAdmin() || kicked;
     if ($("btn-invite-menu")) $("btn-invite-menu").hidden = !isAdmin() || kicked;
+    if ($("btn-admin-recovery")) $("btn-admin-recovery").hidden = !canAdminRecoveryInvite();
+    if ($("btn-kicked-recovery")) $("btn-kicked-recovery").hidden = !canAdminRecoveryInvite();
     if ($("btn-beta-mint")) $("btn-beta-mint").hidden = !isAdmin() || kicked;
     if ($("btn-change-pin")) $("btn-change-pin").hidden = !isAdmin() || kicked;
     if ($("menu-archives")) $("menu-archives").hidden = !isAdmin() || kicked;
@@ -11719,6 +11760,11 @@
     if ($("modal-kicked")) $("modal-kicked").hidden = true;
     lockNow();
   });
+  if ($("btn-kicked-recovery")) $("btn-kicked-recovery").addEventListener("click", function () { createAdminRecoveryInvite(); });
+  if ($("btn-admin-recovery")) $("btn-admin-recovery").addEventListener("click", function () { createAdminRecoveryInvite(); });
+  if ($("btn-admin-recovery-share")) $("btn-admin-recovery-share").addEventListener("click", shareInviteText);
+  if ($("btn-admin-recovery-copy")) $("btn-admin-recovery-copy").addEventListener("click", copyInviteText);
+  if ($("btn-admin-recovery-close")) $("btn-admin-recovery-close").addEventListener("click", function () { if ($("modal-admin-recovery")) $("modal-admin-recovery").hidden = true; });
 
 
 
@@ -15975,7 +16021,7 @@
   }
   if ($("btn-plan-prev")) $("btn-plan-prev").addEventListener("click", function () { shiftPlanMonth(-1); });
   if ($("btn-plan-next")) $("btn-plan-next").addEventListener("click", function () { shiftPlanMonth(1); });
-  /* 1.99.112-app : swipe sur le calendrier du planning, comme le calendrier du
+  /* 1.99.113-app : swipe sur le calendrier du planning, comme le calendrier du
      téléphone. Glisser de droite à gauche = mois suivant (décembre -> janvier),
      de gauche à droite = mois précédent. Seuil net pour ne pas confondre avec
      un tap sur un jour ; le clic qui suit un vrai swipe est neutralisé, donc

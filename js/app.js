@@ -1628,6 +1628,19 @@
         var tb = slotTopic(CAB_BOUND);
         r.list.forEach(function (c) { if (c && c.id === CAB_BOUND && tb && c.topic !== tb) { c.topic = tb; dirty = true; } });
       }
+      /* Récupération registre : si tournee.cabinets a été perdu/corrompu mais que
+         les clés suffixées d’un cabinet secondaire existent encore, le réinscrire.
+         Sans cela, après fermeture/mise à jour, CAB_BOUND repart sur « principal »
+         vide et l’écran d’accueil fait croire que le cabinet a disparu. */
+      var seen = {};
+      r.list.forEach(function (c) { if (c && c.id) seen[c.id] = true; });
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i) || "";
+        var m = k.match(/^tournee\.(?:meta2|meta|enc2|enc)\.([0-9a-f]{12})$/);
+        if (!m || seen[m[1]] || !slotOccupied(m[1])) continue;
+        r.list.push({ id: m[1], kind: "invitation", topic: slotTopic(m[1]), color: "violet", at: Date.now(), recovered: 1 });
+        seen[m[1]] = true; dirty = true;
+      }
       if (dirty) saveCabs(r);
       if (slotOccupied(CAB_MAIN) && !localStorage.getItem(LS_ACTIVE)) localStorage.setItem(LS_ACTIVE, CAB_MAIN);
     } catch (e) {}
@@ -15485,6 +15498,20 @@
       if (pendingInvite && loadMeta2()) { pendingInvite = null; toast(SAME_CAB_MSG); }
       if (pendingTrialLink) { pendingTrialLink = ""; toast("Ce téléphone est déjà dans un cabinet."); }
       openCabEntry(pendingInvite ? "Saisissez le PIN du cabinet pour utiliser l’invitation." : "");
+    } else if (cabChoices().length) {
+      /* Cabinet présent sur ce téléphone mais pas dans l’emplacement lié à cette
+         session (secondaire, registre reconstruit, session perdue après MAJ) :
+         le rouvrir au lieu d’afficher l’onboarding. Ne jamais créer un cabinet. */
+      var choices = cabChoices();
+      if (choices.length === 1 && !pendingInvite) { pickCab(choices[0].id); return; }
+      showCabList();
+      toast("Votre cabinet est toujours sur ce téléphone. Touchez-le pour l’ouvrir avec son PIN.");
+      return;
+    } else if (slotOccupied(CAB_BOUND)) {
+      /* Données locales présentes mais métadonnées illisibles : récupération
+         existante, pas création d’un nouveau cabinet. */
+      openExistingCabinet();
+      return;
     } else if (pendingTrialLink && !pendingInvite) {
       var tl = pendingTrialLink;
       pendingTrialLink = "";

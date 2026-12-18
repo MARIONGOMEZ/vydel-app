@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.104-app";
+  var APP_VER = "1.99.105-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -5294,7 +5294,7 @@
         e.stopPropagation();
         openTxRapide(p.id);
       });
-      /* 1.99.104-app : patient fait/barré, carte repliée sur une ligne : la bulle
+      /* 1.99.105-app : patient fait/barré, carte repliée sur une ligne : la bulle
          transmission rapide reste sur la ligne, visible et touchable, pour
          enchaîner toutes les transmissions en fin de tournée sans rouvrir
          chaque fiche (demande Marion). Même transmission rapide du patient,
@@ -6827,9 +6827,9 @@
     var pin = "Puis tape le PIN du cabinet. Le PIN se donne en personne, pas par message.";
     if (link) {
       var vi = link.indexOf("#vi=") !== -1;
-      return "Vydel — invitation\n\nOuvre ton appli Vydel, touche « J’ai reçu une invitation » (ou « Rejoindre avec une invitation »), puis colle ce lien" + (sc ? " ou tape ce code" : "") + " :\n" + link + (sc ? "\nCode : " + fmtShortCode(sc) : "") + (vi ? "\nInvitation valable 10 minutes, une seule fois : passé ce délai, elle s’annule toute seule." : "") + "\n\nTu n’as pas encore l’appli ? Touche le lien pour l’ouvrir.\n" + pin + (sc ? "" : "\nInvitation : " + code);
+      return "Vydel — invitation\n\nOuvre ton appli Vydel, touche « J’ai déjà un cabinet » (ou « J’ai reçu une invitation »), tape ton prénom déjà membre et colle ce lien" + (sc ? " ou tape ce code" : "") + " :\n" + link + (sc ? "\nCode : " + fmtShortCode(sc) : "") + (vi ? "\nInvitation valable 10 minutes, une seule fois : passé ce délai, elle s’annule toute seule." : "") + "\n\nTu n’as pas encore l’appli ? Touche le lien pour l’ouvrir.\n" + pin + (sc ? "" : "\nInvitation : " + code);
     }
-    return "Vydel — invitation\n\nOuvre ton appli Vydel, touche « J’ai reçu une invitation » (ou « Rejoindre avec une invitation »), puis tape le PIN du cabinet. Le PIN se donne en personne, pas par message.\nAppli : " + inviteAppUrl() + "\nInvitation : " + code;
+    return "Vydel — invitation\n\nOuvre ton appli Vydel, touche « J’ai déjà un cabinet » (ou « J’ai reçu une invitation »), tape ton prénom déjà membre, puis le PIN du cabinet. Le PIN se donne en personne, pas par message.\nAppli : " + inviteAppUrl() + "\nInvitation : " + code;
   }
 
   var lastInviteCode = "";
@@ -7380,12 +7380,25 @@
     renderStaff(); renderRempCount(); applyAccessGate();
     return true;
   }
+
+  /* Après validation : message transférable pour ajouter/retrouver le cabinet sur son téléphone. */
+  async function prepareValidatedRempInvite(name) {
+    if (!isAdmin() || isKicked()) return;
+    ensureTx();
+    var token = randomInvite();
+    state.invites.push({ code: token, createdAt: nowMs(), usedAt: null, v: 2, label: String(name || "").slice(0, 24) });
+    await persist(true);
+    showInviteDraft(token);
+    renderInviteList(); fanoutRetained();
+    toast("Lien du cabinet prêt à envoyer à " + name + " (valable 10 minutes).");
+    try { $("invite-preview").scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {}
+  }
   function validateRemp(name) {
     if (rempSeatsUsed(name, true) >= REMP_MAX) {
       toast("Limite atteinte : 2 remplaçants actifs au plus par cabinet.");
       return;
     }
-    if (setRole(name, { role: "remp", st: "ok" })) toast(name + " validé(e) comme remplaçant(e).");
+    if (setRole(name, { role: "remp", st: "ok" })) { toast(name + " validé(e) comme remplaçant(e)."); prepareValidatedRempInvite(name); }
   }
   function toAssoc(name) {
     askConfirm("Passer " + name + " associé(e) ?", (Date.now() < cabTrialEnd()
@@ -7421,6 +7434,7 @@
         var acts = document.createElement("div"); acts.className = "row-btns";
         function b(label, cls, fn) { var x = document.createElement("button"); x.type = "button"; x.className = "btn " + cls; x.textContent = label; x.addEventListener("click", fn); acts.appendChild(x); }
         if (r.role === "remp" && r.st !== "ok") b("Valider (remplaçant)", "btn-primary", function () { validateRemp(r.name); });
+        if (r.role === "remp" && r.st === "ok") b("Envoyer le lien du cabinet", "btn-primary", function () { prepareValidatedRempInvite(r.name); });
         if (r.role === "remp") b("Passer associé — 14,99 €/mois", "btn-ghost", function () { toAssoc(r.name); });
         if (r.role === "remp" && r.st === "wait") b("Refuser", "btn-ghost", function () { setRole(r.name, { st: "no" }); });
         if (r.role === "remp" && r.st === "no") b("Retirer", "btn-danger", function () { removePerson(r.name); }); /* 1.99.49 */
@@ -8220,7 +8234,7 @@
      1.99.49 : un remplaçant refusé (« Refuser », st « no ») ne prend plus de place ; l’administrateur peut aussi
      « Libérer la place » d’une invitation utilisée dans l’historique (elle est marquée révoquée, l’accès de personne ne change). */
   var REMP_MAX = 2;
-  /* 1.99.104-app : compter des personnes distinctes, jamais des lignes d’historique.
+  /* 1.99.105-app : compter des personnes distinctes, jamais des lignes d’historique.
      Validation (activeOnly) : seuls les remplaçants réellement actifs comptent, plus les anciennes
      arrivées identifiées sans entrée de rôle. Refusés, en attente, expirés, révoqués, retirés,
      masqués, doublons et invitations utilisées inconnues ne bloquent jamais une validation.
@@ -8263,7 +8277,7 @@
   /* 1.99.49 : invitation utilisée qui prend encore une place et que l’administrateur peut libérer dans l’historique
      (personne inconnue ou pas encore validée ; un remplaçant validé se retire dans « Personnes du cabinet »). */
   function inviteSeatFreeable(inv) {
-    return false; /* 1.99.104-app : l’historique ne prend plus de place, rien à libérer */
+    return false; /* 1.99.105-app : l’historique ne prend plus de place, rien à libérer */
     if (!inv || !inv.code || !inv.usedAt || inv.revokedAt || isLegacyInvite(inv) || inv.role === "assoc") return false;
     var who = String(inv.usedBy || "");
     var rw = who ? roleOf(who) : null;
@@ -10364,7 +10378,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.104-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.105-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -10618,7 +10632,7 @@
     if (wasRequired) setTimeout(maybeAskTuto, 500);
   }
 
-  /* 1.99.104-app : ouverture Messages en bas du fil, sur les derniers
+  /* 1.99.105-app : ouverture Messages en bas du fil, sur les derniers
      messages (demande Fabien). La page entière défile aussi
      (#screen-app en min-height, la liste grandit avec le contenu) :
      descendre seulement #msg-list laissait l'ouverture sur le
@@ -15770,7 +15784,7 @@
   }
   if ($("btn-plan-prev")) $("btn-plan-prev").addEventListener("click", function () { shiftPlanMonth(-1); });
   if ($("btn-plan-next")) $("btn-plan-next").addEventListener("click", function () { shiftPlanMonth(1); });
-  /* 1.99.104-app : swipe sur le calendrier du planning, comme le calendrier du
+  /* 1.99.105-app : swipe sur le calendrier du planning, comme le calendrier du
      téléphone. Glisser de droite à gauche = mois suivant (décembre -> janvier),
      de gauche à droite = mois précédent. Seuil net pour ne pas confondre avec
      un tap sur un jour ; le clic qui suit un vrai swipe est neutralisé, donc

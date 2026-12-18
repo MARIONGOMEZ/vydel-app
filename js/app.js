@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.107-app";
+  var APP_VER = "1.99.108-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -465,8 +465,8 @@
   function randomInvite() {
     var abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     var s = "";
-    var b = crypto.getRandomValues(new Uint8Array(6));
-    for (var i = 0; i < 6; i++) s += abc[b[i] % abc.length];
+    var b = crypto.getRandomValues(new Uint8Array(8));
+    for (var i = 0; i < 8; i++) s += abc[b[i] % abc.length];
     return s;
   }
 
@@ -2037,7 +2037,7 @@
     if (!s.messages) s.messages = [];
     if (!s.presence) s.presence = {};
     if (!s.blocked) s.blocked = {};
-    /* 1.99.107-app : un remplaçant validé après un « Retirer » ne doit plus rester
+    /* 1.99.108-app : un remplaçant validé après un « Retirer » ne doit plus rester
        masqué par l’ancien drapeau bloqué. Un retrait plus récent que la validation reste actif. */
     Object.keys(s.roles || {}).forEach(function (k) {
       var r = s.roles[k];
@@ -2388,7 +2388,7 @@
       if (!res.ok) throw joinErr("net");
       var linkVi = appBaseUrl() + "#vi=" + b64url(id) + "." + b64url(a);
       var scNew = "";
-      try { scNew = await shortCodeRegister(id, a); } catch (eSc) { scNew = ""; }
+      try { scNew = await shortCodeRegister(id, a, normInviteCode(code)); } catch (eSc) { scNew = ""; }
       invShortByLink[linkVi] = scNew;
       return linkVi;
     }
@@ -2407,9 +2407,9 @@
   var invShortByLink = {};
   function normShortCode(c) {
     c = String(c || "").toUpperCase().replace(/[\s\-_.]/g, "");
-    return /^[A-HJ-NP-Z2-9]{8}$/.test(c) ? c : "";
+    return /^[A-HJ-NP-Z2-9]{6}$|^[A-HJ-NP-Z2-9]{8}$/.test(c) ? c : "";
   }
-  function fmtShortCode(c) { return c.slice(0, 4) + "-" + c.slice(4); }
+  function fmtShortCode(c) { return c.length === 8 ? c.slice(0, 4) + "-" + c.slice(4) : c; }
   function randomShortCode() {
     var b = crypto.getRandomValues(new Uint8Array(8)), s = "";
     for (var i = 0; i < 8; i++) s += SC_ALPHA.charAt(b[i] & 31);
@@ -2424,9 +2424,9 @@
     return { s: s, k: await importAes(kraw) };
   }
   /* Dépose le code court d’une invitation. Rend le code, ou "" si le relais ne sait pas (ancien relais) : le lien seul reste valable. */
-  async function shortCodeRegister(id, a) {
+  async function shortCodeRegister(id, a, wanted) {
     if (!RELAIS_HTTP) return "";
-    var code = randomShortCode();
+    var code = normShortCode(wanted) || randomShortCode();
     var sp = await scParts(code);
     var w = await sealBytes(concat(id, a), sp.k);
     var res = await invPost("/inv/sc/new", { s: sp.s, w: JSON.stringify(w), ttl: INV_LIVE_MS });
@@ -2451,8 +2451,10 @@
   /* Ce que Marion colle ou tape : le message d’invitation entier, le lien seul, ou le code seul. */
   function extractShortCode(raw) {
     var s = String(raw || "");
-    var m = s.match(/code\s*:?\s*([A-Za-z0-9]{4})[\s\-–]*([A-Za-z0-9]{4})/i);
+    var m = s.match(/(?:code|invitation)\s*:?\s*([A-Za-z0-9]{4})[\s\-–]*([A-Za-z0-9]{4})(?![A-Za-z0-9])/i);
     if (m) { var c1 = normShortCode(m[1] + m[2]); if (c1) return c1; }
+    var m6 = s.match(/(?:code|invitation)\s*:?\s*([A-Za-z0-9]{6})(?![A-Za-z0-9])/i);
+    if (m6) { var c6 = normShortCode(m6[1]); if (c6) return c6; }
     return normShortCode(s);
   }
   async function resolveJoinInvite(raw) {
@@ -2476,14 +2478,14 @@
     var c = e && e.code;
     if (c === "scgone") return "Ce code n’est plus valable : 10 minutes dépassées ou déjà utilisé. Demandez-en un nouveau à la personne qui vous a invité(e).";
     if (c === "sclimit") return "Trop d’essais de code depuis ce réseau aujourd’hui. Collez plutôt le lien d’invitation, ou réessayez demain.";
-    if (c === "badinv") return "Invitation non reconnue. Collez le lien complet, ou tapez le code à 8 caractères (lettres et chiffres) du message d’invitation.";
+    if (c === "badinv") return "Invitation non reconnue. Collez le lien complet, ou tapez le code à 6 ou 8 caractères (lettres et chiffres) du message d’invitation.";
     return JOIN_MSG[c] || JOIN_MSG.other;
   }
 
-  /* Code d’invitation (6 caractères, alphabet de randomInvite) ou "" si invalide. */
+  /* Code d’invitation : 8 caractères désormais, anciens codes de 6 acceptés. */
   function normInviteCode(c) {
     c = String(c || "").trim().toUpperCase();
-    return /^[A-HJ-NP-Z2-9]{6}$/.test(c) ? c : "";
+    return /^[A-HJ-NP-Z2-9]{6}$|^[A-HJ-NP-Z2-9]{8}$/.test(c) ? c : "";
   }
 
   function parseInvite(text) {
@@ -2492,12 +2494,12 @@
     if (mv) {
       try { return { vi: true, id: unb64url(mv[1]), a: unb64url(mv[2]), code: "", raw: mv[1] + "." + mv[2] }; } catch (eV) { return null; }
     }
-    var m = s.match(/vj=([0-9a-f]{32})\.([A-Za-z0-9_-]{16,32})\.([A-Za-z0-9_-]{12,24})\.([A-Za-z0-9_-]{40,80})(?:\.([A-Za-z0-9]{6}))?(?![A-Za-z0-9_-])/);
+    var m = s.match(/vj=([0-9a-f]{32})\.([A-Za-z0-9_-]{16,32})\.([A-Za-z0-9_-]{12,24})\.([A-Za-z0-9_-]{40,80})(?:\.([A-Za-z0-9]{6}|[A-Za-z0-9]{8}))?(?![A-Za-z0-9_-])/);
     if (!m) return null;
     var code = normInviteCode(m[5]);
     /* Lien sans code (1.91 avant usage unique) : on tente « Invitation : CODE » s’il a été collé avec le texte. */
     if (!code) {
-      var mc = s.match(/Invitation\s*:\s*([A-Za-z0-9]{6})(?![A-Za-z0-9])/i);
+      var mc = s.match(/(?:Invitation|Code)\s*:\s*([A-Za-z0-9]{6}|[A-Za-z0-9]{8})(?![A-Za-z0-9])/i);
       if (mc) code = normInviteCode(mc[1]);
     }
     try {
@@ -5306,7 +5308,7 @@
         e.stopPropagation();
         openTxRapide(p.id);
       });
-      /* 1.99.107-app : patient fait/barré, carte repliée sur une ligne : la bulle
+      /* 1.99.108-app : patient fait/barré, carte repliée sur une ligne : la bulle
          transmission rapide reste sur la ligne, visible et touchable, pour
          enchaîner toutes les transmissions en fin de tournée sans rouvrir
          chaque fiche (demande Marion). Même transmission rapide du patient,
@@ -6839,9 +6841,9 @@
     var steps = "Marche à suivre :\n1. Ouvre Vydel sur ton téléphone. Pas encore l’appli ? Touche le lien ci-dessous.\n2. Touche « J’ai déjà un cabinet » (ou « J’ai reçu une invitation »).\n3. Tape ton prénom déjà membre.\n4. Colle le lien ci-dessous" + (sc ? " ou tape le code" : "") + ".\n5. Tape le PIN du cabinet, donné en personne (jamais par message).\n6. Valide : le cabinet s’ajoute dans ton Vydel.";
     if (link) {
       var vi = link.indexOf("#vi=") !== -1;
-      return "Vydel — tu es ajoutée comme remplaçante\n\n" + steps + "\n\nLien : " + link + (sc ? "\nCode : " + fmtShortCode(sc) : "") + (vi ? "\n\nInvitation valable 10 minutes, une seule fois : passé ce délai, demande-en une nouvelle." : "");
+      return "Vydel — tu es ajoutée comme remplaçante\n\n" + steps + "\n\nLien : " + link + (sc ? "\nCode : " + fmtShortCode(sc) : "") + (!sc ? "\nCode seul non disponible pour cette invitation : colle le lien complet ci-dessus." : "") + (vi ? "\n\nInvitation valable 10 minutes, une seule fois : passé ce délai, demande-en une nouvelle." : "");
     }
-    return "Vydel — tu es ajoutée comme remplaçante\n\n" + steps + "\n\nAppli : " + inviteAppUrl() + "\nInvitation : " + code;
+    return "Vydel — tu es ajoutée comme remplaçante\n\n" + steps + "\n\nAppli : " + inviteAppUrl() + "\nCode : " + fmtShortCode(code);
   }
 
   var lastInviteCode = "";
@@ -7413,7 +7415,7 @@
     if (!r) return false;
     Object.keys(patch).forEach(function (k) { r[k] = patch[k]; });
     r.t = Date.now(); r.by = (localDisplayName() || "").slice(0, 24);
-    /* 1.99.107-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
+    /* 1.99.108-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
        sinon sa ligne Arrivées et le bouton d’envoi du lien restent masqués. */
     if (r.role === "remp" && r.st === "ok") {
       ensureTx();
@@ -8277,7 +8279,7 @@
      1.99.49 : un remplaçant refusé (« Refuser », st « no ») ne prend plus de place ; l’administrateur peut aussi
      « Libérer la place » d’une invitation utilisée dans l’historique (elle est marquée révoquée, l’accès de personne ne change). */
   var REMP_MAX = 2;
-  /* 1.99.107-app : compter des personnes distinctes, jamais des lignes d’historique.
+  /* 1.99.108-app : compter des personnes distinctes, jamais des lignes d’historique.
      Validation (activeOnly) : seuls les remplaçants réellement actifs comptent, plus les anciennes
      arrivées identifiées sans entrée de rôle. Refusés, en attente, expirés, révoqués, retirés,
      masqués, doublons et invitations utilisées inconnues ne bloquent jamais une validation.
@@ -8320,7 +8322,7 @@
   /* 1.99.49 : invitation utilisée qui prend encore une place et que l’administrateur peut libérer dans l’historique
      (personne inconnue ou pas encore validée ; un remplaçant validé se retire dans « Personnes du cabinet »). */
   function inviteSeatFreeable(inv) {
-    return false; /* 1.99.107-app : l’historique ne prend plus de place, rien à libérer */
+    return false; /* 1.99.108-app : l’historique ne prend plus de place, rien à libérer */
     if (!inv || !inv.code || !inv.usedAt || inv.revokedAt || isLegacyInvite(inv) || inv.role === "assoc") return false;
     var who = String(inv.usedBy || "");
     var rw = who ? roleOf(who) : null;
@@ -9007,7 +9009,7 @@
     return Object.keys(out).map(function (k) { return out[k]; });
   }
 
-  /* 1.99.107-app : la validation la plus récente gagne sur un ancien retrait ;
+  /* 1.99.108-app : la validation la plus récente gagne sur un ancien retrait ;
      un retrait postérieur à la validation continue de bloquer. */
   function reconcileValidatedBlocked(blocked, roles) {
     Object.keys(roles || {}).forEach(function (k) {
@@ -10438,7 +10440,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.107-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.108-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -10692,7 +10694,7 @@
     if (wasRequired) setTimeout(maybeAskTuto, 500);
   }
 
-  /* 1.99.107-app : ouverture Messages en bas du fil, sur les derniers
+  /* 1.99.108-app : ouverture Messages en bas du fil, sur les derniers
      messages (demande Fabien). La page entière défile aussi
      (#screen-app en min-height, la liste grandit avec le contenu) :
      descendre seulement #msg-list laissait l'ouverture sur le
@@ -15853,7 +15855,7 @@
   }
   if ($("btn-plan-prev")) $("btn-plan-prev").addEventListener("click", function () { shiftPlanMonth(-1); });
   if ($("btn-plan-next")) $("btn-plan-next").addEventListener("click", function () { shiftPlanMonth(1); });
-  /* 1.99.107-app : swipe sur le calendrier du planning, comme le calendrier du
+  /* 1.99.108-app : swipe sur le calendrier du planning, comme le calendrier du
      téléphone. Glisser de droite à gauche = mois suivant (décembre -> janvier),
      de gauche à droite = mois précédent. Seuil net pour ne pas confondre avec
      un tap sur un jour ; le clic qui suit un vrai swipe est neutralisé, donc

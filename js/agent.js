@@ -123,7 +123,7 @@
     '<button type="button" class="agent-voix-mode" data-mode="citation" aria-pressed="true">Bonjour + citation</button>' +
     '<button type="button" class="agent-voix-mode" data-mode="resume" aria-pressed="false">+ passages prévus</button></div>' +
     '<p class="agent-voix-status" id="agent-voix-status" role="status"></p>' +
-    '<p>Voix locale gratuite du téléphone : le timbre peut changer selon l\'iPhone ou l\'Android. Si le navigateur bloque le son automatique, un bouton « Écouter le bonjour » apparaîtra au premier toucher. Accueil une seule fois par jour, puis encouragements seulement aux moments clés : moitié du parcours, plus que 2, plus que 1, tournée terminée. Jamais à chaque passage, aucun nom de patient, et le bouton Couper reste visible pendant la phrase.</p></section>' +
+    '<p>Vraie voix chaleureuse préenregistrée, la même sur iPhone et Android, jamais la voix robot du téléphone. Si le navigateur bloque le son automatique, un bouton « Écouter le bonjour » apparaîtra au premier toucher. Accueil une seule fois par jour, puis encouragements seulement aux moments clés : moitié du parcours, plus que 2, plus que 1, tournée terminée. Jamais à chaque passage, aucun nom de patient, et le bouton Couper reste visible pendant la phrase.</p></section>' +
     '<section class="agent-sav" aria-label="Problème SAV"><h3>🛠️ Problème / SAV</h3>' +
     '<p>Un bug, une question, l\'abonnement ou une suggestion ? Décrivez-le ici : le bouton ouvre votre application e-mail avec un message pré-rempli vers contact@vydel.fr. Vous relisez, puis vous envoyez depuis votre e-mail.</p>' +
     '<p class="agent-sav-warn"><strong>N\'écrivez aucun nom de patient, aucune adresse, aucun soin.</strong> Ce n\'est pas un service d\'urgence médicale.</p>' +
@@ -232,14 +232,21 @@
   savUpdate();
 
 
-  /* --- Voix d'accueil chaleureuse (style voix 1 validé par Fabien) ---
-     Éteinte par défaut, réglage par appareil, voix locale gratuite
-     speechSynthesis. Prénom local adapté à la personne qui travaille,
-     citation du jour affichée, résumé uniquement chiffré. Aucun patient. */
+  /* --- Voix d'accueil chaleureuse préenregistrée ---
+     Correction après test Fabien : plus jamais la voix locale du téléphone,
+     dont la voix locale robot faisait peur et coupait. Les phrases
+     sont des audios préenregistrés dans la voix chaleureuse de
+     l'échantillon 1, chargés seulement si la voix est activée ou
+     pour écouter l'exemple. Prénoms Marion, Audrey, Cédric et
+     Julien ; version sans prénom pour les autres. Éteinte par
+     défaut, réglage par appareil, aucun nom de patient. */
   var VOIX_KEY = "vydel-voix-accueil-v1";
   var VOIX_LAST = "vydel-voix-accueil-dernier-jour";
   var voixSpeaking = false;
   var voixPendingToday = false;
+  var voixAudio = null;
+  var voixQueue = [];
+  var voixLoaded = {};
   var voixStopBtn = el('<button type="button" id="agent-voix-stop" hidden>⏹ Couper la voix</button>');
   function voixSettings() {
     try {
@@ -263,40 +270,32 @@
     }
     return n === "Développeur" ? "" : n.slice(0, 24);
   }
-  function voixPhrase() {
-    var s = voixSettings();
-    var n = voixName();
-    var hour = new Date().getHours();
-    var salut = hour >= 18 ? "Bonsoir" : "Bonjour";
-    var parts = [salut + (n ? " " + n : "") + ", j’espère que tu vas bien aujourd’hui."];
-    if (s.mode !== "bonjour") {
-      var q = document.getElementById("day-quote");
-      var quote = q ? q.textContent.trim() : "";
-      if (quote) parts.push(quote);
-    }
-    if (s.mode === "resume") {
-      var c = document.getElementById("counter");
-      var m = c ? c.textContent.match(/(\d+)\s*\/\s*(\d+)/) : null;
-      if (m) {
-        var total = Number(m[2]);
-        parts.push(total > 0 ? "Ta tournée du matin est prête : " + total + (total > 1 ? " passages prévus" : " passage prévu") + ". Je t’accompagne, belle tournée." : "Ta tournée est à jour, rien en attente. Belle journée.");
-      }
-    } else if (s.mode === "citation") {
-      parts.push("Belle tournée, je t’accompagne.");
-    }
-    return parts.join(" ");
+  function voixKeyName() {
+    var n = voixName().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    return ["marion","audrey","cedric","julien"].indexOf(n) >= 0 ? n : "generic";
   }
-  function voixPick() {
-    if (!("speechSynthesis" in window)) return null;
-    var voices = [];
-    try { voices = window.speechSynthesis.getVoices() || []; } catch (e) {}
-    var fr = voices.filter(function (v) { return /^fr([-_]|$)/i.test(v.lang || ""); });
-    var warm = ["amélie","amelie","audrey","marie","julie","céline","celine","virginie","google français","microsoft denise","microsoft julie"];
-    for (var i = 0; i < warm.length; i++) {
-      var found = fr.find(function (v) { return (v.name || "").toLowerCase().indexOf(warm[i]) >= 0; });
-      if (found) return found;
-    }
-    return fr.find(function (v) { return v.localService; }) || fr[0] || null;
+  function voixVersion() {
+    var m = document.querySelector('meta[name="tournee-version"]');
+    return m ? m.getAttribute("content") : "";
+  }
+  function voixLoad(group) {
+    if (voixLoaded[group]) return voixLoaded[group];
+    voixLoaded[group] = new Promise(function (resolve, reject) {
+      var sc = document.createElement("script");
+      sc.src = "./js/voix-" + group + ".js?v=" + encodeURIComponent(voixVersion());
+      sc.onload = function () { resolve(); };
+      sc.onerror = function () { delete voixLoaded[group]; reject(new Error("audio")); };
+      document.head.appendChild(sc);
+    });
+    return voixLoaded[group];
+  }
+  function voixLoadFor(keys) {
+    var groups = { commun: true };
+    keys.forEach(function (k) {
+      var suffix = k.split("-").pop();
+      if (["marion","audrey","cedric","julien"].indexOf(suffix) >= 0) groups[suffix] = true;
+    });
+    return Promise.all(Object.keys(groups).map(voixLoad));
   }
   function voixUi() {
     var s = voixSettings();
@@ -314,33 +313,54 @@
   }
   function voixStop() {
     voixPendingToday = false;
-    try { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); } catch (e) {}
+    voixQueue = [];
+    if (voixAudio) { try { voixAudio.pause(); voixAudio.currentTime = 0; } catch (e) {} voixAudio = null; }
     voixSpeaking = false;
     voixUi();
   }
-  function voixSpeak(markToday) {
-    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
-      voixStatus("La voix locale n’est pas disponible sur cet appareil ou ce navigateur.");
-      return false;
-    }
-    try { window.speechSynthesis.cancel(); } catch (e) {}
-    var u = new SpeechSynthesisUtterance(voixPhrase());
-    u.lang = "fr-FR"; u.rate = 0.95; u.pitch = 1.05; u.volume = 1;
-    var v = voixPick(); if (v) u.voice = v;
-    var started = false;
-    u.onstart = function () {
-      started = true; voixSpeaking = true; voixPendingToday = false;
+  function voixPlayNext(markToday) {
+    if (!voixQueue.length) { voixSpeaking = false; voixAudio = null; voixUi(); return Promise.resolve(true); }
+    var key = voixQueue.shift();
+    var src = (window.VYDEL_VOIX_AUDIO || {})[key];
+    if (!src) return voixPlayNext(markToday);
+    voixAudio = new Audio(src);
+    voixAudio.preload = "auto";
+    return voixAudio.play().then(function () {
+      voixSpeaking = true; voixPendingToday = false;
       if (markToday) { try { localStorage.setItem(VOIX_LAST, voixToday()); } catch (e) {} }
       voixUi();
-    };
-    u.onend = u.onerror = function () { voixSpeaking = false; voixUi(); };
-    try { window.speechSynthesis.speak(u); } catch (e) { voixStatus("La voix n’a pas pu démarrer sur cet appareil."); return false; }
-    if (markToday) {
-      setTimeout(function () {
-        if (!started && voixSettings().enabled) { voixPendingToday = true; voixUi(); }
-      }, 1400);
+      return new Promise(function (resolve) {
+        voixAudio.onended = function () { resolve(voixPlayNext(false)); };
+        voixAudio.onerror = function () { resolve(voixPlayNext(false)); };
+      });
+    }).catch(function () {
+      voixSpeaking = false; voixAudio = null; voixQueue = [];
+      if (markToday && voixSettings().enabled) voixPendingToday = true;
+      voixUi();
+      return false;
+    });
+  }
+  function voixPlay(keys, markToday) {
+    voixStop();
+    voixQueue = keys.slice();
+    return voixLoadFor(keys).then(function () { return voixPlayNext(markToday); }).catch(function () {
+      voixQueue = []; voixSpeaking = false; voixUi();
+      voixStatus("La voix chaleureuse n’a pas pu se charger. Vérifiez la connexion, puis réessayez l’exemple.");
+      return false;
+    });
+  }
+  function voixGreetingKeys() {
+    var s = voixSettings();
+    var salut = new Date().getHours() >= 18 ? "bonsoir" : "bonjour";
+    var keys = [salut + "-" + voixKeyName()];
+    if (s.mode === "citation") {
+      var d = new Date();
+      var idx = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000) % 7;
+      keys.push("citation-" + idx);
+    } else if (s.mode === "resume") {
+      keys.push("resume");
     }
-    return true;
+    return keys;
   }
   function voixMaybeToday() {
     var s = voixSettings();
@@ -351,15 +371,15 @@
     var app = document.getElementById("screen-app");
     if (!app || app.hidden || document.visibilityState !== "visible") return;
     if (!voixName() && !(document.getElementById("hello") || {}).textContent) return;
-    voixSpeak(true);
+    voixPlay(voixGreetingKeys(), true);
   }
   voixStopBtn.addEventListener("click", function () {
     if (voixSpeaking) { voixStop(); voixStatus("Voix coupée."); }
-    else if (voixPendingToday) { voixPendingToday = false; voixUi(); voixSpeak(true); }
+    else if (voixPendingToday) { voixPendingToday = false; voixUi(); voixPlay(voixGreetingKeys(), true); }
   });
   panel.querySelector("#agent-voix-toggle").addEventListener("click", function () {
     var s = voixSettings(); s.enabled = !s.enabled; voixSave(s); voixUi();
-    voixStatus(s.enabled ? "Activée sur cet appareil : elle parlera à la première ouverture du jour, après le code PIN." : "Désactivée sur cet appareil.");
+    voixStatus(s.enabled ? "Activée sur cet appareil. Écoutez l’exemple : c’est cette vraie voix chaleureuse qui parlera." : "Désactivée sur cet appareil.");
     if (!s.enabled) voixStop();
   });
   panel.querySelectorAll(".agent-voix-mode").forEach(function (b) {
@@ -368,13 +388,10 @@
     });
   });
   panel.querySelector("#agent-voix-example").addEventListener("click", function () {
-    voixStatus("Exemple avec la voix locale de cet appareil.");
-    voixSpeak(false);
+    voixStatus("Exemple de la vraie voix chaleureuse préenregistrée.");
+    voixPlay(["exemple"], false);
   });
   panel.querySelector("#agent-voix-stop-panel").addEventListener("click", function () { voixStop(); voixStatus("Voix coupée."); });
-  if ("speechSynthesis" in window && window.speechSynthesis.addEventListener) {
-    try { window.speechSynthesis.addEventListener("voiceschanged", voixPick); } catch (e) {}
-  }
   voixUi();
   setTimeout(voixMaybeToday, 900);
   setInterval(voixMaybeToday, 4000);
@@ -383,42 +400,22 @@
 
   /* Encouragements aux moments clés seulement, si voix activée.
      Moitié du parcours, plus que 2, plus que 1, tournée terminée.
-     Pas à chaque passage, aucun nom de patient, une fois par jour et par étape.
-     Au premier relevé du jour, les étapes déjà passées sont marquées sans parler
-     pour éviter une phrase surprise à l'ouverture ou chez un patient. */
+     Audios préenregistrés, pas à chaque passage, aucun patient,
+     une fois par jour et par étape. Au premier relevé du jour, les
+     étapes déjà passées sont marquées sans parler. */
   var voixMilestoneBaselineDone = false;
   var voixMilestoneQueue = [];
-  function voixMilestonePhrases(kind) {
-    var n = voixName();
-    var hello = n ? " " + n : "";
-    var sets = {
-      half: ["Bravo" + hello + ", tu es à la moitié de ta tournée. Continue comme ça.", "Moitié du parcours" + hello + ", beau travail. On garde le rythme.", "Tu as fait la moitié" + hello + ", c’est déjà une belle matinée."],
-      two: ["Plus que deux passages" + hello + ", tu y es presque.", "Encore deux passages" + hello + ", courage, la fin approche.", "Plus que deux" + hello + ", tu tiens le bon bout."],
-      one: ["Plus qu’un passage" + hello + ", dernier effort.", "Encore un passage" + hello + ", et ta tournée sera terminée.", "Dernier passage" + hello + ", bravo pour cette tournée."],
-      done: ["Tournée terminée" + hello + ", bravo. Rien en attente, tu peux souffler.", "C’est terminé" + hello + ", belle tournée. Merci pour ton travail.", "Tournée à jour" + hello + ", tout est fait. Bravo."]
-    };
-    var arr = sets[kind] || [];
-    var d = new Date();
-    var idx = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000) % arr.length;
-    return arr[idx];
-  }
-  function voixSpeakText(text) {
-    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") return false;
-    var u = new SpeechSynthesisUtterance(text);
-    u.lang = "fr-FR"; u.rate = 0.95; u.pitch = 1.05; u.volume = 1;
-    var v = voixPick(); if (v) u.voice = v;
-    u.onstart = function () { voixSpeaking = true; voixUi(); };
-    u.onend = u.onerror = function () {
-      voixSpeaking = false; voixUi();
-      setTimeout(voixMilestoneFlush, 500);
-    };
-    try { window.speechSynthesis.speak(u); return true; } catch (e) { return false; }
+  function voixMilestoneKey(kind) {
+    var map = { half: "moitie", two: "deux", one: "un", done: "termine" };
+    return map[kind] + "-" + voixKeyName();
   }
   function voixMilestoneFlush() {
     if (voixSpeaking || !voixMilestoneQueue.length || !voixSettings().enabled) return;
     var app = document.getElementById("screen-app");
     if (!app || app.hidden || document.visibilityState !== "visible") return;
-    voixSpeakText(voixMilestoneQueue.shift());
+    voixPlay([voixMilestoneQueue.shift()], false).then(function () {
+      if (voixMilestoneQueue.length) setTimeout(voixMilestoneFlush, 500);
+    });
   }
   function voixMilestonesCheck() {
     if (!voixSettings().enabled) return;
@@ -440,7 +437,7 @@
       var key = "vydel-voix-etape-" + today + "-" + kind;
       var seen = false;
       try { seen = localStorage.getItem(key) === "1"; if (!seen) localStorage.setItem(key, "1"); } catch (e) {}
-      if (!seen && voixMilestoneBaselineDone) voixMilestoneQueue.push(voixMilestonePhrases(kind));
+      if (!seen && voixMilestoneBaselineDone) voixMilestoneQueue.push(voixMilestoneKey(kind));
     });
     voixMilestoneBaselineDone = true;
     if (voixMilestoneQueue.length) setTimeout(voixMilestoneFlush, 900);

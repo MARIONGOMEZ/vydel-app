@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.93-app";
+  var APP_VER = "1.99.94-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -4829,6 +4829,71 @@
     }
   };
 
+
+  /* Graphique terrain : état vide A coche verte + héros tournée. */
+  var justDoneId = "";
+  function emptyCheck(title, sub) {
+    var box = document.createElement("div");
+    box.className = "empty-check";
+    var ico = document.createElement("div");
+    ico.className = "empty-check-ico";
+    ico.setAttribute("aria-hidden", "true");
+    ico.textContent = "✓";
+    var h = document.createElement("h3");
+    h.textContent = title;
+    box.appendChild(ico);
+    box.appendChild(h);
+    if (sub) {
+      var p = document.createElement("p");
+      p.textContent = sub;
+      box.appendChild(p);
+    }
+    return box;
+  }
+  function heroWhen(en) {
+    if (!en || !en.cr) return CRENEAU_RANGES[(en && en.half) || "am"].label + " · sans heure précise";
+    var now = new Date();
+    var diff = hmToMin(en.cr.s) - (now.getHours() * 60 + now.getMinutes());
+    var slot = crLabel(en.cr) + (en.cr.imp ? " · impératif" : "");
+    if (diff > 0) {
+      var when = diff < 60 ? "dans " + diff + " min" : "dans " + Math.floor(diff / 60) + " h" + (diff % 60 ? ("0" + (diff % 60)).slice(-2) : "");
+      return slot + " · " + when;
+    }
+    if (diff >= -15) return slot + " · maintenant";
+    var late = -diff;
+    return slot + " · commencé il y a " + (late < 60 ? late + " min" : Math.floor(late / 60) + " h" + (late % 60 ? ("0" + (late % 60)).slice(-2) : ""));
+  }
+  function tourHero(all, doneN, dayIso) {
+    var entries = dayEntries(all);
+    var next = null;
+    for (var i = 0; i < entries.length; i++) {
+      if (!isFaitOnDay(entries[i].p.id, dayIso)) { next = entries[i]; break; }
+    }
+    var total = all.length;
+    var pct = total ? Math.round(doneN * 100 / total) : 100;
+    var circ = 2 * Math.PI * 32;
+    var box = document.createElement("section");
+    box.className = "tour-hero";
+    box.setAttribute("aria-label", doneN + " passages faits sur " + total);
+    var ring = document.createElement("div");
+    ring.className = "tour-ring";
+    ring.innerHTML = '<svg width="76" height="76" viewBox="0 0 76 76" aria-hidden="true"><circle class="ring-bg" cx="38" cy="38" r="32"></circle><circle class="ring-fg" cx="38" cy="38" r="32" stroke-dasharray="' + circ.toFixed(1) + '" stroke-dashoffset="' + (circ * (1 - pct / 100)).toFixed(1) + '"></circle></svg><b>' + doneN + "/" + total + "</b>";
+    var txt = document.createElement("div");
+    txt.className = "tour-hero-txt";
+    var kick = document.createElement("p");
+    kick.className = "tour-hero-kicker";
+    kick.textContent = next ? "Prochain passage" : "Tournée terminée";
+    var name = document.createElement("p");
+    name.className = "tour-hero-name";
+    name.textContent = next ? displayName(next.p) : "Tout est fait ✓";
+    var sub = document.createElement("p");
+    sub.className = "tour-hero-sub";
+    sub.textContent = next ? heroWhen(next) : doneN + " / " + total + " faits · rien en attente";
+    txt.appendChild(kick); txt.appendChild(name); txt.appendChild(sub);
+    box.appendChild(ring); box.appendChild(txt);
+    return box;
+  }
+
   function render() {
     appliquerMatinSeul();
     renderOnbCard();
@@ -4904,18 +4969,28 @@
 
     var root = $("list");
     root.innerHTML = "";
+    var searchQ = ($("search").value || "").trim();
+    if (!searchQ && listMode === "today" && isViewingToday() && all.length) {
+      root.appendChild(tourHero(all, doneN, dayIso));
+    }
     if (!list.length) {
-      var empty = document.createElement("p");
-      empty.className = "empty";
-      var q = ($("search").value || "").trim();
+      var q = searchQ;
       var livingActifs = state.patients.filter(function (p) {
         return !isPatientGone(p) && isPatientActif(p);
       });
-      if (q) empty.textContent = "Aucun résultat.";
-      else if (listMode === "inactifs") empty.textContent = "Aucun patient inactif.";
-      else if (listMode === "today" && livingActifs.length) empty.textContent = "Aucun passage le " + JOUR_NAMES[parseISODate(selectedDayISO()).getDay()].toLowerCase() + ". Touchez Tous pour voir tout le cabinet.";
-      else empty.textContent = "Aucun patient. Ajoutez le premier passage.";
-      root.appendChild(empty);
+      if (!q && listMode === "today" && isViewingToday()) {
+        root.appendChild(emptyCheck("Tournée à jour", livingActifs.length
+          ? "Rien en attente le " + JOUR_NAMES[parseISODate(selectedDayISO()).getDay()].toLowerCase() + ". Touchez Tous pour voir tout le cabinet."
+          : "Rien en attente. Ajoutez le premier passage."));
+      } else {
+        var empty = document.createElement("p");
+        empty.className = "empty";
+        if (q) empty.textContent = "Aucun résultat.";
+        else if (listMode === "inactifs") empty.textContent = "Aucun patient inactif.";
+        else if (listMode === "today" && livingActifs.length) empty.textContent = "Aucun passage le " + JOUR_NAMES[parseISODate(selectedDayISO()).getDay()].toLowerCase() + ". Touchez Tous pour voir tout le cabinet.";
+        else empty.textContent = "Aucun patient. Ajoutez le premier passage.";
+        root.appendChild(empty);
+      }
       return;
     }
     var qq = ($("search").value || "").trim();
@@ -4967,6 +5042,13 @@
         pill.textContent = en.cr ? crLabel(en.cr) + (en.cr.imp ? " 🔒" : "") : CRENEAU_RANGES[en.half || "am"].label;
         if (en.cr && en.cr.imp) pill.title = "Impératif";
         name.appendChild(pill);
+      }
+      if (!qq && listMode === "today") {
+        var st = document.createElement("span");
+        var kindSt = fait ? "done" : (viewDayKind() === "future" ? "future" : "todo");
+        st.className = "status-pill " + kindSt;
+        st.textContent = fait ? "✓ Fait" : (kindSt === "future" ? "○ Prévu" : "○ À faire");
+        name.appendChild(st);
       }
       main.appendChild(name);
       if (alerteJour) {
@@ -5058,7 +5140,7 @@
       var cb = document.createElement("button");
       cb.type = "button";
       var readonlyFait = !isViewingToday();
-      cb.className = "fait" + (fait ? " on" : "") + (readonlyFait ? " readonly" : "");
+      cb.className = "fait" + (fait ? " on" : "") + (readonlyFait ? " readonly" : "") + (fait && justDoneId === p.id ? " just-done" : "");
       cb.setAttribute("aria-pressed", fait ? "true" : "false");
       if (readonlyFait) cb.setAttribute("aria-disabled", "true");
       var mark = '<span class="mark">' + (fait ? "✓" : "○") + "</span>Fait";
@@ -5081,7 +5163,7 @@
         e.stopPropagation();
         openTxRapide(p.id);
       });
-      /* 1.99.93-app : patient fait/barré, carte repliée sur une ligne : la bulle
+      /* 1.99.94-app : patient fait/barré, carte repliée sur une ligne : la bulle
          transmission rapide reste sur la ligne, visible et touchable, pour
          enchaîner toutes les transmissions en fin de tournée sans rouvrir
          chaque fiche (demande Marion). Même transmission rapide du patient,
@@ -5099,6 +5181,9 @@
       if (actions.childNodes.length) card.appendChild(actions);
       root.appendChild(card);
     });
+    if (!qq && listMode === "today" && isViewingToday() && all.length && doneN === all.length) {
+      root.appendChild(emptyCheck("Tournée à jour", "Rien en attente."));
+    }
     $("menu-blob").textContent = (meta && meta.blobId) ? meta.blobId : "Pas encore attribué";
     $("menu-share").textContent = (meta && meta.shareOk)
       ? (secu ? "🔒 Cabinet sécurisé · données chiffrées sur le téléphone" : "Partage actif. Les autres téléphones rejoignent avec le même PIN.")
@@ -5431,6 +5516,8 @@
     } else {
       state.done[id] = { d: day, t: Date.now() };
       rememberFait(id, true);
+      justDoneId = id;
+      setTimeout(function () { if (justDoneId === id) justDoneId = ""; }, 600);
       pushPing("fait"); /* push-fond : prévenir les autres téléphones même appli fermée (type seul, aucun nom) */
     }
     lastFait = faitTodayIds();
@@ -10129,7 +10216,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.93-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.94-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -10383,7 +10470,7 @@
     if (wasRequired) setTimeout(maybeAskTuto, 500);
   }
 
-  /* 1.99.93-app : ouverture Messages en bas du fil, sur les derniers
+  /* 1.99.94-app : ouverture Messages en bas du fil, sur les derniers
      messages (demande Fabien). La page entière défile aussi
      (#screen-app en min-height, la liste grandit avec le contenu) :
      descendre seulement #msg-list laissait l'ouverture sur le
@@ -10693,10 +10780,7 @@
     var lastDay = "";
     var msgs = state.messages.filter(function (m) { return m && m.id && !isMsgGone(m); });
     if (!msgs.length) {
-      var empty = document.createElement("p");
-      empty.className = "empty";
-      empty.textContent = "Aucun message. Dites bonjour au cabinet.";
-      list.appendChild(empty);
+      list.appendChild(emptyCheck("Rien en attente", "Aucun message. Dites bonjour au cabinet."));
     }
     msgs.forEach(function (m) {
       if (!m || !m.id) return;
@@ -14708,10 +14792,7 @@
       list.innerHTML = "";
       var posts = txPostsOf(rec, today);
       if (!posts.length && !liveVoices(rec.voices).length) {
-        var empty = document.createElement("p");
-        empty.className = "hint";
-        empty.textContent = "Aucune transmission aujourd’hui.";
-        list.appendChild(empty);
+        list.appendChild(emptyCheck("Rien en attente", "Aucune transmission aujourd’hui."));
       } else {
         renderTxPosts(list, today, posts);
       }
@@ -15496,7 +15577,7 @@
   }
   if ($("btn-plan-prev")) $("btn-plan-prev").addEventListener("click", function () { shiftPlanMonth(-1); });
   if ($("btn-plan-next")) $("btn-plan-next").addEventListener("click", function () { shiftPlanMonth(1); });
-  /* 1.99.93-app : swipe sur le calendrier du planning, comme le calendrier du
+  /* 1.99.94-app : swipe sur le calendrier du planning, comme le calendrier du
      téléphone. Glisser de droite à gauche = mois suivant (décembre -> janvier),
      de gauche à droite = mois précédent. Seuil net pour ne pas confondre avec
      un tap sur un jour ; le clic qui suit un vrai swipe est neutralisé, donc

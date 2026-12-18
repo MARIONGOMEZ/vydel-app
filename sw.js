@@ -1,30 +1,30 @@
 /* Vydel — cache de l’appli + notifications génériques (aucun nom de patient). */
-const CACHE = "tournee-shell-1.99.99-app";
+const CACHE = "tournee-shell-1.99.100-app";
 const SHELL = [
   "./",
   "./index.html",
-  "./css/app.css?v=1.99.99-app",
+  "./css/app.css?v=1.99.100-app",
   "./css/leaflet.css",
-  "./css/leaflet.css?v=1.99.99-app",
+  "./css/leaflet.css?v=1.99.100-app",
   "./js/app.js",
-  "./js/app.js?v=1.99.99-app",
+  "./js/app.js?v=1.99.100-app",
   "./js/photo-sync.js",
-  "./js/photo-sync.js?v=1.99.99-app",
+  "./js/photo-sync.js?v=1.99.100-app",
   "./js/agent.js",
-  "./js/agent.js?v=1.99.99-app",
+  "./js/agent.js?v=1.99.100-app",
   "./js/ameliorations.js",
-  "./js/ameliorations.js?v=1.99.99-app",
-  "./js/ameliorations2.js?v=1.99.99-app",
+  "./js/ameliorations.js?v=1.99.100-app",
+  "./js/ameliorations2.js?v=1.99.100-app",
   "./js/retour-android.js",
-  "./js/retour-android.js?v=1.99.99-app",
+  "./js/retour-android.js?v=1.99.100-app",
   "./js/import.js",
-  "./js/import.js?v=1.99.99-app",
+  "./js/import.js?v=1.99.100-app",
   "./js/leaflet.js",
-  "./js/leaflet.js?v=1.99.99-app",
+  "./js/leaflet.js?v=1.99.100-app",
   "./js/mqtt.min.js",
-  "./js/mqtt.min.js?v=1.99.99-app",
+  "./js/mqtt.min.js?v=1.99.100-app",
   "./js/mqtt-lite.js",
-  "./js/mqtt-lite.js?v=1.99.99-app",
+  "./js/mqtt-lite.js?v=1.99.100-app",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
@@ -40,17 +40,19 @@ let pollTimer = null;
    l'activation du nouveau service worker. Le fetch réseau-d'abord
    servira les fichiers, et le cache se remplira ensuite. */
 self.addEventListener("install", (event) => {
+  /* Activation immédiate : ne pas attendre le pré-cache complet
+     (c'était le délai ressenti sur « Actualiser »). Le pré-cache part
+     en parallèle ; le fetch réseau-d'abord sert la nouvelle version
+     et remplit le cache ensuite. */
   event.waitUntil((async () => {
-    try {
-      const cache = await caches.open(CACHE);
-      for (const u of SHELL) {
-        /* 1.99.67 : cache "reload" — GitHub Pages envoie un cache HTTP de
-           10 minutes ; sans cela, le nouveau cache pouvait ranger une
-           ancienne page récupérée dans le cache HTTP du téléphone. */
-        try { await cache.add(new Request(u, { cache: "reload" })); } catch (e) {}
-      }
-    } catch (e) {}
+    const precache = (async () => {
+      try {
+        const cache = await caches.open(CACHE);
+        await Promise.all(SHELL.map((u) => cache.add(new Request(u, { cache: "reload" })).catch(() => {})));
+      } catch (e) {}
+    })();
     await self.skipWaiting();
+    await precache;
   })());
 });
 
@@ -114,7 +116,7 @@ self.addEventListener("activate", (event) => {
                     body: "Nouvelle version installée — touchez pour l'ouvrir",
                     icon: "./icons/icon-192.png",
                     badge: "./icons/icon-192.png",
-                    tag: "vydel-update-1.99.99-app",
+                    tag: "vydel-update-1.99.100-app",
                     renotify: false,
                     data: { k: "", tab: "tournee" }
                   });
@@ -128,7 +130,7 @@ self.addEventListener("activate", (event) => {
           updDontIds.clear();
           resolve();
         }).catch(() => resolve());
-      }, 4000);
+      }, 800);
     }))
   );
 });

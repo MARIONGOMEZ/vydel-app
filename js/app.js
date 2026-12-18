@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.99-app";
+  var APP_VER = "1.99.100-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -5163,7 +5163,7 @@
         e.stopPropagation();
         openTxRapide(p.id);
       });
-      /* 1.99.99-app : patient fait/barré, carte repliée sur une ligne : la bulle
+      /* 1.99.100-app : patient fait/barré, carte repliée sur une ligne : la bulle
          transmission rapide reste sur la ligne, visible et touchable, pour
          enchaîner toutes les transmissions en fin de tournée sans rouvrir
          chaque fiche (demande Marion). Même transmission rapide du patient,
@@ -10206,7 +10206,7 @@
         try {
           if (navigator.serviceWorker && navigator.serviceWorker.controller) {
             var _formOpen = false;
-            try { _formOpen = (typeof patientFormOpen === "function" && patientFormOpen()); } catch (e) {}
+            try { _formOpen = (typeof updateBusy === "function" && updateBusy()); } catch (e) {}
             navigator.serviceWorker.controller.postMessage({ type: _formOpen ? "DONT_NAVIGATE" : "UPDATE_ACK" });
           }
         } catch (e) {}
@@ -10216,7 +10216,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.99-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.100-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -10470,7 +10470,7 @@
     if (wasRequired) setTimeout(maybeAskTuto, 500);
   }
 
-  /* 1.99.99-app : ouverture Messages en bas du fil, sur les derniers
+  /* 1.99.100-app : ouverture Messages en bas du fil, sur les derniers
      messages (demande Fabien). La page entière défile aussi
      (#screen-app en min-height, la liste grandit avec le contenu) :
      descendre seulement #msg-list laissait l'ouverture sur le
@@ -14970,10 +14970,20 @@
     autoUpdRemote = remote;
     try { localStorage.setItem("vydel-autoupd-" + remote, String(Date.now())); } catch (e) {}
   }
+  function updateBusy() {
+    try {
+      if (typeof patientFormOpen === "function" && patientFormOpen()) return true;
+      var modals = document.querySelectorAll(".modal:not([hidden])");
+      for (var i = 0; i < modals.length; i++) if (modals[i].id !== "modal-update") return true;
+      var a = document.activeElement;
+      if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName || ""))) return true;
+    } catch (e) {}
+    return false;
+  }
   function autoApplyUpdate(remote) {
-    if (!remote || remote === APP_VER) return;
+    if (!remote || remote === APP_VER || updateApplying) return;
+    if (updateBusy()) { showUpdateModal(remote); return; }
     if (autoUpdTried(remote)) { showUpdateModal(remote); return; }
-    try { if (typeof patientFormOpen === "function" && patientFormOpen()) { showUpdateModal(remote); return; } } catch (e) {}
     autoUpdMark(remote);
     applyAppUpdate();
   }
@@ -15040,18 +15050,18 @@
       reloaded = true;
       window.location.replace("./index.html?t=" + Date.now());
     }
-    if (!navigator.serviceWorker) { setTimeout(reloadOnce, 150); return; }
+    if (!navigator.serviceWorker) { reloadOnce(); return; }
     var controllerChanged = false;
     navigator.serviceWorker.addEventListener("controllerchange", function () {
       controllerChanged = true;
-      setTimeout(reloadOnce, 100);
+      reloadOnce();
     });
     /* Repli borné : même si aucun nouveau contrôleur n'arrive (déjà actif,
        ou navigateur lent), on recharge une fois. La page étant demandée
        réseau-d'abord, elle récupère la nouvelle version sans boucle. */
-    setTimeout(reloadOnce, 3500);
+    setTimeout(reloadOnce, 700);
     navigator.serviceWorker.getRegistration().then(function (r) {
-      if (!r) { setTimeout(reloadOnce, 300); return null; }
+      if (!r) { reloadOnce(); return null; }
       function activateWaiting() {
         if (r.waiting) {
           try { r.waiting.postMessage({ type: "SKIP_WAIT" }); } catch (e) {}
@@ -15069,10 +15079,10 @@
           });
         } else {
           /* Nouveau SW déjà actif ou aucune attente : recharger suffit. */
-          setTimeout(reloadOnce, 350);
+          setTimeout(reloadOnce, 120);
         }
       });
-    }).catch(function () { setTimeout(reloadOnce, 350); });
+    }).catch(function () { setTimeout(reloadOnce, 120); });
   }
 
   if ($("menu-ver")) $("menu-ver").textContent = "Vydel — " + APP_VER;
@@ -15090,19 +15100,28 @@
     });
     navigator.serviceWorker.getRegistration().then(function (reg) {
       if (!reg) return;
+      function ready(worker) {
+        if (!worker || !navigator.serviceWorker.controller) return;
+        if (updateBusy()) { checkAppUpdate(); return; }
+        /* Nouveau SW prêt et aucune saisie : appliquer tout de suite,
+           sans fetch de contrôle ni toucher sur la bulle. Version lue
+           dans l'URL du SW pour garder le garde-fou anti-boucle. */
+        var m = String(worker.scriptURL || "").match(/1\.99\.[0-9]+-(?:app|beta)/);
+        if (m && m[0] !== APP_VER) autoApplyUpdate(m[0]);
+        else if (!m) applyAppUpdate();
+      }
+      if (reg.waiting) ready(reg.waiting);
       reg.addEventListener("updatefound", function () {
         var nw = reg.installing;
         if (!nw) return;
         nw.addEventListener("statechange", function () {
-          if (nw.state === "installed" && navigator.serviceWorker.controller) {
-            checkAppUpdate();
-          }
+          if (nw.state === "installed") ready(nw);
         });
       });
     });
   }
-  setTimeout(checkAppUpdate, 800);
-  setInterval(checkAppUpdate, 60000);
+  checkAppUpdate();
+  setInterval(checkAppUpdate, 30000);
   /* 1.99.67 : au moindre réveil, revérifier tout de suite. Une appli
      suspendue par iOS ne fait tourner aucun minuteur : le contrôle des
      60 s ne sert que si elle est ouverte. Dès qu'elle revient (pageshow
@@ -15602,7 +15621,7 @@
   }
   if ($("btn-plan-prev")) $("btn-plan-prev").addEventListener("click", function () { shiftPlanMonth(-1); });
   if ($("btn-plan-next")) $("btn-plan-next").addEventListener("click", function () { shiftPlanMonth(1); });
-  /* 1.99.99-app : swipe sur le calendrier du planning, comme le calendrier du
+  /* 1.99.100-app : swipe sur le calendrier du planning, comme le calendrier du
      téléphone. Glisser de droite à gauche = mois suivant (décembre -> janvier),
      de gauche à droite = mois précédent. Seuil net pour ne pas confondre avec
      un tap sur un jour ; le clic qui suit un vrai swipe est neutralisé, donc

@@ -114,8 +114,8 @@
     '<div class="agent-qs"></div>' +
     '<div class="agent-answer" aria-live="polite" hidden></div>' +
     '<section class="agent-voix" aria-label="Voix d\'accueil"><h3>🔊 Voix d\'accueil</h3>' +
-    '<p>Une voix chaleureuse qui vous accueille à la première ouverture du jour, après le code PIN : bonjour avec votre prénom, une petite citation et, si vous voulez, le nombre de passages prévus. Aucun nom de patient n\'est prononcé. Éteinte par défaut, réglage propre à cet appareil.</p>' +
-    '<div class="agent-voix-row"><button type="button" id="agent-voix-toggle" aria-pressed="false">Activer la voix d\'accueil</button>' +
+    '<p>Une voix chaleureuse qui vous accueille à la première ouverture du jour, après le code PIN : bonjour avec votre prénom, une petite citation et, si vous voulez, le nombre de passages prévus. Aucun nom de patient n\'est prononcé. Activée automatiquement sur cet appareil ; vous pouvez la désactiver ici à tout moment, et ce choix sera respecté.</p>' +
+    '<div class="agent-voix-row"><button type="button" id="agent-voix-toggle" aria-pressed="true">Désactiver la voix d\'accueil</button>' +
     '<button type="button" id="agent-voix-example">▶ Écouter un exemple</button>' +
     '<button type="button" id="agent-voix-stop-panel" hidden>⏹ Couper la voix</button></div>' +
     '<div class="agent-voix-row" role="group" aria-label="Contenu de la voix d\'accueil">' +
@@ -238,8 +238,11 @@
      sont des audios préenregistrés dans la voix chaleureuse de
      l'échantillon 1, chargés seulement si la voix est activée ou
      pour écouter l'exemple. Prénoms Marion, Audrey, Cédric et
-     Julien ; version sans prénom pour les autres. Éteinte par
-     défaut, réglage par appareil, aucun nom de patient. */
+     Julien ; version sans prénom pour les autres. Activée
+     automatiquement à la première ouverture de cette version,
+     y compris pour les appareils déjà réglés avant elle ; seul
+     un choix explicite fait ensuite dans l'Agent peut la couper,
+     et il est alors respecté. Réglage par appareil, aucun patient. */
   var VOIX_KEY = "vydel-voix-accueil-v1";
   var VOIX_LAST = "vydel-voix-accueil-dernier-jour";
   var voixSpeaking = false;
@@ -248,14 +251,23 @@
   var voixQueue = [];
   var voixLoaded = {};
   var voixStopBtn = el('<button type="button" id="agent-voix-stop" hidden>⏹ Couper la voix</button>');
-  function voixSettings() {
-    try {
-      var s = JSON.parse(localStorage.getItem(VOIX_KEY) || "null");
-      if (s && typeof s === "object") return { enabled: !!s.enabled, mode: ["bonjour","citation","resume"].indexOf(s.mode) >= 0 ? s.mode : "citation" };
-    } catch (e) {}
-    return { enabled: false, mode: "citation" };
-  }
   function voixSave(s) { try { localStorage.setItem(VOIX_KEY, JSON.stringify(s)); } catch (e) {} }
+  function voixSettings() {
+    var s = null;
+    try { s = JSON.parse(localStorage.getItem(VOIX_KEY) || "null"); } catch (e) {}
+    var mode = s && ["bonjour","citation","resume"].indexOf(s.mode) >= 0 ? s.mode : "citation";
+    /* Migration activation automatique : les anciens réglages ne
+       distinguaient pas un refus explicite d'un simple défaut éteint.
+       On active donc une fois pour tous à cette version. Après cela,
+       le bouton de l'Agent enregistre explicit=true : un refus
+       volontaire n'est jamais réactivé par une migration. */
+    if (!s || typeof s !== "object" || s.explicit !== true) {
+      var migrated = { enabled: true, mode: mode, explicit: false, autoDefault: "1.99.97" };
+      if (!s || s.enabled !== true || s.explicit !== false || s.autoDefault !== "1.99.97" || s.mode !== mode) voixSave(migrated);
+      return migrated;
+    }
+    return { enabled: !!s.enabled, mode: mode, explicit: true, autoDefault: s.autoDefault || "1.99.97" };
+  }
   function voixToday() {
     var d = new Date();
     return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
@@ -300,7 +312,7 @@
   function voixUi() {
     var s = voixSettings();
     var t = panel.querySelector("#agent-voix-toggle");
-    if (t) { t.textContent = s.enabled ? "Voix d’accueil activée ✓" : "Activer la voix d’accueil"; t.setAttribute("aria-pressed", s.enabled ? "true" : "false"); }
+    if (t) { t.textContent = s.enabled ? "Désactiver la voix d’accueil" : "Activer la voix d’accueil"; t.setAttribute("aria-pressed", s.enabled ? "true" : "false"); }
     panel.querySelectorAll(".agent-voix-mode").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.mode === s.mode ? "true" : "false"); });
     var stop = panel.querySelector("#agent-voix-stop-panel");
     if (stop) stop.hidden = !voixSpeaking;
@@ -378,8 +390,8 @@
     else if (voixPendingToday) { voixPendingToday = false; voixUi(); voixPlay(voixGreetingKeys(), true); }
   });
   panel.querySelector("#agent-voix-toggle").addEventListener("click", function () {
-    var s = voixSettings(); s.enabled = !s.enabled; voixSave(s); voixUi();
-    voixStatus(s.enabled ? "Activée sur cet appareil. Écoutez l’exemple : c’est cette vraie voix chaleureuse qui parlera." : "Désactivée sur cet appareil.");
+    var s = voixSettings(); s.enabled = !s.enabled; s.explicit = true; voixSave(s); voixUi();
+    voixStatus(s.enabled ? "Activée sur cet appareil. Écoutez l’exemple : c’est cette vraie voix chaleureuse qui parlera." : "Désactivée sur cet appareil. Ce choix explicite sera respecté : elle ne se réactivera pas toute seule.");
     if (!s.enabled) voixStop();
   });
   panel.querySelectorAll(".agent-voix-mode").forEach(function (b) {

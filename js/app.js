@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.118-app";
+  var APP_VER = "1.99.119-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -1306,6 +1306,10 @@
     }
     function attachRelay(c) {
       c.on("connect", function () {
+        /* 1.99.119 : réarmer le gate à CHAQUE reconnexion, pas seulement à startMqtt :
+           sinon la présence/flush republie l'état local périmé par-dessus le retained
+           (patients ajoutés pendant la coupure effacés, planning/messages déjà locaux intacts). */
+        mainSynced = false; mainEnvPending = 0; armMainSyncTimeout();
         try {
           c.subscribe(topic);
           c.subscribe(topic + "/voix/+");
@@ -1323,6 +1327,7 @@
     }
     function attachLegacy(c) {
       c.on("connect", function () {
+        mainSynced = false; mainEnvPending = 0; armMainSyncTimeout();
         try {
           c.subscribe(legacyTopic);
           c.subscribe(legacyTopic + "/voix/+");
@@ -1569,6 +1574,29 @@
   var mainEnvPending = 0;
   var mainSyncTimer = null;
   var mainGateTimer = null;
+  var lastRemotePatients = null; /* id -> patient vivant vu dans le dernier état distant fusionné */
+  function noteRemotePatients(remote) {
+    var m = {};
+    ((remote && remote.patients) || []).forEach(function (p) {
+      if (!p || !p.id) return;
+      if (remote.deleted && remote.deleted[p.id] && remote.deleted[p.id] >= (p.updatedAt || 0)) return;
+      try { m[p.id] = JSON.parse(JSON.stringify(p)); } catch (e) {}
+    });
+    lastRemotePatients = m;
+  }
+  function restoreRemotePatients() {
+    if (!lastRemotePatients || !state || !Array.isArray(state.patients)) return 0;
+    var have = {};
+    state.patients.forEach(function (p) { if (p && p.id) have[p.id] = true; });
+    var n = 0;
+    Object.keys(lastRemotePatients).forEach(function (id) {
+      if (have[id]) return;
+      if (state.deleted && state.deleted[id]) return; /* suppression locale assumée (tombstone) */
+      state.patients.push(JSON.parse(JSON.stringify(lastRemotePatients[id])));
+      n++;
+    });
+    return n;
+  }
   function markMainSynced() {
     if (mainSynced) return;
     mainSynced = true;
@@ -2060,7 +2088,7 @@
   }
 
 
-  /* 1.99.118-app : réparation accès remplaçant, parcours réel Marion/Laetitia.
+  /* 1.99.119-app : réparation accès remplaçant, parcours réel Marion/Laetitia.
      L’ancienne beta perdait roles à la fusion et mergeBlocked effaçait en plus
      Marion/Cédric (administrateurs codés en dur de leur propre cabinet) : la
      preuve blocked.on=false de la validation disparaissait aussi. Il ne reste
@@ -5245,6 +5273,21 @@
         else empty.textContent = "Aucun patient. Ajoutez le premier passage.";
         root.appendChild(empty);
       }
+      if (listMode === "today" && livingActifs.length) {
+        var btnAll = document.createElement("button");
+        btnAll.type = "button";
+        btnAll.className = "btn btn-primary";
+        btnAll.style.cssText = "display:block;width:calc(100% - 32px);margin:12px 16px;";
+        btnAll.textContent = "Voir tous les patients du cabinet (" + livingActifs.length + ")";
+        btnAll.setAttribute("aria-label", "Voir tous les patients actifs (" + livingActifs.length + ")");
+        btnAll.addEventListener("click", function () {
+          if ($("search")) $("search").value = "";
+          listMode = "all";
+          syncScope();
+          render();
+        });
+        root.appendChild(btnAll);
+      }
       return;
     }
     var qq = ($("search").value || "").trim();
@@ -5417,7 +5460,7 @@
         e.stopPropagation();
         openTxRapide(p.id);
       });
-      /* 1.99.118-app : patient fait/barré, carte repliée sur une ligne : la bulle
+      /* 1.99.119-app : patient fait/barré, carte repliée sur une ligne : la bulle
          transmission rapide reste sur la ligne, visible et touchable, pour
          enchaîner toutes les transmissions en fin de tournée sans rouvrir
          chaque fiche (demande Marion). Même transmission rapide du patient,
@@ -7528,7 +7571,7 @@
     if (!r) return false;
     Object.keys(patch).forEach(function (k) { r[k] = patch[k]; });
     r.t = Date.now(); r.by = (localDisplayName() || "").slice(0, 24);
-    /* 1.99.118-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
+    /* 1.99.119-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
        sinon sa ligne Arrivées et le bouton d’envoi du lien restent masqués. */
     if (r.role === "remp" && r.st === "ok") {
       ensureTx();
@@ -8469,7 +8512,7 @@ async function createInvite() {
      1.99.49 : un remplaçant refusé (« Refuser », st « no ») ne prend plus de place ; l’administrateur peut aussi
      « Libérer la place » d’une invitation utilisée dans l’historique (elle est marquée révoquée, l’accès de personne ne change). */
   var REMP_MAX = 2;
-  /* 1.99.118-app : compter des personnes distinctes, jamais des lignes d’historique.
+  /* 1.99.119-app : compter des personnes distinctes, jamais des lignes d’historique.
      Validation (activeOnly) : seuls les remplaçants réellement actifs comptent, plus les anciennes
      arrivées identifiées sans entrée de rôle. Refusés, en attente, expirés, révoqués, retirés,
      masqués, doublons et invitations utilisées inconnues ne bloquent jamais une validation.
@@ -8512,7 +8555,7 @@ async function createInvite() {
   /* 1.99.49 : invitation utilisée qui prend encore une place et que l’administrateur peut libérer dans l’historique
      (personne inconnue ou pas encore validée ; un remplaçant validé se retire dans « Personnes du cabinet »). */
   function inviteSeatFreeable(inv) {
-    return false; /* 1.99.118-app : l’historique ne prend plus de place, rien à libérer */
+    return false; /* 1.99.119-app : l’historique ne prend plus de place, rien à libérer */
     if (!inv || !inv.code || !inv.usedAt || inv.revokedAt || isLegacyInvite(inv) || inv.role === "assoc") return false;
     var who = String(inv.usedBy || "");
     var rw = who ? roleOf(who) : null;
@@ -9200,7 +9243,7 @@ async function createInvite() {
     return Object.keys(out).map(function (k) { return out[k]; });
   }
 
-  /* 1.99.118-app : la validation la plus récente gagne sur un ancien retrait ;
+  /* 1.99.119-app : la validation la plus récente gagne sur un ancien retrait ;
      un retrait postérieur à la validation continue de bloquer. */
   function reconcileValidatedBlocked(blocked, roles) {
     Object.keys(roles || {}).forEach(function (k) {
@@ -9846,6 +9889,7 @@ async function createInvite() {
 
   async function persist(immediate) {
     if (!key || !meta) return;
+    restoreRemotePatients();
     if (!persistQuiet && unlocked && meta.blobId) {
       var sg0 = outboxSigOf(state);
       if (sg0 !== outboxSig) { outboxSig = sg0; outboxAdd(); }
@@ -9982,6 +10026,7 @@ async function createInvite() {
   async function mergeRemote(remote, notify) {
     try {
       remote = normState(remote);
+      noteRemotePatients(remote);
       var prev = lastFait.slice();
       var prevTx = txStampMap();
       var me = localDisplayName();
@@ -10045,7 +10090,7 @@ async function createInvite() {
       if (currentTab === "messages") renderMessages();
       syncWatchToIdb();
       if (secu) checkSecuClose();
-      if (hadExtra) persist(false);
+      if (hadExtra) persist(true); /* republication immédiate : ne pas perdre l'union si l'appli se ferme */
       phAfterMerge();
     } catch (e) {}
   }
@@ -10656,7 +10701,7 @@ async function createInvite() {
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.118-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.119-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -10911,7 +10956,7 @@ async function createInvite() {
     if (wasRequired) setTimeout(maybeAskTuto, 500);
   }
 
-  /* 1.99.118-app : ouverture Messages en bas du fil, sur les derniers
+  /* 1.99.119-app : ouverture Messages en bas du fil, sur les derniers
      messages (demande Fabien). La page entière défile aussi
      (#screen-app en min-height, la liste grandit avec le contenu) :
      descendre seulement #msg-list laissait l'ouverture sur le
@@ -16103,7 +16148,7 @@ async function createInvite() {
   }
   if ($("btn-plan-prev")) $("btn-plan-prev").addEventListener("click", function () { shiftPlanMonth(-1); });
   if ($("btn-plan-next")) $("btn-plan-next").addEventListener("click", function () { shiftPlanMonth(1); });
-  /* 1.99.118-app : swipe sur le calendrier du planning, comme le calendrier du
+  /* 1.99.119-app : swipe sur le calendrier du planning, comme le calendrier du
      téléphone. Glisser de droite à gauche = mois suivant (décembre -> janvier),
      de gauche à droite = mois précédent. Seuil net pour ne pas confondre avec
      un tap sur un jour ; le clic qui suit un vrai swipe est neutralisé, donc

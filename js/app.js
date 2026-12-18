@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.108-app";
+  var APP_VER = "1.99.109-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -2037,7 +2037,7 @@
     if (!s.messages) s.messages = [];
     if (!s.presence) s.presence = {};
     if (!s.blocked) s.blocked = {};
-    /* 1.99.108-app : un remplaçant validé après un « Retirer » ne doit plus rester
+    /* 1.99.109-app : un remplaçant validé après un « Retirer » ne doit plus rester
        masqué par l’ancien drapeau bloqué. Un retrait plus récent que la validation reste actif. */
     Object.keys(s.roles || {}).forEach(function (k) {
       var r = s.roles[k];
@@ -2314,10 +2314,10 @@
      rien ouvrir (il n’a pas « a »). Les liens « #vj= » déjà envoyés restent acceptés (usage unique dans le cabinet). */
   var INV_ITERS = 600000;
   var INV_TTL_MS = 48 * 3600000;
-  /* 1.99.54 : une invitation non utilisée s’annule toute seule 10 minutes après son envoi (création du lien).
+  /* 1.99.54 : une invitation non utilisée s’annule toute seule 48 heures après son envoi (création du lien).
      Le relais reçoit la même durée (ttl) : passé ce délai, il ne rend plus la clé, même avec le bon PIN.
      Côté téléphone qui rejoint, une marge de 2 minutes couvre les horloges un peu décalées. */
-  var INV_LIVE_MS = 10 * 60000;
+  var INV_LIVE_MS = 48 * 3600000;
   var INV_SKEW_MS = 2 * 60000;
   var LS_INV_CLAIM = "tournee.invClaim";
   function hexOf(bytes) {
@@ -2400,7 +2400,7 @@
   }
 
   /* —— Code court d’invitation (1.99.20 / 1.99.31) ——
-     Même invitation que le lien, sous une forme qu’on tape : 8 caractères sans ambiguïté (pas de I, O, 0, 1), 10 minutes depuis la 1.99.54 (48 h avant), usage unique
+     Même invitation que le lien, sous une forme qu’on tape : 8 caractères sans ambiguïté (pas de I, O, 0, 1), 48 heures (anciens codes de 6 caractères acceptés), usage unique
      (l’usage unique et les 5 essais de PIN restent ceux de /inv/claim). Le relais ne voit jamais le code : il garde
      « identifiant + sel du lien » chiffrés avec une clé tirée du code (PBKDF2 600 000 tours), rangés sous l’empreinte de ce même code. */
   var SC_ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -2476,7 +2476,7 @@
   }
   function joinInviteErrMsg(e) {
     var c = e && e.code;
-    if (c === "scgone") return "Ce code n’est plus valable : 10 minutes dépassées ou déjà utilisé. Demandez-en un nouveau à la personne qui vous a invité(e).";
+    if (c === "scgone") return "Ce code n’est plus valable : 48 heures dépassées ou déjà utilisé. Demandez-en un nouveau à la personne qui vous a invité(e).";
     if (c === "sclimit") return "Trop d’essais de code depuis ce réseau aujourd’hui. Collez plutôt le lien d’invitation, ou réessayez demain.";
     if (c === "badinv") return "Invitation non reconnue. Collez le lien complet, ou tapez le code à 6 ou 8 caractères (lettres et chiffres) du message d’invitation.";
     return JOIN_MSG[c] || JOIN_MSG.other;
@@ -2519,7 +2519,10 @@
     if (isLegacyInvite(hit)) return null; /* ancien code d’avant la 1.91 : jamais une invitation valable */
     /* Doublons éventuels : si l’un est utilisé/révoqué, l’invitation l’est. */
     var dead = data.invites.some(function (x) {
-      return x && String(x.code || "").toUpperCase() === code && (x.usedAt || x.revokedAt);
+      if (!x || String(x.code || "").toUpperCase() !== code) return false;
+      if (x.usedAt) return true;
+      if (!x.revokedAt) return false;
+      return !(x.expAt && x.live48At && x.live48At >= x.expAt && x.revokedAt <= x.expAt && !x.reinvAt && !x.hidAt);
     });
     return dead ? null : hit;
   }
@@ -2537,20 +2540,20 @@
   }
 
   function inviteExpiredErr() { var e = new Error("expired"); e.code = "expired"; return e; }
-  /* Invitation (état du cabinet) ouverte trop tard : plus de 10 minutes entre son envoi et l’ouverture du lien. */
+  /* Invitation (état du cabinet) ouverte trop tard : plus de 48 heures entre son envoi et l’ouverture du lien. */
   function inviteTooLate(inv, at) {
     if (!inv || inv.usedAt) return false;
     var t = Math.max(inviteLinkAt(inv), Number(inv.linkAt) || 0, Number(inv.lastSentAt) || 0, Number(inv.createdAt) || 0);
     return t > 0 && (Number(at) - t) > INV_LIVE_MS + INV_SKEW_MS;
   }
-  var INVITE_EXPIRED_MSG = "Cette invitation n’est plus valable : une invitation vaut 10 minutes après son envoi, puis elle s’annule toute seule. Demandez à la personne qui vous a invité(e) de vous réinviter : c’est un seul geste de son côté.";
+  var INVITE_EXPIRED_MSG = "Cette invitation n’est plus valable : une invitation vaut 48 heures après son envoi, puis elle s’annule toute seule. Demandez à la personne qui vous a invité(e) de vous réinviter : c’est un seul geste de son côté.";
   function inviteRefused() {
     var e = new Error("used");
     e.code = "used";
     return e;
   }
 
-  var INVITE_REFUSED_MSG = "Cette invitation a déjà servi ou n’est plus valable (une invitation vaut 10 minutes après son envoi, une seule fois). Demandez à la personne qui vous a invité(e) de vous réinviter. Si le lien vient d’être créé : la personne qui l’a envoyé ouvre Vydel avec Internet quelques secondes, puis réessayez.";
+  var INVITE_REFUSED_MSG = "Cette invitation a déjà servi ou n’est plus valable (une invitation vaut 48 heures après son envoi, une seule fois). Demandez à la personne qui vous a invité(e) de vous réinviter. Si le lien vient d’être créé : la personne qui l’a envoyé ouvre Vydel avec Internet quelques secondes, puis réessayez.";
   /* 1.99.4 : causes distinguées quand on rejoint avec une invitation */
   var JOIN_MSG = {
     net: "Impossible de rejoindre : aucun relais Vydel joignable depuis ce téléphone. Vérifiez Internet (essayez en 4G si vous êtes en Wi-Fi), puis réessayez.",
@@ -2682,7 +2685,7 @@
     /* Usage unique : rien n’est enregistré sur ce téléphone si l’invitation est absente, utilisée ou révoquée. */
     var liveHit = findLiveInvite(data, inv.code);
     if (!liveHit) { invClaimClear(); throw inviteRefused(); }
-    /* 1.99.54 : invitation ouverte plus de 10 minutes après son envoi → refusée ici aussi (le relais la refuse déjà). */
+    /* 1.99.54 : invitation ouverte plus de 48 heures après son envoi → refusée ici aussi (le relais la refuse déjà). */
     if (inviteTooLate(liveHit, opened.at || Date.now())) { invClaimClear(); throw inviteExpiredErr(); }
     if (occupied) {
       var m2side = { v: 2, topic: inv.topic, at: (data.secu && data.secu.at) || Date.now(), wrap: await wrapWithPin(ckRaw, pin), old: null, closed: true };
@@ -5308,7 +5311,7 @@
         e.stopPropagation();
         openTxRapide(p.id);
       });
-      /* 1.99.108-app : patient fait/barré, carte repliée sur une ligne : la bulle
+      /* 1.99.109-app : patient fait/barré, carte repliée sur une ligne : la bulle
          transmission rapide reste sur la ligne, visible et touchable, pour
          enchaîner toutes les transmissions en fin de tournée sans rouvrir
          chaque fiche (demande Marion). Même transmission rapide du patient,
@@ -6820,7 +6823,7 @@
   function inviteLinkAt(inv) {
     return Number((inv && (inv.linkAt || inv.lastSentAt || inv.createdAt)) || 0);
   }
-  /* Lien #vi= : 1.99.54 → valable 10 minutes (ttl envoyé au relais, qui garde 48 h au plus). Une invitation en attente au-delà ne compte plus pour la limite des remplaçants. */
+  /* Lien #vi= : 1.99.54 → valable 48 heures (ttl envoyé au relais). Une invitation en attente au-delà ne compte plus pour la limite des remplaçants. */
   function isInviteExpired(inv) {
     if (!inv || inv.usedAt || inv.revokedAt) return false;
     var t = inviteLinkAt(inv);
@@ -6832,7 +6835,7 @@
     ensureTx();
     var now = nowMs();
     (state.invites || []).forEach(function (x) {
-      if (x && String(x.code || "").toUpperCase() === code && !x.usedAt && !x.revokedAt) x.linkAt = now;
+      if (x && String(x.code || "").toUpperCase() === code && !x.usedAt && !x.revokedAt) { x.linkAt = now; x.live48At = now; }
     });
     persist(false);
   }
@@ -6841,7 +6844,7 @@
     var steps = "Marche à suivre :\n1. Ouvre Vydel sur ton téléphone. Pas encore l’appli ? Touche le lien ci-dessous.\n2. Touche « J’ai déjà un cabinet » (ou « J’ai reçu une invitation »).\n3. Tape ton prénom déjà membre.\n4. Colle le lien ci-dessous" + (sc ? " ou tape le code" : "") + ".\n5. Tape le PIN du cabinet, donné en personne (jamais par message).\n6. Valide : le cabinet s’ajoute dans ton Vydel.";
     if (link) {
       var vi = link.indexOf("#vi=") !== -1;
-      return "Vydel — tu es ajoutée comme remplaçante\n\n" + steps + "\n\nLien : " + link + (sc ? "\nCode : " + fmtShortCode(sc) : "") + (!sc ? "\nCode seul non disponible pour cette invitation : colle le lien complet ci-dessus." : "") + (vi ? "\n\nInvitation valable 10 minutes, une seule fois : passé ce délai, demande-en une nouvelle." : "");
+      return "Vydel — tu es ajoutée comme remplaçante\n\n" + steps + "\n\nLien : " + link + (sc ? "\nCode : " + fmtShortCode(sc) : "") + (!sc ? "\nCode seul non disponible pour cette invitation : colle le lien complet ci-dessus." : "") + (vi ? "\n\nInvitation valable 48 heures, une seule fois : passé ce délai, demande-en une nouvelle." : "");
     }
     return "Vydel — tu es ajoutée comme remplaçante\n\n" + steps + "\n\nAppli : " + inviteAppUrl() + "\nCode : " + fmtShortCode(code);
   }
@@ -7415,7 +7418,7 @@
     if (!r) return false;
     Object.keys(patch).forEach(function (k) { r[k] = patch[k]; });
     r.t = Date.now(); r.by = (localDisplayName() || "").slice(0, 24);
-    /* 1.99.108-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
+    /* 1.99.109-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
        sinon sa ligne Arrivées et le bouton d’envoi du lien restent masqués. */
     if (r.role === "remp" && r.st === "ok") {
       ensureTx();
@@ -7435,7 +7438,7 @@
     await persist(true);
     showInviteDraft(token);
     renderInviteList(); fanoutRetained();
-    toast("Lien du cabinet prêt à envoyer à " + name + " (valable 10 minutes).");
+    toast("Lien du cabinet prêt à envoyer à " + name + " (valable 48 heures).");
     try { $("invite-preview").scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {}
   }
   function validateRemp(name) {
@@ -8208,18 +8211,44 @@
     if (n && unlocked && key && meta) persist(true);
     return n;
   }
-  /* NOTE-LAETITIA : une invitation non utilisée est annulée pour de bon 10 minutes après l’envoi (marge d’horloge comprise),
-     dans l’état partagé du cabinet (revokedAt + expAt) : elle quitte la liste « en attente » sur tous les téléphones, même ceux
-     restés sur une ancienne version (qui la comptaient 48 h). Fait au chargement (anciennes invitations débloquées dès la mise à jour)
-     et chaque seconde, par un administrateur seulement. Ne touche à rien d’autre (aucune donnée patient). */
+  /* Invitation valable 48 heures. Une invitation créée sous l’ancien délai de 10 minutes et
+     auto-expirée est réactivée avec le même code, sans renvoi, dès qu’un administrateur ouvre
+     cette version ; le même code court est redéposé sur le relais. Après 48 heures, annulation
+     dans l’état partagé (revokedAt + expAt). Administrateur seulement, aucune donnée patient. */
+  var invite48Repairing = {};
   function expireStaleInvites() {
     if (!state || !state.invites || !state.invites.length || !unlocked || !key || !meta) return 0;
     try { if (!isAdmin() || isKicked()) return 0; } catch (eA) { return 0; }
     var now = nowMs(), n = 0;
     state.invites.forEach(function (x) {
-      if (!x || !x.code || x.usedAt || x.revokedAt || isLegacyInvite(x)) return;
+      if (!x || !x.code || x.usedAt || isLegacyInvite(x)) return;
       var t = inviteLinkAt(x);
-      if (t > 0 && (now - t) <= INV_LIVE_MS + INV_SKEW_MS) return;
+      var within48 = t > 0 && (now - t) <= INV_LIVE_MS + INV_SKEW_MS;
+      var autoExpired = !!(x.expAt && x.revokedAt && x.revokedAt <= x.expAt && !x.reinvAt && !x.hidAt);
+      if (within48 && (autoExpired || (!x.revokedAt && !x.live48At))) {
+        /* Invitation créée sous l’ancien délai de 10 minutes : même code, aucun renvoi.
+           On la réactive dans l’état partagé et on redépose silencieusement le même code
+           court sur le relais (son dépôt de 10 minutes a pu expirer), pour 48 h. */
+        if (autoExpired) { delete x.revokedAt; delete x.expAt; n++; }
+        if (!x.live48At && (!secu || sessionPin)) {
+          x.live48At = now; n++;
+          var code = normInviteCode(x.code);
+          if (code && secu && sessionPin && !invite48Repairing[code]) {
+            invite48Repairing[code] = 1;
+            makeInviteLink(code).then(function (link) {
+              if (invShortByLink[link] !== code) throw new Error("sc");
+            }).catch(function () {
+              delete invite48Repairing[code];
+              (state.invites || []).forEach(function (y) {
+                if (y && normInviteCode(y.code) === code) delete y.live48At;
+              });
+            });
+          }
+        }
+        return;
+      }
+      if (x.revokedAt) return;
+      if (within48) return;
       x.revokedAt = t > 0 ? Math.min(now, t + INV_LIVE_MS) : now;
       x.expAt = x.revokedAt;
       n++;
@@ -8279,7 +8308,7 @@
      1.99.49 : un remplaçant refusé (« Refuser », st « no ») ne prend plus de place ; l’administrateur peut aussi
      « Libérer la place » d’une invitation utilisée dans l’historique (elle est marquée révoquée, l’accès de personne ne change). */
   var REMP_MAX = 2;
-  /* 1.99.108-app : compter des personnes distinctes, jamais des lignes d’historique.
+  /* 1.99.109-app : compter des personnes distinctes, jamais des lignes d’historique.
      Validation (activeOnly) : seuls les remplaçants réellement actifs comptent, plus les anciennes
      arrivées identifiées sans entrée de rôle. Refusés, en attente, expirés, révoqués, retirés,
      masqués, doublons et invitations utilisées inconnues ne bloquent jamais une validation.
@@ -8322,7 +8351,7 @@
   /* 1.99.49 : invitation utilisée qui prend encore une place et que l’administrateur peut libérer dans l’historique
      (personne inconnue ou pas encore validée ; un remplaçant validé se retire dans « Personnes du cabinet »). */
   function inviteSeatFreeable(inv) {
-    return false; /* 1.99.108-app : l’historique ne prend plus de place, rien à libérer */
+    return false; /* 1.99.109-app : l’historique ne prend plus de place, rien à libérer */
     if (!inv || !inv.code || !inv.usedAt || inv.revokedAt || isLegacyInvite(inv) || inv.role === "assoc") return false;
     var who = String(inv.usedBy || "");
     var rw = who ? roleOf(who) : null;
@@ -8481,7 +8510,7 @@
     list.forEach(function (inv) { box.appendChild(inviteCard(inv, false)); });
     var ttlFoot = document.createElement("p");
     ttlFoot.className = "hint invite-ttl-foot";
-    ttlFoot.textContent = "Une invitation non utilisée s’annule toute seule 10 minutes après son envoi, et ne compte plus dans la limite de 2 remplaçants. Les invitations expirées passent dans l’historique : la liste reste courte.";
+    ttlFoot.textContent = "Une invitation non utilisée s’annule toute seule 48 heures après son envoi, et ne compte plus dans la limite de 2 remplaçants. Les invitations expirées passent dans l’historique : la liste reste courte.";
     box.appendChild(ttlFoot);
     var past = pastInvites().slice(0, 15);
     if (past.length) {
@@ -9009,7 +9038,7 @@
     return Object.keys(out).map(function (k) { return out[k]; });
   }
 
-  /* 1.99.108-app : la validation la plus récente gagne sur un ancien retrait ;
+  /* 1.99.109-app : la validation la plus récente gagne sur un ancien retrait ;
      un retrait postérieur à la validation continue de bloquer. */
   function reconcileValidatedBlocked(blocked, roles) {
     Object.keys(roles || {}).forEach(function (k) {
@@ -9340,10 +9369,11 @@
         if (inv.lastSentAt) prev.lastSentAt = inv.lastSentAt;
         if (inv.v === 2) prev.v = 2;
         if (inv.role === "assoc") prev.role = "assoc"; /* 1.99.12 : invitation d’associé */
-        if (inv.linkAt) prev.linkAt = inv.linkAt; /* 1.99.54 : date du lien (décompte de 10 minutes) */
+        if (inv.linkAt) prev.linkAt = inv.linkAt; /* 1.99.54 : date du lien (décompte de 48 heures) */
         if (inv.reinvAt) prev.reinvAt = inv.reinvAt;
-        if (inv.expAt) prev.expAt = inv.expAt; /* NOTE-LAETITIA : annulée toute seule (10 minutes) */
+        if (inv.expAt) prev.expAt = inv.expAt; /* NOTE-LAETITIA : annulée toute seule (48 heures) */
         if (inv.hidAt) prev.hidAt = inv.hidAt; /* NOTE-LAETITIA : retirée de la liste par l’administrateur */
+        if (inv.live48At) prev.live48At = inv.live48At;
         return;
       }
       if (inv.v === 2) prev.v = 2;
@@ -9361,6 +9391,13 @@
       if (inv.reinvAt && !prev.reinvAt) prev.reinvAt = inv.reinvAt;
       if (inv.expAt && (!prev.expAt || inv.expAt < prev.expAt)) prev.expAt = inv.expAt;
       if (inv.hidAt && !prev.hidAt) prev.hidAt = inv.hidAt;
+      if ((inv.live48At || 0) > (prev.live48At || 0)) prev.live48At = inv.live48At;
+    });
+    Object.keys(map).forEach(function (k) {
+      var x = map[k];
+      if (x.expAt && x.live48At && x.live48At >= x.expAt && x.revokedAt && x.revokedAt <= x.expAt && !x.reinvAt && !x.hidAt) {
+        delete x.revokedAt; delete x.expAt;
+      }
     });
     return Object.keys(map).map(function (k) { return map[k]; });
   }
@@ -10440,7 +10477,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.108-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.109-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -10694,7 +10731,7 @@
     if (wasRequired) setTimeout(maybeAskTuto, 500);
   }
 
-  /* 1.99.108-app : ouverture Messages en bas du fil, sur les derniers
+  /* 1.99.109-app : ouverture Messages en bas du fil, sur les derniers
      messages (demande Fabien). La page entière défile aussi
      (#screen-app en min-height, la liste grandit avec le contenu) :
      descendre seulement #msg-list laissait l'ouverture sur le
@@ -15855,7 +15892,7 @@
   }
   if ($("btn-plan-prev")) $("btn-plan-prev").addEventListener("click", function () { shiftPlanMonth(-1); });
   if ($("btn-plan-next")) $("btn-plan-next").addEventListener("click", function () { shiftPlanMonth(1); });
-  /* 1.99.108-app : swipe sur le calendrier du planning, comme le calendrier du
+  /* 1.99.109-app : swipe sur le calendrier du planning, comme le calendrier du
      téléphone. Glisser de droite à gauche = mois suivant (décembre -> janvier),
      de gauche à droite = mois précédent. Seuil net pour ne pas confondre avec
      un tap sur un jour ; le clic qui suit un vrai swipe est neutralisé, donc
@@ -16823,7 +16860,7 @@
 
   /* —— 1.99.54 : installation et prise en main guidées (maquettes validées par Fabien le 9 décembre 2026) ——
      Accueil en étapes (installer d’abord, sans empêcher de continuer dans le navigateur), choix « créer / invitation »,
-     PIN et prénom avec code de secours, carte « Votre cabinet est prêt », invitation de 10 minutes avec décompte,
+     PIN et prénom avec code de secours, carte « Votre cabinet est prêt », invitation de 48 heures avec décompte,
      « Réinviter » en un geste, « Une erreur avec … ? », « Un souci ? », « Mes cabinets » avec « Renommer » et pastille. */
   var ONB_VAPP = true;
   function onbShow(id, on) { var e = $(id); if (e) e.hidden = !on; }
@@ -16846,9 +16883,10 @@
       return x && x.code && !isLegacyInvite(x) && isExpiredRecent(x);
     }).sort(function (a, b) { return inviteEndAt(b) - inviteEndAt(a); });
   }
-  function inviteLeftMs(inv) { return Math.min(INV_LIVE_MS, Math.max(0, inviteLinkAt(inv) + INV_LIVE_MS - nowMs())); } /* horloge en avance : jamais plus de 10:00 */
+  function inviteLeftMs(inv) { return Math.min(INV_LIVE_MS, Math.max(0, inviteLinkAt(inv) + INV_LIVE_MS - nowMs())); } /* horloge en avance : jamais plus de 48 h */
   function inviteLeftLabel(inv) {
     var ms = inviteLeftMs(inv), m = Math.floor(ms / 60000), s = Math.floor((ms % 60000) / 1000);
+    if (m >= 60) return Math.floor(m / 60) + " h " + (m % 60 < 10 ? "0" : "") + (m % 60);
     return m + ":" + (s < 10 ? "0" : "") + s;
   }
   function onbLi(ul, label, st, act) {
@@ -16891,7 +16929,7 @@
     bar.appendChild(sp);
     card.appendChild(bar);
   }
-  /* Invitation expirée (10 minutes) : place libérée, « Réinviter » en un geste. */
+  /* Invitation expirée (48 heures) : place libérée, « Réinviter » en un geste. */
   function onbExpiredActs(card, inv) {
     var p = document.createElement("p");
     p.className = "invite-exp-text";
@@ -16955,7 +16993,7 @@
     ["btn-invite-copy", "btn-invite-share", "btn-invite-whatsapp", "btn-invite-sms", "btn-invite-mail"].forEach(function (id) { if ($(id)) $(id).disabled = true; });
     if (inv.usedAt) { txt.textContent = "Invitation utilisée"; hint.textContent = "Elle ne peut plus servir."; }
     else if (inv.revokedAt && !inv.reinvAt && !inv.expAt) { txt.textContent = "Invitation annulée"; hint.textContent = "Le lien ne permet plus de rejoindre le cabinet."; }
-    else { txt.textContent = "Annulée toute seule : 10 minutes passées"; hint.textContent = "Touchez « Réinviter » dans l’historique des invitations, ci-dessous, pour en envoyer une nouvelle."; }
+    else { txt.textContent = "Annulée toute seule : 48 heures passées"; hint.textContent = "Touchez « Réinviter » dans l’historique des invitations, ci-dessous, pour en envoyer une nouvelle."; }
   }
   var onbInvSig = "", onbChkSig = "";
   function onbTick() {
@@ -17134,8 +17172,8 @@
       ["install", "Je n’arrive pas à installer l’appli", "Pas à pas, iPhone ou Android",
         "iPhone : dans Safari, touchez Partager (le carré avec une flèche), puis « Sur l’écran d’accueil », puis « Ajouter ». Ensuite, ouvrez l’icône Vydel. Android : dans Chrome, menu ⋮ → « Installer l’appli ».",
         isStandalone() ? null : ["Installer l’appli", function () { tryInstallApp(); }]],
-      ["invite", "Mon invitation ne marche pas", "Elle vaut 10 minutes",
-        "Une invitation vaut 10 minutes après son envoi, une seule fois. Passé ce délai, elle s’annule toute seule : la personne qui invite touche « Réinviter » (Menu → Personnes du cabinet). Le PIN se donne en personne.", null],
+      ["invite", "Mon invitation ne marche pas", "Elle vaut 48 heures",
+        "Une invitation vaut 48 heures après son envoi, une seule fois. Passé ce délai, elle s’annule toute seule : la personne qui invite touche « Réinviter » (Menu → Personnes du cabinet). Le PIN se donne en personne.", null],
       ["erreur", "J’ai fait une erreur avec une personne", "Corriger sans rien casser",
         admin ? "Ouvrez Personnes du cabinet, puis touchez « Une erreur avec … ? » sous la personne : une action claire pour chaque cas." : "Seul l’administrateur du cabinet peut corriger : demandez-lui d’ouvrir Menu → Personnes du cabinet → « Une erreur avec … ? ».",
         admin ? ["Ouvrir Personnes du cabinet", function () { onbShow("modal-souci", false); openStaffModal(false); }] : null],

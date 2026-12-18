@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.103-app";
+  var APP_VER = "1.99.104-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -846,7 +846,7 @@
     /* 1.99.8 : arrivée par le lien d’essai → écran unique /essai au lieu de l’accueil ; l’ancien écran « J’ai reçu un essai » aussi */
     if (id === "screen-welcome" && essaiOpenedByLink) { essaiOpenedByLink = false; essaiGo(); return; }
     if (id === "screen-beta") { essaiOpenedByLink = false; id = "screen-essai"; }
-    ["screen-welcome", "screen-essai", "screen-pin", "screen-join", "screen-beta", "screen-app", "screen-cgu", "screen-cabs"].forEach(function (s) {
+    ["screen-welcome", "screen-essai", "screen-pin", "screen-join", "screen-existing", "screen-beta", "screen-app", "screen-cgu", "screen-cabs"].forEach(function (s) {
       if ($(s)) $(s).hidden = s !== id;
     });
     if (id === "screen-join") syncJoinRole();
@@ -1135,6 +1135,13 @@
     showScreen("screen-welcome");
   });
   $("btn-join-go").addEventListener("click", joinCabinet);
+
+  if ($("btn-existing")) $("btn-existing").addEventListener("click", function () {
+    if (typeof cguAccepted === "function" && !cguAccepted()) { cguNext = "existing"; openCgu(false); return; }
+    openExistingCabinet();
+  });
+  if ($("btn-existing-back")) $("btn-existing-back").addEventListener("click", function () { showScreen("screen-welcome"); });
+  if ($("btn-existing-go")) $("btn-existing-go").addEventListener("click", recoverExistingCabinet);
   $("join-pin").addEventListener("input", syncJoinRole);
 
   /* —— « Rejoindre avec une invitation » : accueil, cabinets, PIN, menu. Lien collé ou code court, puis PIN. —— */
@@ -2936,6 +2943,129 @@
     }, 4000);
   }
 
+
+  /* 1.99.104/106 : récupération après réinstallation. Le code de récupération (24 caractères, ~120 bits)
+     désigne une salle relais dérivée par empreinte ; elle ne contient que le sujet et la clé du cabinet
+     emballée par ce même code. Aucun code cabinet + PIN seul n’ouvre un cabinet sécurisé. */
+  async function recoveryRoomParts(code) {
+    var te = new TextEncoder();
+    var roomHash = await sha256(te.encode("vydel-rec-room-v1|" + code));
+    var keyRaw = await sha256(te.encode("vydel-rec-key-v1|" + code));
+    return { room: hexOf(roomHash.slice(0, 16)), keyRaw: keyRaw };
+  }
+  function recoveryRoomPublish(code, payload) {
+    return recoveryRoomParts(code).then(function (p) {
+      return new Promise(function (resolve) {
+        var done = false, rcl = relaisConnect(p.room, p.keyRaw, { once: true });
+        var to = setTimeout(function () { finish(false); }, 9000);
+        function finish(ok) { if (done) return; done = true; clearTimeout(to); try { rcl.end(); } catch (e) {} resolve(ok); }
+        rcl.on("connect", function () {
+          rcl.publish("tournee/" + p.room + "/rec", payload, { retain: true, qos: 1 }, function (e) { finish(!e); });
+        });
+        rcl.on("error", function () { finish(false); });
+        rcl.on("close", function () { if (!done) finish(false); });
+      });
+    }).catch(function () { return false; });
+  }
+  async function publishRecoveryRoom(code, rec) {
+    if (!secu || !validRec(rec)) return false;
+    return recoveryRoomPublish(code, JSON.stringify({ kind: "recroom", v: 1, topic: secu.topic, rec: recFields(rec), at: rec.at }));
+  }
+  async function fetchRecoveryRoom(code) {
+    var p = await recoveryRoomParts(code);
+    relaisRemember(p.room, p.keyRaw);
+    var env = await peekMqttEnv(p.room, 15000, "rec", function (e) { return e && e.kind === "recroom" && /^[0-9a-f]{32}$/.test(String(e.topic || "")) && validRec(e.rec); });
+    return env;
+  }
+  function existingKnownName(data, name) {
+    var f = foldName(name), known = false, any = false;
+    ((data && data.roster) || []).forEach(function (r) { if (r && r.name) { any = true; if (foldName(r.name) === f) known = true; } });
+    Object.keys((data && data.roles) || {}).forEach(function (k) { var r = data.roles[k]; any = true; if (k === f || (r && foldName(r.name) === f)) known = true; });
+    Object.keys((data && data.presence) || {}).forEach(function (n) { any = true; if (foldName(n) === f) known = true; });
+    return known || !any;
+  }
+  async function joinWithRecoveryCode(pin, name, code) {
+    var room = await fetchRecoveryRoom(code);
+    var ckRaw = await unwrapWithPin(room.rec, code);
+    if (!ckRaw || ckRaw.length !== 32) throw joinErr("key");
+    var occupied = mainSlotOccupied();
+    if (occupied && cabIdByTopic(room.topic)) throw sideCabErr("same");
+    var got = await peekAllRelays(room.topic, 25000, ckRaw);
+    var data = normState(await decryptEnvelope(got.env, await importAes(ckRaw)));
+    if (!data.rec || data.rec.id !== room.rec.id) throw joinErr("used");
+    if (!existingKnownName(data, name)) throw joinErr("name");
+    var blocked = data.blocked && data.blocked[foldName(name)];
+    if (blocked && blocked.on) throw joinErr("blocked");
+    var m2 = { v: 2, topic: room.topic, at: (data.secu && data.secu.at) || Date.now(), wrap: await wrapWithPin(ckRaw, pin), old: null, closed: true, rec: recFields(room.rec) };
+    if (occupied) {
+      addSideCabinet({ kind: "recuperation", topic: room.topic, name: cabNameOf(data), pinLen: String(pin).length === NEW_CABINET_PIN_LEN ? NEW_CABINET_PIN_LEN : 0 }, {
+        "tournee.meta": { salt: b64(crypto.getRandomValues(new Uint8Array(16))), pinHash: "", blobId: room.topic, blobUrl: "mqtt:" + room.topic, shareOk: true },
+        "tournee.meta2": m2,
+        "tournee.enc2": JSON.stringify(got.env)
+      });
+      throw sideCabErr("added");
+    }
+    meta = { salt: b64(crypto.getRandomValues(new Uint8Array(16))), pinHash: "", blobId: room.topic, blobUrl: "mqtt:" + room.topic, shareOk: true };
+    saveMeta(); saveMeta2(m2);
+    try { localStorage.setItem(LS_ENC2, JSON.stringify(got.env)); } catch (e) {}
+    setLocalDisplayName(name);
+    localLegacyKey = null;
+    await activateSecu(m2, ckRaw);
+    state = data;
+    backfillHistory(); lastFait = faitTodayIds(); lastFaitReady = true; seedTxWatch();
+    rememberPin(pin); unlocked = true;
+    ensureTx(); state.secLog = mergeSecLog(state.secLog, [{ kind: "recovery", at: Date.now(), by: name }]);
+    try { await persist(true); } catch (eP) {}
+    ensureCabRegistry(); enterApp(false);
+    /* Code utilisé : on le remplace et on efface l’ancien dépôt de récupération. */
+    recoveryRoomPublish(code, "");
+    setTimeout(function () { createRecoveryCode(true); }, 600);
+  }
+  function openExistingCabinet() {
+    if ($("modal-menu")) $("modal-menu").hidden = true;
+    if (unlocked) lockNow();
+    if ($("existing-error")) $("existing-error").hidden = true;
+    if ($("existing-name")) $("existing-name").value = localDisplayName() || "";
+    if ($("existing-pin")) $("existing-pin").value = "";
+    if ($("existing-code")) $("existing-code").value = "";
+    showScreen("screen-existing");
+  }
+  async function recoverExistingCabinet() {
+    var name = String(($("existing-name") || {}).value || "").trim().slice(0, 24);
+    var pin = String(($("existing-pin") || {}).value || "").replace(/\D/g, "");
+    var raw = String(($("existing-code") || {}).value || "").trim();
+    var err = $("existing-error");
+    function fail(msg) { err.textContent = msg; err.hidden = false; }
+    if (!name) return fail("Indiquez le prénom déjà connu du cabinet.");
+    if (pin.length < 4 || pin.length > 6) return fail("PIN : 4 à 6 chiffres.");
+    var recCode = normRecCode(raw);
+    err.textContent = "Récupération…"; err.hidden = false;
+    try {
+      if (recCode.length === 24 && !/vi=|vj=/.test(raw)) {
+        await joinWithRecoveryCode(pin, name, recCode);
+        return;
+      }
+      if (raw) {
+        /* Invitation : même chemin sûr, rôle déjà membre présélectionné. */
+        setLocalDisplayName(name);
+        if ($("join-invite")) $("join-invite").value = raw;
+        if ($("join-pin")) $("join-pin").value = pin;
+        Array.prototype.forEach.call(document.querySelectorAll('input[name="join-role"]'), function (x) { x.checked = x.value === "membre"; });
+        showScreen("screen-join");
+        await joinCabinet();
+        return;
+      }
+      fail("Il manque le code de récupération ou une invitation. Le PIN seul ne peut pas rouvrir un cabinet sécurisé. Depuis un téléphone déjà connecté, créez une invitation ou un nouveau code de récupération (Menu → Sécurité).");
+    } catch (e) {
+      if (e && e.code === "added") { err.hidden = true; showCabList(); toast("Cabinet récupéré sur ce téléphone. Touchez-le pour l’ouvrir."); return; }
+      if (e && e.code === "same") return fail(SAME_CAB_MSG);
+      if (e && e.code === "name") return fail("Ce prénom n’est pas connu de ce cabinet. Tapez exactement le prénom déjà utilisé.");
+      if (e && e.code === "blocked") return fail("Cet accès a été retiré par un administrateur.");
+      if (e && e.code === "used") return fail("Ce code de récupération a été remplacé. Utilisez le dernier code ou une invitation.");
+      fail("Récupération impossible avec ce code. S’il date d’avant cette version, il n’est pas encore déposé pour la réinstallation : depuis un téléphone déjà connecté, créez une invitation ou un nouveau code de récupération, puis réessayez ici.");
+    }
+  }
+
   async function createRecoveryCode(force) {
     if (!secu || !unlocked) { toast("Disponible une fois le cabinet sécurisé."); return; }
     if (!force && (!isAdmin() || isKicked())) { toast("Réservé à un administrateur."); return; }
@@ -2949,6 +3079,7 @@
     state.rec = { id: rec.id, at: rec.at };
     await persist(true);
     publishRec();
+    try { await publishRecoveryRoom(code, rec); } catch (eRoom) {}
     showRecCode(code);
     renderSecuModal();
   }
@@ -5163,7 +5294,7 @@
         e.stopPropagation();
         openTxRapide(p.id);
       });
-      /* 1.99.103-app : patient fait/barré, carte repliée sur une ligne : la bulle
+      /* 1.99.104-app : patient fait/barré, carte repliée sur une ligne : la bulle
          transmission rapide reste sur la ligne, visible et touchable, pour
          enchaîner toutes les transmissions en fin de tournée sans rouvrir
          chaque fiche (demande Marion). Même transmission rapide du patient,
@@ -8089,7 +8220,7 @@
      1.99.49 : un remplaçant refusé (« Refuser », st « no ») ne prend plus de place ; l’administrateur peut aussi
      « Libérer la place » d’une invitation utilisée dans l’historique (elle est marquée révoquée, l’accès de personne ne change). */
   var REMP_MAX = 2;
-  /* 1.99.103-app : compter des personnes distinctes, jamais des lignes d’historique.
+  /* 1.99.104-app : compter des personnes distinctes, jamais des lignes d’historique.
      Validation (activeOnly) : seuls les remplaçants réellement actifs comptent, plus les anciennes
      arrivées identifiées sans entrée de rôle. Refusés, en attente, expirés, révoqués, retirés,
      masqués, doublons et invitations utilisées inconnues ne bloquent jamais une validation.
@@ -8132,7 +8263,7 @@
   /* 1.99.49 : invitation utilisée qui prend encore une place et que l’administrateur peut libérer dans l’historique
      (personne inconnue ou pas encore validée ; un remplaçant validé se retire dans « Personnes du cabinet »). */
   function inviteSeatFreeable(inv) {
-    return false; /* 1.99.103-app : l’historique ne prend plus de place, rien à libérer */
+    return false; /* 1.99.104-app : l’historique ne prend plus de place, rien à libérer */
     if (!inv || !inv.code || !inv.usedAt || inv.revokedAt || isLegacyInvite(inv) || inv.role === "assoc") return false;
     var who = String(inv.usedBy || "");
     var rw = who ? roleOf(who) : null;
@@ -10233,7 +10364,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.103-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.104-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -10487,7 +10618,7 @@
     if (wasRequired) setTimeout(maybeAskTuto, 500);
   }
 
-  /* 1.99.103-app : ouverture Messages en bas du fil, sur les derniers
+  /* 1.99.104-app : ouverture Messages en bas du fil, sur les derniers
      messages (demande Fabien). La page entière défile aussi
      (#screen-app en min-height, la liste grandit avec le contenu) :
      descendre seulement #msg-list laissait l'ouverture sur le
@@ -15215,6 +15346,7 @@
     cguNext = "";
     if (nx === "essai") { essaiGo(); return; }
     if (nx === "join") { $("btn-join").click(); return; }
+    if (nx === "existing") { openExistingCabinet(); return; }
     continueAfterCgu();
   }
 
@@ -15638,7 +15770,7 @@
   }
   if ($("btn-plan-prev")) $("btn-plan-prev").addEventListener("click", function () { shiftPlanMonth(-1); });
   if ($("btn-plan-next")) $("btn-plan-next").addEventListener("click", function () { shiftPlanMonth(1); });
-  /* 1.99.103-app : swipe sur le calendrier du planning, comme le calendrier du
+  /* 1.99.104-app : swipe sur le calendrier du planning, comme le calendrier du
      téléphone. Glisser de droite à gauche = mois suivant (décembre -> janvier),
      de gauche à droite = mois précédent. Seuil net pour ne pas confondre avec
      un tap sur un jour ; le clic qui suit un vrai swipe est neutralisé, donc

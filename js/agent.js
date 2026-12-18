@@ -357,6 +357,8 @@
     if (!src) return voixPlayNext(markToday, seq);
     voixAudio = new Audio(src);
     voixAudio.preload = "auto";
+    voixAudio.playbackRate = 1;
+    try { voixAudio.preservesPitch = true; } catch (ePitch) {}
     return voixAudio.play().then(function () {
       if (seq !== voixPlaySeq) { try { voixAudio.pause(); } catch (e) {} return false; }
       voixSpeaking = true; voixPendingToday = false;

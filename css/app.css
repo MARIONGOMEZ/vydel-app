@@ -3023,7 +3023,7 @@ html.tab-tournee .app-head .topbar-day .day-nav-btn,
 #btn-agent.agent-tab, #btn-agent .tab-lab { color: #14524b !important; }
 #btn-agent.agent-open { background: var(--teal-s) !important; }
 
-/* 1.99.92-app : textes hors cartes blanches lisibles sur le dégradé (retour
+/* 1.99.93-app : textes hors cartes blanches lisibles sur le dégradé (retour
    Fabien, écran Transmissions). Audit tous écrans : titres de section,
    dates, phrases d'aide et libellés secondaires posés directement sur
    le dégradé. Haut vert foncé = blanc fort contraste + ombre ; zones
@@ -3110,3 +3110,15 @@ html.tab-tournee .app-head .topbar-day .day-nav-btn,
 }
 /* Ordonnances : fond clair propre, aide renforcée. */
 .ordos-hint, .ordos-empty { color: #33524c !important; font-weight: 650; }
+
+/* Planning : mois entier visible au-dessus de la barre du bas.
+   Cases un peu moins hautes selon la hauteur d'écran + marge basse
+   franche : la dernière ligne (dimanche compris) n'est plus couverte. */
+#pane-planning { padding-bottom: calc(96px + var(--safe-b, 0px)) !important; }
+#pane-planning .plan-cell { min-height: clamp(56px, 11dvh, 76px); padding-top: 5px; padding-bottom: 4px; gap: 2px; }
+#pane-planning .plan-grid { gap: 4px; }
+#pane-planning .plan-hint { margin-bottom: 5px; }
+@media (max-height: 700px) {
+  #pane-planning .plan-cell { min-height: clamp(50px, 10dvh, 62px); }
+  #pane-planning .plan-filter { min-height: 36px; }
+}

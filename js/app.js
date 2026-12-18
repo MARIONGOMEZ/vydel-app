@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.106-app";
+  var APP_VER = "1.99.107-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -2037,7 +2037,7 @@
     if (!s.messages) s.messages = [];
     if (!s.presence) s.presence = {};
     if (!s.blocked) s.blocked = {};
-    /* 1.99.106-app : un remplaçant validé après un « Retirer » ne doit plus rester
+    /* 1.99.107-app : un remplaçant validé après un « Retirer » ne doit plus rester
        masqué par l’ancien drapeau bloqué. Un retrait plus récent que la validation reste actif. */
     Object.keys(s.roles || {}).forEach(function (k) {
       var r = s.roles[k];
@@ -5306,7 +5306,7 @@
         e.stopPropagation();
         openTxRapide(p.id);
       });
-      /* 1.99.106-app : patient fait/barré, carte repliée sur une ligne : la bulle
+      /* 1.99.107-app : patient fait/barré, carte repliée sur une ligne : la bulle
          transmission rapide reste sur la ligne, visible et touchable, pour
          enchaîner toutes les transmissions en fin de tournée sans rouvrir
          chaque fiche (demande Marion). Même transmission rapide du patient,
@@ -6836,12 +6836,12 @@
   }
 
   function inviteText(code, link, sc) {
-    var pin = "Puis tape le PIN du cabinet. Le PIN se donne en personne, pas par message.";
+    var steps = "Marche à suivre :\n1. Ouvre Vydel sur ton téléphone. Pas encore l’appli ? Touche le lien ci-dessous.\n2. Touche « J’ai déjà un cabinet » (ou « J’ai reçu une invitation »).\n3. Tape ton prénom déjà membre.\n4. Colle le lien ci-dessous" + (sc ? " ou tape le code" : "") + ".\n5. Tape le PIN du cabinet, donné en personne (jamais par message).\n6. Valide : le cabinet s’ajoute dans ton Vydel.";
     if (link) {
       var vi = link.indexOf("#vi=") !== -1;
-      return "Vydel — invitation\n\nOuvre ton appli Vydel, touche « J’ai déjà un cabinet » (ou « J’ai reçu une invitation »), tape ton prénom déjà membre et colle ce lien" + (sc ? " ou tape ce code" : "") + " :\n" + link + (sc ? "\nCode : " + fmtShortCode(sc) : "") + (vi ? "\nInvitation valable 10 minutes, une seule fois : passé ce délai, elle s’annule toute seule." : "") + "\n\nTu n’as pas encore l’appli ? Touche le lien pour l’ouvrir.\n" + pin + (sc ? "" : "\nInvitation : " + code);
+      return "Vydel — tu es ajoutée comme remplaçante\n\n" + steps + "\n\nLien : " + link + (sc ? "\nCode : " + fmtShortCode(sc) : "") + (vi ? "\n\nInvitation valable 10 minutes, une seule fois : passé ce délai, demande-en une nouvelle." : "");
     }
-    return "Vydel — invitation\n\nOuvre ton appli Vydel, touche « J’ai déjà un cabinet » (ou « J’ai reçu une invitation »), tape ton prénom déjà membre, puis le PIN du cabinet. Le PIN se donne en personne, pas par message.\nAppli : " + inviteAppUrl() + "\nInvitation : " + code;
+    return "Vydel — tu es ajoutée comme remplaçante\n\n" + steps + "\n\nAppli : " + inviteAppUrl() + "\nInvitation : " + code;
   }
 
   var lastInviteCode = "";
@@ -6861,7 +6861,7 @@
         prev.textContent = lastInviteText;
       }
       if ($("invite-actions")) $("invite-actions").hidden = false;
-      ["btn-invite-copy", "btn-invite-share"].forEach(function (id) {
+      ["btn-invite-copy", "btn-invite-share", "btn-invite-whatsapp", "btn-invite-sms", "btn-invite-mail"].forEach(function (id) {
         if ($(id)) $(id).disabled = !inviteLinkReady;
       });
     };
@@ -6915,6 +6915,31 @@
       return;
     }
     copyInviteText();
+  }
+
+  /* Envoi direct facultatif : contact saisi à la main, jamais enregistré ni synchronisé. */
+  function inviteContact() { return String(($("invite-contact") && $("invite-contact").value) || "").trim(); }
+  function invitePhone() {
+    var v = inviteContact().replace(/[\s.()-]/g, "");
+    if (/^0[1-9]\d{8}$/.test(v)) return "33" + v.slice(1);
+    if (/^\+\d{8,15}$/.test(v)) return v.slice(1);
+    if (/^33[1-9]\d{8}$/.test(v)) return v;
+    return "";
+  }
+  function sendInviteDirect(kind) {
+    if (!lastInviteText || !inviteLinkReady) return;
+    var contact = inviteContact(), phone = invitePhone(), url = "";
+    if (kind === "mail") {
+      if (contact && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)) { toast("E-mail invalide, ou laisse le champ vide."); return; }
+      url = "mailto:" + encodeURIComponent(contact) + "?subject=" + encodeURIComponent("Vydel — invitation remplaçante") + "&body=" + encodeURIComponent(lastInviteText);
+    } else {
+      if (contact && !phone) { toast("Numéro invalide, ou laisse le champ vide pour choisir le contact."); return; }
+      url = kind === "whatsapp"
+        ? "https://wa.me/" + phone + "?text=" + encodeURIComponent(lastInviteText)
+        : "sms:" + (phone ? "+" + phone : "") + "?&body=" + encodeURIComponent(lastInviteText);
+    }
+    markInviteSent(lastInviteCode);
+    location.href = url;
   }
 
   /* —— Essai de 14 jours émis par le serveur, fin d’essai et abonnement (1.99.8) ——
@@ -7388,7 +7413,7 @@
     if (!r) return false;
     Object.keys(patch).forEach(function (k) { r[k] = patch[k]; });
     r.t = Date.now(); r.by = (localDisplayName() || "").slice(0, 24);
-    /* 1.99.106-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
+    /* 1.99.107-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
        sinon sa ligne Arrivées et le bouton d’envoi du lien restent masqués. */
     if (r.role === "remp" && r.st === "ok") {
       ensureTx();
@@ -8252,7 +8277,7 @@
      1.99.49 : un remplaçant refusé (« Refuser », st « no ») ne prend plus de place ; l’administrateur peut aussi
      « Libérer la place » d’une invitation utilisée dans l’historique (elle est marquée révoquée, l’accès de personne ne change). */
   var REMP_MAX = 2;
-  /* 1.99.106-app : compter des personnes distinctes, jamais des lignes d’historique.
+  /* 1.99.107-app : compter des personnes distinctes, jamais des lignes d’historique.
      Validation (activeOnly) : seuls les remplaçants réellement actifs comptent, plus les anciennes
      arrivées identifiées sans entrée de rôle. Refusés, en attente, expirés, révoqués, retirés,
      masqués, doublons et invitations utilisées inconnues ne bloquent jamais une validation.
@@ -8295,7 +8320,7 @@
   /* 1.99.49 : invitation utilisée qui prend encore une place et que l’administrateur peut libérer dans l’historique
      (personne inconnue ou pas encore validée ; un remplaçant validé se retire dans « Personnes du cabinet »). */
   function inviteSeatFreeable(inv) {
-    return false; /* 1.99.106-app : l’historique ne prend plus de place, rien à libérer */
+    return false; /* 1.99.107-app : l’historique ne prend plus de place, rien à libérer */
     if (!inv || !inv.code || !inv.usedAt || inv.revokedAt || isLegacyInvite(inv) || inv.role === "assoc") return false;
     var who = String(inv.usedBy || "");
     var rw = who ? roleOf(who) : null;
@@ -8523,6 +8548,9 @@
   if ($("btn-invite")) $("btn-invite").addEventListener("click", function () { createInvite(); });
   if ($("btn-invite-copy")) $("btn-invite-copy").addEventListener("click", copyInviteText);
   if ($("btn-invite-share")) $("btn-invite-share").addEventListener("click", shareInviteText);
+  if ($("btn-invite-whatsapp")) $("btn-invite-whatsapp").addEventListener("click", function () { sendInviteDirect("whatsapp"); });
+  if ($("btn-invite-sms")) $("btn-invite-sms").addEventListener("click", function () { sendInviteDirect("sms"); });
+  if ($("btn-invite-mail")) $("btn-invite-mail").addEventListener("click", function () { sendInviteDirect("mail"); });
   if ($("btn-beta-mint")) $("btn-beta-mint").addEventListener("click", openBetaMintModal);
   if ($("btn-beta-gen")) $("btn-beta-gen").addEventListener("click", function () { generateBetaForDev(); });
   if ($("btn-beta-copy")) $("btn-beta-copy").addEventListener("click", copyBetaText);
@@ -8979,7 +9007,7 @@
     return Object.keys(out).map(function (k) { return out[k]; });
   }
 
-  /* 1.99.106-app : la validation la plus récente gagne sur un ancien retrait ;
+  /* 1.99.107-app : la validation la plus récente gagne sur un ancien retrait ;
      un retrait postérieur à la validation continue de bloquer. */
   function reconcileValidatedBlocked(blocked, roles) {
     Object.keys(roles || {}).forEach(function (k) {
@@ -10410,7 +10438,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.106-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.107-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -10664,7 +10692,7 @@
     if (wasRequired) setTimeout(maybeAskTuto, 500);
   }
 
-  /* 1.99.106-app : ouverture Messages en bas du fil, sur les derniers
+  /* 1.99.107-app : ouverture Messages en bas du fil, sur les derniers
      messages (demande Fabien). La page entière défile aussi
      (#screen-app en min-height, la liste grandit avec le contenu) :
      descendre seulement #msg-list laissait l'ouverture sur le
@@ -15825,7 +15853,7 @@
   }
   if ($("btn-plan-prev")) $("btn-plan-prev").addEventListener("click", function () { shiftPlanMonth(-1); });
   if ($("btn-plan-next")) $("btn-plan-next").addEventListener("click", function () { shiftPlanMonth(1); });
-  /* 1.99.106-app : swipe sur le calendrier du planning, comme le calendrier du
+  /* 1.99.107-app : swipe sur le calendrier du planning, comme le calendrier du
      téléphone. Glisser de droite à gauche = mois suivant (décembre -> janvier),
      de gauche à droite = mois précédent. Seuil net pour ne pas confondre avec
      un tap sur un jour ; le clic qui suit un vrai swipe est neutralisé, donc
@@ -16922,7 +16950,7 @@
       return;
     }
     bar.style.width = "0%";
-    ["btn-invite-copy", "btn-invite-share"].forEach(function (id) { if ($(id)) $(id).disabled = true; });
+    ["btn-invite-copy", "btn-invite-share", "btn-invite-whatsapp", "btn-invite-sms", "btn-invite-mail"].forEach(function (id) { if ($(id)) $(id).disabled = true; });
     if (inv.usedAt) { txt.textContent = "Invitation utilisée"; hint.textContent = "Elle ne peut plus servir."; }
     else if (inv.revokedAt && !inv.reinvAt && !inv.expAt) { txt.textContent = "Invitation annulée"; hint.textContent = "Le lien ne permet plus de rejoindre le cabinet."; }
     else { txt.textContent = "Annulée toute seule : 10 minutes passées"; hint.textContent = "Touchez « Réinviter » dans l’historique des invitations, ci-dessous, pour en envoyer une nouvelle."; }

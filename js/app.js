@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.102-app";
+  var APP_VER = "1.99.103-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -5163,7 +5163,7 @@
         e.stopPropagation();
         openTxRapide(p.id);
       });
-      /* 1.99.102-app : patient fait/barré, carte repliée sur une ligne : la bulle
+      /* 1.99.103-app : patient fait/barré, carte repliée sur une ligne : la bulle
          transmission rapide reste sur la ligne, visible et touchable, pour
          enchaîner toutes les transmissions en fin de tournée sans rouvrir
          chaque fiche (demande Marion). Même transmission rapide du patient,
@@ -7250,8 +7250,8 @@
     return true;
   }
   function validateRemp(name) {
-    if (rempSeatsUsed(name) >= REMP_MAX) {
-      toast("Limite atteinte : 2 remplaçants au plus par cabinet. Retirez un remplaçant, annulez une invitation ou libérez une place dans l’historique des invitations, ou passez cette personne associée.");
+    if (rempSeatsUsed(name, true) >= REMP_MAX) {
+      toast("Limite atteinte : 2 remplaçants actifs au plus par cabinet.");
       return;
     }
     if (setRole(name, { role: "remp", st: "ok" })) toast(name + " validé(e) comme remplaçant(e).");
@@ -7267,7 +7267,7 @@
   function toRemp(name) {
     var r = roleOf(name);
     if (r && (Number(r.paidUntil) || 0) > Date.now()) { toast("Abonnement d’associé en cours : il se résilie d’abord sur vydel.fr/resilier.html."); return; }
-    if (rempSeatsUsed(name) >= REMP_MAX) { toast("Limite atteinte : 2 remplaçants au plus par cabinet."); return; }
+    if (rempSeatsUsed(name, true) >= REMP_MAX) { toast("Limite atteinte : 2 remplaçants actifs au plus par cabinet."); return; }
     if (setRole(name, { role: "remp", st: "ok" })) toast(name + " passe remplaçant(e).");
   }
   function renderRoleList() {
@@ -7973,7 +7973,7 @@
     /* 1.99.8 : 2 remplaçants au plus par cabinet (invitations en attente + remplaçants qui ont rejoint et ne sont pas retirés) */
     var invRole = $("invite-role") && $("invite-role").value === "assoc" ? "assoc" : "remp";
     if (invRole === "remp" && rempSeatsUsed() >= REMP_MAX) {
-      var em = "Limite atteinte : 2 remplaçants au plus par cabinet. Pour en inviter un autre, annulez une invitation en attente, retirez un remplaçant dans « Personnes du cabinet » ou libérez une place dans l’historique des invitations.";
+      var em = "Limite atteinte : 2 remplaçants actifs ou invitations en attente au plus par cabinet. Pour en inviter un autre, annulez une invitation en attente ou retirez un remplaçant actif dans « Personnes du cabinet ».";
       if ($("invite-error")) { $("invite-error").hidden = false; $("invite-error").textContent = em; }
       toast(em);
       return;
@@ -8089,33 +8089,50 @@
      1.99.49 : un remplaçant refusé (« Refuser », st « no ») ne prend plus de place ; l’administrateur peut aussi
      « Libérer la place » d’une invitation utilisée dans l’historique (elle est marquée révoquée, l’accès de personne ne change). */
   var REMP_MAX = 2;
-  function rempSeatsUsed(exceptName) {
+  /* 1.99.103-app : compter des personnes distinctes, jamais des lignes d’historique.
+     Validation (activeOnly) : seuls les remplaçants réellement actifs comptent, plus les anciennes
+     arrivées identifiées sans entrée de rôle. Refusés, en attente, expirés, révoqués, retirés,
+     masqués, doublons et invitations utilisées inconnues ne bloquent jamais une validation.
+     Invitation : actifs + arrivées en attente + invitations encore valables, dédupliqués. */
+  function rempSeatsUsed(exceptName, activeOnly) {
     ensureTx();
-    var n = 0, countedR = {}, ex = exceptName ? foldName(exceptName) : "";
-    (state.invites || []).forEach(function (inv) {
-      if (!inv || !inv.code || isLegacyInvite(inv) || inv.revokedAt) return;
-      if (inv.role === "assoc") return;
-      var rw = inv.usedBy ? roleOf(inv.usedBy) : null;
-      if (rw && rw.role === "assoc") return;
-      if (rw && rw.role === "remp" && rw.st === "no") return; /* 1.99.49 : remplaçant refusé, place libre */
-      if (ex && inv.usedBy && foldName(inv.usedBy) === ex) return;
-      if (!inv.usedAt) { if (isInviteExpired(inv)) return; n++; return; }
-      var who = String(inv.usedBy || "");
-      if (who && (isBlockedName(who) || rosterRole(who) === "admin")) return;
-      if (who) countedR[foldName(who)] = 1;
-      n++;
-    });
-    /* 1.99.12 : remplaçants validés par l’administrateur (arrivés avec le PIN, sans invitation) */
+    var counted = {}, ex = exceptName ? foldName(exceptName) : "";
+    function add(name) {
+      var k = foldName(name || "");
+      if (!k || k === ex || counted[k] || isBlockedName(name) || rosterRole(name) === "admin") return;
+      counted[k] = 1;
+    }
     Object.keys(state.roles || {}).forEach(function (k) {
       var r = state.roles[k];
-      if (!r || r.role !== "remp" || r.st !== "ok" || countedR[k] || k === ex || isBlockedName(r.name)) return;
-      n++;
+      if (!r || !r.name || r.role !== "remp") return;
+      if (r.st === "ok" || (!activeOnly && r.st === "wait")) add(r.name);
     });
-    return n;
+    (state.invites || []).forEach(function (inv) {
+      if (!inv || !inv.code || inv.hidAt || inv.revokedAt || isLegacyInvite(inv) || inv.role === "assoc") return;
+      if (inv.usedAt) {
+        var who = String(inv.usedBy || "");
+        if (!who) return; /* historique inconnu : aucune personne active identifiable */
+        var rw = roleOf(who);
+        if (rw) return; /* le rôle fait foi : actif/en attente déjà compté, refusé/associé libre */
+        add(who); /* ancienne arrivée identifiée sans entrée de rôle */
+        return;
+      }
+      if (activeOnly || isInviteExpired(inv)) return;
+      var label = String(inv.label || "").trim();
+      if (label) {
+        var rl = roleOf(label);
+        if (rl && (rl.role === "assoc" || rl.st === "no")) return;
+        add(label);
+      } else {
+        counted["invite:" + String(inv.code).toUpperCase()] = 1;
+      }
+    });
+    return Object.keys(counted).length;
   }
   /* 1.99.49 : invitation utilisée qui prend encore une place et que l’administrateur peut libérer dans l’historique
      (personne inconnue ou pas encore validée ; un remplaçant validé se retire dans « Personnes du cabinet »). */
   function inviteSeatFreeable(inv) {
+    return false; /* 1.99.103-app : l’historique ne prend plus de place, rien à libérer */
     if (!inv || !inv.code || !inv.usedAt || inv.revokedAt || isLegacyInvite(inv) || inv.role === "assoc") return false;
     var who = String(inv.usedBy || "");
     var rw = who ? roleOf(who) : null;
@@ -10216,7 +10233,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.102-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.103-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -10470,7 +10487,7 @@
     if (wasRequired) setTimeout(maybeAskTuto, 500);
   }
 
-  /* 1.99.102-app : ouverture Messages en bas du fil, sur les derniers
+  /* 1.99.103-app : ouverture Messages en bas du fil, sur les derniers
      messages (demande Fabien). La page entière défile aussi
      (#screen-app en min-height, la liste grandit avec le contenu) :
      descendre seulement #msg-list laissait l'ouverture sur le
@@ -15621,7 +15638,7 @@
   }
   if ($("btn-plan-prev")) $("btn-plan-prev").addEventListener("click", function () { shiftPlanMonth(-1); });
   if ($("btn-plan-next")) $("btn-plan-next").addEventListener("click", function () { shiftPlanMonth(1); });
-  /* 1.99.102-app : swipe sur le calendrier du planning, comme le calendrier du
+  /* 1.99.103-app : swipe sur le calendrier du planning, comme le calendrier du
      téléphone. Glisser de droite à gauche = mois suivant (décembre -> janvier),
      de gauche à droite = mois précédent. Seuil net pour ne pas confondre avec
      un tap sur un jour ; le clic qui suit un vrai swipe est neutralisé, donc

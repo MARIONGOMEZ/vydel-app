@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.120-app";
+  var APP_VER = "1.99.121-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -1248,13 +1248,13 @@
       if (!env.ct) return;
       if (onEnv) onEnv(env);
       if (unlocked && key) {
+        clearTimeout(mainSettleTimer); mainSettleTimer = null;
         mainEnvPending++;
-        Promise.resolve(applyRemoteEnv(env, true)).catch(function () {}).then(function () {
+        Promise.resolve(applyRemoteEnv(env, true)).catch(function (eA) { syncLog("remote-apply-failed", eA && eA.message); }).then(function () {
           mainEnvPending = Math.max(0, mainEnvPending - 1);
-          if (!mainEnvPending && !mainSynced) armMainSyncTimeout();
         });
       }
-    } catch (e) {}
+    } catch (e) { syncLog("share-payload-failed", e && e.message); }
   }
 
   function startMqtt(id, onEnv) {
@@ -1269,9 +1269,7 @@
     if (mqttHandle && mqttTopicId === handleId) return;
     stopMqtt();
     mqttTopicId = handleId;
-    mainSynced = false;
-    mainEnvPending = 0;
-    armMainSyncTimeout();
+    resetMainGate("start");
     var topic = "tournee/" + id;
     var oldTopic = bridgeId ? "tournee/" + bridgeId : "";
     var legacyTopic = legacyId ? "tournee/" + legacyId : "";
@@ -1309,7 +1307,7 @@
         /* 1.99.119 : réarmer le gate à CHAQUE reconnexion, pas seulement à startMqtt :
            sinon la présence/flush republie l'état local périmé par-dessus le retained
            (patients ajoutés pendant la coupure effacés, planning/messages déjà locaux intacts). */
-        mainSynced = false; mainEnvPending = 0; armMainSyncTimeout();
+        resetMainGate("relay-connect");
         try {
           c.subscribe(topic);
           c.subscribe(topic + "/voix/+");
@@ -1318,7 +1316,7 @@
         } catch (eS) {}
         onLive();
       });
-      c.on("ready", function () { if (!mainEnvPending) markMainSynced(); });
+      c.on("ready", function () { if (!mainEnvPending) noteRelayProof("relay-ready"); else syncLog("gate-ready-wait-merge", ""); });
       c.on("message", function (t, payload) { route(t, payload, eatFirst); });
       c.on("error", function () {});
       c.on("close", function () { mqttLive = anyLive(); refreshSyncUi(); });
@@ -1327,9 +1325,9 @@
     }
     function attachLegacy(c) {
       c.on("connect", function () {
-        mainSynced = false; mainEnvPending = 0; armMainSyncTimeout();
+        resetMainGate("legacy-connect");
         try {
-          c.subscribe(legacyTopic);
+          c.subscribe(legacyTopic, function (err) { if (!err && !mainEnvPending) noteRelayProof("legacy-suback"); });
           c.subscribe(legacyTopic + "/voix/+");
           if (!secu) { c.subscribe(legacyTopic + "/rec"); c.subscribe(legacyTopic + "/ph"); }
         } catch (eS) {}
@@ -1570,42 +1568,159 @@
   var mainVoiceSeen = {};
   var legacySeq = 0;
   var movedShown = false;
-  var mainSynced = false; /* état du nouveau sujet reçu depuis la connexion (avant tout envoi « pont ») */
+  var mainSynced = false; /* preuve reçue sur CETTE connexion : retained fusionné ou preuve relais explicite */
+  var mainProof = "";
+  var mainConnGen = 0;
   var mainEnvPending = 0;
   var mainSyncTimer = null;
   var mainGateTimer = null;
-  var lastRemotePatients = null; /* id -> patient vivant vu dans le dernier état distant fusionné */
-  function noteRemotePatients(remote) {
-    var m = {};
-    ((remote && remote.patients) || []).forEach(function (p) {
+  var mainSettleTimer = null;
+  var mainRecoverGen = -1;
+  var lastRemotePatients = null; /* id -> patient vivant vu (fusionné ou local), garde anti-régression */
+  var LS_PATIENTS_GUARD = cabLs("tournee.patientsGuard");
+  var LS_SYNC_LOG = cabLs("tournee.syncLog");
+  var guardSig = "";
+  var guardLoadedFor = "";
+  function syncLog(event, detail) {
+    try {
+      var line = { t: Date.now(), v: APP_VER, e: String(event || "").slice(0, 48), d: String(detail || "").slice(0, 120), gen: mainConnGen, proof: mainProof || "" };
+      if (window.console && console.warn) console.warn("[Vydel sync]", line.e, line.d);
+      var arr = [];
+      try { arr = JSON.parse(localStorage.getItem(LS_SYNC_LOG) || "[]"); } catch (eL) { arr = []; }
+      if (!Array.isArray(arr)) arr = [];
+      arr.push(line);
+      localStorage.setItem(LS_SYNC_LOG, JSON.stringify(arr.slice(-30)));
+    } catch (e) {}
+  }
+  function guardUnion(patients, deleted) {
+    if (!lastRemotePatients) lastRemotePatients = {};
+    (patients || []).forEach(function (p) {
       if (!p || !p.id) return;
-      if (remote.deleted && remote.deleted[p.id] && remote.deleted[p.id] >= (p.updatedAt || 0)) return;
-      try { m[p.id] = JSON.parse(JSON.stringify(p)); } catch (e) {}
+      if (deleted && deleted[p.id] && deleted[p.id] >= (p.updatedAt || 0)) { delete lastRemotePatients[p.id]; return; }
+      var prev = lastRemotePatients[p.id];
+      if (!prev || (p.updatedAt || 0) >= (prev.updatedAt || 0)) {
+        try { lastRemotePatients[p.id] = JSON.parse(JSON.stringify(p)); } catch (e) {}
+      }
     });
-    lastRemotePatients = m;
+    Object.keys(deleted || {}).forEach(function (id) {
+      var p = lastRemotePatients[id];
+      if (p && deleted[id] >= (p.updatedAt || 0)) delete lastRemotePatients[id];
+    });
+  }
+  function persistPatientsGuard() {
+    try {
+      if (!key || !meta || !lastRemotePatients) return;
+      var list = Object.keys(lastRemotePatients).map(function (id) { return lastRemotePatients[id]; });
+      var sig = list.map(function (p) { return p.id + ":" + (p.updatedAt || 0); }).sort().join(",");
+      if (sig === guardSig) return;
+      guardSig = sig;
+      sealState({ patients: list, at: Date.now() }).then(function (env) {
+        try { localStorage.setItem(LS_PATIENTS_GUARD, JSON.stringify({ v: 1, env: env })); }
+        catch (eQ) { syncLog("guard-save-failed", eQ && eQ.name); }
+      }).catch(function (eS) { guardSig = ""; syncLog("guard-seal-failed", eS && eS.message); });
+    } catch (e) { syncLog("guard-save-failed", e && e.message); }
+  }
+  function noteRemotePatients(remote) {
+    guardUnion((remote && remote.patients) || [], (remote && remote.deleted) || {});
+    persistPatientsGuard();
+  }
+  function noteLocalPatients() {
+    if (!state || !Array.isArray(state.patients)) return;
+    guardUnion(state.patients, state.deleted || {});
+    persistPatientsGuard();
+  }
+  async function loadPatientsGuard() {
+    var topic = (meta && meta.blobId) || "";
+    if (!key || !topic || guardLoadedFor === topic) return 0;
+    guardLoadedFor = topic;
+    try {
+      var raw = JSON.parse(localStorage.getItem(LS_PATIENTS_GUARD) || "null");
+      if (!raw || !raw.env || !raw.env.ct) return 0;
+      var data = await decryptEnvelope(raw.env, secu ? secu.ck : key);
+      if (!data || !Array.isArray(data.patients)) { syncLog("guard-load-invalid", ""); return 0; }
+      guardUnion(data.patients, (state && state.deleted) || {});
+      var n = restoreRemotePatients();
+      if (n) { syncLog("guard-restored", String(n)); try { render(); } catch (eR) {} }
+      return n;
+    } catch (e) { syncLog("guard-load-failed", e && e.message); return 0; }
   }
   function restoreRemotePatients() {
     if (!lastRemotePatients || !state || !Array.isArray(state.patients)) return 0;
-    var have = {};
-    state.patients.forEach(function (p) { if (p && p.id) have[p.id] = true; });
+    var byId = {};
+    state.patients.forEach(function (p, i) { if (p && p.id) byId[p.id] = i; });
     var n = 0;
     Object.keys(lastRemotePatients).forEach(function (id) {
-      if (have[id]) return;
-      if (state.deleted && state.deleted[id]) return; /* suppression locale assumée (tombstone) */
-      state.patients.push(JSON.parse(JSON.stringify(lastRemotePatients[id])));
-      n++;
+      if (state.deleted && state.deleted[id] && state.deleted[id] >= (lastRemotePatients[id].updatedAt || 0)) return;
+      if (byId[id] == null) {
+        state.patients.push(JSON.parse(JSON.stringify(lastRemotePatients[id])));
+        n++;
+      } else if ((lastRemotePatients[id].updatedAt || 0) > (state.patients[byId[id]].updatedAt || 0)) {
+        state.patients[byId[id]] = JSON.parse(JSON.stringify(lastRemotePatients[id]));
+        n++;
+      }
     });
     return n;
   }
-  function markMainSynced() {
-    if (mainSynced) return;
-    mainSynced = true;
+  function resetMainGate(reason) {
+    mainConnGen++;
+    mainSynced = false;
+    mainProof = "";
+    mainEnvPending = 0;
+    clearTimeout(mainSettleTimer); mainSettleTimer = null;
     clearTimeout(mainSyncTimer); mainSyncTimer = null;
-    if (shareDirty && unlocked && key && meta) scheduleMqttFlush();
+    armMainSyncDiagnostic();
+    syncLog("gate-reset", reason || "");
   }
-  function armMainSyncTimeout() {
+  function markMainSynced(proof) {
+    if (!proof) { syncLog("gate-proof-refused", "sans preuve"); return false; }
+    if (mainSynced) return true;
+    mainSynced = true;
+    mainProof = String(proof);
+    clearTimeout(mainSyncTimer); mainSyncTimer = null;
+    clearTimeout(mainSettleTimer); mainSettleTimer = null;
+    syncLog("gate-open", mainProof);
+    if (shareDirty && unlocked && key && meta) scheduleMqttFlush();
+    return true;
+  }
+  /* Preuve relais : « ready » (relais) ou suback (legacy) ne suffit pas seul.
+     On laisse une fenêtre d'apaisement : tout retained qui arrive l'annule et
+     devra être fusionné ; sans retained pendant cette fenêtre, le relais a
+     prouvé un retained vide pour cette connexion. Jamais de timeout seul. */
+  function noteRelayProof(kind) {
+    if (mainSynced) return;
+    var gen = mainConnGen;
+    clearTimeout(mainSettleTimer);
+    mainSettleTimer = setTimeout(function () {
+      mainSettleTimer = null;
+      if (gen !== mainConnGen || mainSynced) return;
+      if (mainEnvPending) { syncLog("gate-proof-wait-merge", kind); return; }
+      markMainSynced(kind + "-empty");
+    }, 1500);
+  }
+  function armMainSyncDiagnostic() {
     clearTimeout(mainSyncTimer);
-    mainSyncTimer = setTimeout(function () { if (!mainEnvPending) markMainSynced(); }, 10000);
+    var gen = mainConnGen;
+    mainSyncTimer = setTimeout(function () {
+      mainSyncTimer = null;
+      if (gen !== mainConnGen || mainSynced) return;
+      /* Diagnostic seulement : le timeout n'ouvre JAMAIS le gate. */
+      syncLog("gate-timeout-no-proof", "pending=" + mainEnvPending);
+      recoverMainGate(gen);
+    }, 10000);
+  }
+  function armMainSyncTimeout() { armMainSyncDiagnostic(); }
+  async function recoverMainGate(gen) {
+    if (mainSynced || gen !== mainConnGen || mainRecoverGen === gen) return;
+    mainRecoverGen = gen;
+    try {
+      if (secu && secu.topic && secu.ckRaw && typeof peekAllRelays === "function") {
+        var got = await peekAllRelays(secu.topic, 12000, secu.ckRaw);
+        if (got && got.env) { await applyRemoteEnv(got.env, true); if (!mainSynced) syncLog("gate-recover-merge-failed", ""); return; }
+      }
+    } catch (e) {
+      if (e && e.code === "empty" && gen === mainConnGen && !mainEnvPending) { markMainSynced("relay-peek-empty"); return; }
+      syncLog("gate-recover-failed", (e && (e.code || e.message)) || "");
+    }
   }
 
   function loadMeta2() {
@@ -2088,7 +2203,7 @@
   }
 
 
-  /* 1.99.120-app : réparation accès remplaçant, parcours réel Marion/Laetitia.
+  /* 1.99.121-app : réparation accès remplaçant, parcours réel Marion/Laetitia.
      L’ancienne beta perdait roles à la fusion et mergeBlocked effaçait en plus
      Marion/Cédric (administrateurs codés en dur de leur propre cabinet) : la
      preuve blocked.on=false de la validation disparaissait aussi. Il ne reste
@@ -2171,6 +2286,7 @@
     if (!mainSynced) return false;
     var closeAt = secuCloseAt();
     if (closeAt && Date.now() >= closeAt) { checkSecuClose(); return false; }
+    restoreRemotePatients(); noteLocalPatients();
     var copy = JSON.parse(JSON.stringify(state));
     copy.secuPtr = secuPtrOf();
     var env = await encryptState(copy, secu.old.key, unb64(secu.old.salt));
@@ -2387,7 +2503,7 @@
       secuAck();
       stopMqtt();
       startMqtt(meta.blobId);
-      markMainSynced();
+      markMainSynced("new-topic");
       await persist(true);
       toast("Cabinet sécurisé. Les autres téléphones suivent tout seuls.");
       renderSecuModal();
@@ -2706,6 +2822,7 @@
      le trouve même si son réseau n’atteint pas le même relais que ce téléphone. */
   function fanoutRetained() {
     if (!mainSynced) return Promise.resolve(0); /* jamais d'état périmé en retained, même par la copie d'invitation */
+    restoreRemotePatients(); noteLocalPatients();
     if (!secu || !RELAIS_URL || !secu.ckRaw) return Promise.resolve(0);
     return sealState(state).then(function (env) {
       var text = JSON.stringify(env), full = "tournee/" + secu.topic;
@@ -4134,6 +4251,7 @@
     showInstallBanner();
     showShareBanner();
     startPolling();
+    loadPatientsGuard().catch(function () {});
     if (meta && meta.blobId) startMqtt(meta.blobId);
     syncWatchToIdb();
     if ("serviceWorker" in navigator) {
@@ -5461,7 +5579,7 @@
         e.stopPropagation();
         openTxRapide(p.id);
       });
-      /* 1.99.120-app : patient fait/barré, carte repliée sur une ligne : la bulle
+      /* 1.99.121-app : patient fait/barré, carte repliée sur une ligne : la bulle
          transmission rapide reste sur la ligne, visible et touchable, pour
          enchaîner toutes les transmissions en fin de tournée sans rouvrir
          chaque fiche (demande Marion). Même transmission rapide du patient,
@@ -6906,7 +7024,7 @@
     renderPatientPhotos();
     clearPatientDraft();
     render();
-    persist(false);
+    persist(true); /* ajout/édition patient : envoi immédiat, jamais debounce */
     syncWatchToIdb();
     if (pid) queueGeocode(pid);
   });
@@ -7572,7 +7690,7 @@
     if (!r) return false;
     Object.keys(patch).forEach(function (k) { r[k] = patch[k]; });
     r.t = Date.now(); r.by = (localDisplayName() || "").slice(0, 24);
-    /* 1.99.120-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
+    /* 1.99.121-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
        sinon sa ligne Arrivées et le bouton d’envoi du lien restent masqués. */
     if (r.role === "remp" && r.st === "ok") {
       ensureTx();
@@ -8513,7 +8631,7 @@ async function createInvite() {
      1.99.49 : un remplaçant refusé (« Refuser », st « no ») ne prend plus de place ; l’administrateur peut aussi
      « Libérer la place » d’une invitation utilisée dans l’historique (elle est marquée révoquée, l’accès de personne ne change). */
   var REMP_MAX = 2;
-  /* 1.99.120-app : compter des personnes distinctes, jamais des lignes d’historique.
+  /* 1.99.121-app : compter des personnes distinctes, jamais des lignes d’historique.
      Validation (activeOnly) : seuls les remplaçants réellement actifs comptent, plus les anciennes
      arrivées identifiées sans entrée de rôle. Refusés, en attente, expirés, révoqués, retirés,
      masqués, doublons et invitations utilisées inconnues ne bloquent jamais une validation.
@@ -8556,7 +8674,7 @@ async function createInvite() {
   /* 1.99.49 : invitation utilisée qui prend encore une place et que l’administrateur peut libérer dans l’historique
      (personne inconnue ou pas encore validée ; un remplaçant validé se retire dans « Personnes du cabinet »). */
   function inviteSeatFreeable(inv) {
-    return false; /* 1.99.120-app : l’historique ne prend plus de place, rien à libérer */
+    return false; /* 1.99.121-app : l’historique ne prend plus de place, rien à libérer */
     if (!inv || !inv.code || !inv.usedAt || inv.revokedAt || isLegacyInvite(inv) || inv.role === "assoc") return false;
     var who = String(inv.usedBy || "");
     var rw = who ? roleOf(who) : null;
@@ -9244,7 +9362,7 @@ async function createInvite() {
     return Object.keys(out).map(function (k) { return out[k]; });
   }
 
-  /* 1.99.120-app : la validation la plus récente gagne sur un ancien retrait ;
+  /* 1.99.121-app : la validation la plus récente gagne sur un ancien retrait ;
      un retrait postérieur à la validation continue de bloquer. */
   function reconcileValidatedBlocked(blocked, roles) {
     Object.keys(roles || {}).forEach(function (k) {
@@ -9891,6 +10009,7 @@ async function createInvite() {
   async function persist(immediate) {
     if (!key || !meta) return;
     restoreRemotePatients();
+    noteLocalPatients();
     if (!persistQuiet && unlocked && meta.blobId) {
       var sg0 = outboxSigOf(state);
       if (sg0 !== outboxSig) { outboxSig = sg0; outboxAdd(); }
@@ -9927,17 +10046,14 @@ async function createInvite() {
       /* Ne jamais écraser le retained du cabinet avec un état local périmé
          avant d'avoir fusionné l'état retenu reçu à la connexion. */
       shareDirty = true;
-      if (!mainGateTimer) mainGateTimer = setTimeout(function () {
-        mainGateTimer = null;
-        if (unlocked && key && meta && shareDirty) persist(true);
-      }, 1000);
+      if (mainGateTimer !== mainConnGen) { mainGateTimer = mainConnGen; syncLog("publish-blocked-gate", "auto"); }
       return false;
     }
     if (mqttHandle) {
       var sentSeq = outboxGet().seq || 0;
       var hasAck = !!mqttHandle.acks;
       if (mqttHandle.publish(JSON.stringify(env), true, function (err) {
-        if (err) { shareDirty = true; outboxRetry(); return; }
+        if (err) { shareDirty = true; syncLog("publish-ack-failed", err && err.message); outboxRetry(); return; }
         outboxAck(sentSeq);
       })) {
         shareDirty = false;
@@ -9976,8 +10092,8 @@ async function createInvite() {
 
   async function applyRemoteEnv(env, notify) {
     if (!unlocked || !key || !env || !env.ct) return;
-    if (secu && isOwnCt(env.ct) && !mainSynced) {
-      markMainSynced();
+    if (isOwnCt(env.ct) && !mainSynced) {
+      markMainSynced("own-retained");
       if (!checkSecuClose() && secu.old && !secu.closed) bridgePublish().catch(function () {});
       return;
     }
@@ -9985,7 +10101,7 @@ async function createInvite() {
     if (isOwnCt(env.ct)) return;
     if (secu) {
       var r2;
-      try { r2 = await decryptEnvelope(env, secu.ck); } catch (e2) { return; }
+      try { r2 = await decryptEnvelope(env, secu.ck); } catch (e2) { syncLog("remote-decrypt-failed", e2 && e2.message); return; }
       if (!r2 || typeof r2 !== "object") return;
       if (r2.secuPtr && r2.secuPtr.t && r2.secuPtr.t !== secu.topic) {
         await resolveConflict(r2.secuPtr, r2);
@@ -9994,7 +10110,7 @@ async function createInvite() {
       delete r2.secuPtr;
       await mergeRemote(r2, notify);
       if (!mainSynced) {
-        markMainSynced();
+        markMainSynced("retained-merged");
         if (!checkSecuClose() && secu && secu.old && !secu.closed) bridgePublish().catch(function () {});
       }
       return;
@@ -10026,8 +10142,8 @@ async function createInvite() {
         return;
       }
       await mergeRemote(remote, notify);
-      markMainSynced();
-    } catch (e) {}
+      markMainSynced("retained-merged");
+    } catch (e) { syncLog("remote-apply-failed", e && e.message); }
   }
 
   async function mergeRemote(remote, notify) {
@@ -10099,7 +10215,7 @@ async function createInvite() {
       if (secu) checkSecuClose();
       if (hadExtra) persist(true); /* republication immédiate : ne pas perdre l'union si l'appli se ferme */
       phAfterMerge();
-    } catch (e) {}
+    } catch (e) { syncLog("merge-remote-failed", e && e.message); }
   }
 
   async function pullRemote(notify) {
@@ -10708,7 +10824,7 @@ async function createInvite() {
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.120-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.121-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -10963,7 +11079,7 @@ async function createInvite() {
     if (wasRequired) setTimeout(maybeAskTuto, 500);
   }
 
-  /* 1.99.120-app : ouverture Messages en bas du fil, sur les derniers
+  /* 1.99.121-app : ouverture Messages en bas du fil, sur les derniers
      messages (demande Fabien). La page entière défile aussi
      (#screen-app en min-height, la liste grandit avec le contenu) :
      descendre seulement #msg-list laissait l'ouverture sur le
@@ -16155,7 +16271,7 @@ async function createInvite() {
   }
   if ($("btn-plan-prev")) $("btn-plan-prev").addEventListener("click", function () { shiftPlanMonth(-1); });
   if ($("btn-plan-next")) $("btn-plan-next").addEventListener("click", function () { shiftPlanMonth(1); });
-  /* 1.99.120-app : swipe sur le calendrier du planning, comme le calendrier du
+  /* 1.99.121-app : swipe sur le calendrier du planning, comme le calendrier du
      téléphone. Glisser de droite à gauche = mois suivant (décembre -> janvier),
      de gauche à droite = mois précédent. Seuil net pour ne pas confondre avec
      un tap sur un jour ; le clic qui suit un vrai swipe est neutralisé, donc
@@ -16511,7 +16627,7 @@ async function createInvite() {
     var p = makePatientFromRow(row, Date.now());
     state.patients.push(p);
     render();
-    persist(false);
+    persist(true);
     syncWatchToIdb();
     queueGeocode(p.id);
     onb.aCount++;
@@ -17060,7 +17176,7 @@ async function createInvite() {
     state.imports.push({ id: impId, at: now, by: localDisplayName() || "", src: onb.source || "", ids: ids, prev: prev, undone: 0 });
     state.imports = mergeImports(state.imports, []);
     render();
-    persist(false);
+    persist(true);
     syncWatchToIdb();
     /* Placement sur la carte après l’enregistrement, comme pour « + Patient ». */
     ids.concat(repl).forEach(function (id) { queueGeocode(id); });

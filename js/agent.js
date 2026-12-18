@@ -89,7 +89,8 @@
       ".agent-panel[hidden]{display:none!important}" +
       ".agent-dicter-wrap{display:inline-flex!important;flex-wrap:wrap;align-items:center;gap:8px}" +
       ".agent-dicter{background:#fff;border:2px solid #2c7a73;color:#1f5c56;border-radius:16px;min-height:48px;padding:10px 14px;font-weight:800;cursor:pointer}" +
-      ".agent-dicter.agent-listening{background:#fdecec;border-color:#a33b3b;color:#a33b3b}";
+      ".agent-dicter.agent-listening{background:#fdecec;border-color:#a33b3b;color:#a33b3b}" +
+      ".agent-sav{margin-top:14px;border-top:1px solid #d7e8e2;padding-top:12px}.agent-sav h3{margin:0 0 6px;font-size:16px;color:#14524b}.agent-sav p{font-size:13px;line-height:1.45;color:#33524b}.agent-sav-types{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.agent-sav-type{border:2px solid #2c7a73;background:#fff;color:#14524b;border-radius:999px;padding:9px 12px;font:inherit;font-weight:800;cursor:pointer;min-height:44px}.agent-sav-type[aria-pressed=true]{background:#14524b;color:#fff}.agent-sav label{display:block;font-size:13px;font-weight:800;color:#14524b;margin:10px 0 5px}.agent-sav textarea,.agent-sav input{width:100%;box-sizing:border-box;border:1.5px solid #9fc8bd;border-radius:14px;padding:11px;font:inherit;font-size:15px;background:#fff;color:#17352b}.agent-sav-warn{background:#fff4e5;border:1px solid #e5b26a;border-radius:14px;padding:10px}.agent-sav-send{display:block;text-align:center;background:#14524b;color:#fff;text-decoration:none;border-radius:16px;padding:14px;font-weight:900;margin-top:12px;min-height:24px}.agent-sav-status{font-weight:700}.agent-sav-dicter{margin-top:8px}";
     (document.head || document.documentElement).appendChild(st);
   }
   injectCss();
@@ -110,6 +111,16 @@
     '<button type="button" class="agent-x" aria-label="Fermer l\'aide">×</button></div>' +
     '<div class="agent-qs"></div>' +
     '<div class="agent-answer" aria-live="polite" hidden></div>' +
+    '<section class="agent-sav" aria-label="Problème SAV"><h3>🛠️ Problème / SAV</h3>' +
+    '<p>Un bug, une question, l\'abonnement ou une suggestion ? Décrivez-le ici : le bouton ouvre votre application e-mail avec un message pré-rempli vers contact@vydel.fr. Vous relisez, puis vous envoyez depuis votre e-mail.</p>' +
+    '<p class="agent-sav-warn"><strong>N\'écrivez aucun nom de patient, aucune adresse, aucun soin.</strong> Ce n\'est pas un service d\'urgence médicale.</p>' +
+    '<div class="agent-sav-types" role="group" aria-label="Type de demande"></div>' +
+    '<label for="agent-sav-text">Décrivez le problème</label><textarea id="agent-sav-text" rows="4" maxlength="2000" placeholder="Exemple : le planning ne s\'ouvre pas sur mon téléphone…"></textarea>' +
+    '<button type="button" class="agent-dicter agent-sav-dicter" id="btn-dicter-sav">🎤 Dicter le problème</button><span class="agent-dicter-status hint" id="agent-sav-dicter-status" role="status" hidden></span>' +
+    '<label for="agent-sav-email">Votre e-mail pour la réponse</label><input id="agent-sav-email" type="email" autocomplete="email" placeholder="vous@exemple.fr">' +
+    '<a class="agent-sav-send" id="agent-sav-send" href="mailto:contact@vydel.fr">Ouvrir mon e-mail pré-rempli</a>' +
+    '<p class="agent-sav-status" id="agent-sav-status" role="status"></p>' +
+    '<p>Version et type d\'appareil sont ajoutés automatiquement pour aider le diagnostic, sans patient, sans code du cabinet et sans code PIN. Vydel ne peut pas confirmer la réception tant que l\'e-mail n\'est pas envoyé depuis votre application e-mail.</p></section>' +
     '<p class="agent-safe">Aucune donnée patient ne sort du téléphone au niveau 1.</p></div>');
 
   var qs = panel.querySelector(".agent-qs");
@@ -146,6 +157,67 @@
     qs.appendChild(b);
   });
 
+
+  /* --- Problème / SAV (option A : e-mail pré-rempli) --- */
+  var savTypes = ["Bug", "Question", "Abonnement", "Suggestion"];
+  var savType = "Bug";
+  var savTypesBox = panel.querySelector(".agent-sav-types");
+  var savText = panel.querySelector("#agent-sav-text");
+  var savEmail = panel.querySelector("#agent-sav-email");
+  var savSend = panel.querySelector("#agent-sav-send");
+  var savStatus = panel.querySelector("#agent-sav-status");
+  function savVersion() {
+    var m = document.querySelector('meta[name="tournee-version"]');
+    return m ? m.getAttribute("content") : "version inconnue";
+  }
+  function savUpdate() {
+    var subject = "[Vydel SAV] " + savType + " — " + savVersion();
+    var body = "Type de demande : " + savType + "\n\n" +
+      "Description :\n" + savText.value.trim() + "\n\n" +
+      "E-mail de réponse : " + savEmail.value.trim() + "\n\n" +
+      "Infos techniques (sans patient) :\n" +
+      "- Version Vydel : " + savVersion() + "\n" +
+      "- Appareil / navigateur : " + (navigator.userAgent || "inconnu") + "\n" +
+      "- Langue : " + (navigator.language || "inconnue") + "\n" +
+      "- Écran : " + window.screen.width + "×" + window.screen.height + "\n";
+    savSend.href = "mailto:contact@vydel.fr?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
+  }
+  savTypes.forEach(function (name) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "agent-sav-type"; b.textContent = name;
+    b.setAttribute("aria-pressed", name === savType ? "true" : "false");
+    b.addEventListener("click", function () {
+      savType = name;
+      savTypesBox.querySelectorAll(".agent-sav-type").forEach(function (x) {
+        x.setAttribute("aria-pressed", x.textContent === name ? "true" : "false");
+      });
+      savUpdate();
+    });
+    savTypesBox.appendChild(b);
+  });
+  savText.addEventListener("input", savUpdate);
+  savEmail.addEventListener("input", savUpdate);
+  savSend.addEventListener("click", function (e) {
+    if (!savText.value.trim()) {
+      e.preventDefault();
+      savStatus.textContent = "Décrivez d'abord le problème, en l'écrivant ou en le dictant, puis relisez le texte.";
+      savText.focus(); return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(savEmail.value.trim())) {
+      e.preventDefault();
+      savStatus.textContent = "Indiquez un e-mail valide pour recevoir la réponse.";
+      savEmail.focus(); return;
+    }
+    savUpdate();
+    savStatus.textContent = "Votre application e-mail va s'ouvrir : relisez le message, puis touchez Envoyer dans l'e-mail. Sans cet envoi, la demande n'est pas reçue.";
+  });
+  var savDicterBtn = panel.querySelector("#btn-dicter-sav");
+  savDicterBtn.dataset.label = "🎤 Dicter le problème";
+  savDicterBtn.addEventListener("click", function () {
+    dicter(savText, savDicterBtn, panel.querySelector("#agent-sav-dicter-status"));
+  });
+  savUpdate();
+
   function setPanel(open) {
     panel.hidden = !open;
     btn.setAttribute("aria-expanded", open ? "true" : "false");
@@ -180,7 +252,7 @@
   function endReco() {
     if (recoBtn) {
       recoBtn.classList.remove("agent-listening");
-      recoBtn.textContent = "🎤 Dicter transmission";
+      recoBtn.textContent = recoBtn.dataset.label || "🎤 Dicter transmission";
     }
     document.body.classList.remove("agent-is-listening");
     reco = null; recoTarget = null; recoBtn = null; recoStatus = null;

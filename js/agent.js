@@ -91,7 +91,7 @@
       ".agent-dicter{background:#fff;border:2px solid #2c7a73;color:#1f5c56;border-radius:16px;min-height:48px;padding:10px 14px;font-weight:800;cursor:pointer}" +
       ".agent-dicter.agent-listening{background:#fdecec;border-color:#a33b3b;color:#a33b3b}" +
       ".agent-voix{margin-top:14px;border-top:1px solid #d7e8e2;padding-top:12px}.agent-voix h3{margin:0 0 6px;font-size:16px;color:#14524b}.agent-voix p{font-size:13px;line-height:1.45;color:#33524b}.agent-voix-row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.agent-voix button{border:2px solid #2c7a73;background:#fff;color:#14524b;border-radius:999px;padding:10px 13px;font:inherit;font-weight:800;cursor:pointer;min-height:44px}.agent-voix button[aria-pressed=true]{background:#14524b;color:#fff}.agent-voix .agent-voix-main{background:#14524b;color:#fff}.agent-voix-status{font-weight:700}" +
-      "#agent-voix-stop{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(78px + env(safe-area-inset-bottom,0px));z-index:90;background:#14524b;color:#fff;border:2px solid #fff;border-radius:999px;padding:12px 18px;font:inherit;font-weight:900;box-shadow:0 8px 22px rgba(20,82,75,.35);cursor:pointer;min-height:48px}#agent-voix-stop[hidden]{display:none!important}" +
+      "#agent-voix-stop{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(78px + env(safe-area-inset-bottom,0px));z-index:999;background:#14524b;color:#fff;border:2px solid #fff;border-radius:999px;padding:12px 18px;font:inherit;font-weight:900;box-shadow:0 8px 22px rgba(20,82,75,.35);cursor:pointer;min-height:48px}#agent-voix-stop[hidden]{display:none!important}" +
       ".agent-sav{margin-top:14px;border-top:1px solid #d7e8e2;padding-top:12px}.agent-sav h3{margin:0 0 6px;font-size:16px;color:#14524b}.agent-sav p{font-size:13px;line-height:1.45;color:#33524b}.agent-sav-types{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.agent-sav-type{border:2px solid #2c7a73;background:#fff;color:#14524b;border-radius:999px;padding:9px 12px;font:inherit;font-weight:800;cursor:pointer;min-height:44px}.agent-sav-type[aria-pressed=true]{background:#14524b;color:#fff}.agent-sav label{display:block;font-size:13px;font-weight:800;color:#14524b;margin:10px 0 5px}.agent-sav textarea,.agent-sav input{width:100%;box-sizing:border-box;border:1.5px solid #9fc8bd;border-radius:14px;padding:11px;font:inherit;font-size:15px;background:#fff;color:#17352b}.agent-sav-warn{background:#fff4e5;border:1px solid #e5b26a;border-radius:14px;padding:10px}.agent-sav-send{display:block;text-align:center;background:#14524b;color:#fff;text-decoration:none;border-radius:16px;padding:14px;font-weight:900;margin-top:12px;min-height:24px}.agent-sav-status{font-weight:700}.agent-sav-dicter{margin-top:8px}";
     (document.head || document.documentElement).appendChild(st);
   }
@@ -116,6 +116,7 @@
     '<section class="agent-voix" aria-label="Voix d\'accueil"><h3>🔊 Voix d\'accueil</h3>' +
     '<p>Une voix chaleureuse qui vous accueille à la première ouverture du jour, après le code PIN : bonjour avec votre prénom, une petite citation et, si vous voulez, le nombre de passages prévus. Aucun nom de patient n\'est prononcé. Activée automatiquement sur cet appareil ; vous pouvez la désactiver ici à tout moment, et ce choix sera respecté.</p>' +
     '<div class="agent-voix-row"><button type="button" id="agent-voix-toggle" aria-pressed="true">Désactiver la voix d\'accueil</button>' +
+    '<button type="button" id="agent-voix-greeting">🔊 Écouter le bonjour</button>' +
     '<button type="button" id="agent-voix-example">▶ Écouter un exemple</button>' +
     '<button type="button" id="agent-voix-stop-panel" hidden>⏹ Couper la voix</button></div>' +
     '<div class="agent-voix-row" role="group" aria-label="Contenu de la voix d\'accueil">' +
@@ -123,7 +124,7 @@
     '<button type="button" class="agent-voix-mode" data-mode="citation" aria-pressed="true">Bonjour + citation</button>' +
     '<button type="button" class="agent-voix-mode" data-mode="resume" aria-pressed="false">+ passages prévus</button></div>' +
     '<p class="agent-voix-status" id="agent-voix-status" role="status"></p>' +
-    '<p>Vraie voix chaleureuse préenregistrée, la même sur iPhone et Android, jamais la voix robot du téléphone. Si le navigateur bloque le son automatique, un bouton « Écouter le bonjour » apparaîtra au premier toucher. Accueil une seule fois par jour, puis encouragements seulement aux moments clés : moitié du parcours, plus que 2, plus que 1, tournée terminée. Jamais à chaque passage, aucun nom de patient, et le bouton Couper reste visible pendant la phrase.</p></section>' +
+    '<p>Vraie voix chaleureuse préenregistrée, la même sur iPhone et Android, jamais la voix robot du téléphone. Si le navigateur bloque le son automatique, un bouton « Écouter le bonjour » apparaîtra au premier toucher. Accueil automatique une seule fois par jour, pas à chaque code PIN : pour tester tout de suite, touchez « Écouter le bonjour ». Puis encouragements seulement aux moments clés : moitié du parcours, plus que 2, plus que 1, tournée terminée. Jamais à chaque passage, aucun nom de patient, et le bouton Couper reste visible pendant la phrase.</p></section>' +
     '<section class="agent-sav" aria-label="Problème SAV"><h3>🛠️ Problème / SAV</h3>' +
     '<p>Un bug, une question, l\'abonnement ou une suggestion ? Décrivez-le ici : le bouton ouvre votre application e-mail avec un message pré-rempli vers contact@vydel.fr. Vous relisez, puis vous envoyez depuis votre e-mail.</p>' +
     '<p class="agent-sav-warn"><strong>N\'écrivez aucun nom de patient, aucune adresse, aucun soin.</strong> Ce n\'est pas un service d\'urgence médicale.</p>' +
@@ -246,6 +247,8 @@
   var VOIX_KEY = "vydel-voix-accueil-v1";
   var VOIX_LAST = "vydel-voix-accueil-dernier-jour";
   var voixSpeaking = false;
+  var voixAttempting = false;
+  var voixPlaySeq = 0;
   var voixPendingToday = false;
   var voixAudio = null;
   var voixQueue = [];
@@ -325,28 +328,36 @@
   }
   function voixStop() {
     voixPendingToday = false;
+    voixAttempting = false;
+    voixPlaySeq++;
     voixQueue = [];
     if (voixAudio) { try { voixAudio.pause(); voixAudio.currentTime = 0; } catch (e) {} voixAudio = null; }
     voixSpeaking = false;
     voixUi();
   }
-  function voixPlayNext(markToday) {
-    if (!voixQueue.length) { voixSpeaking = false; voixAudio = null; voixUi(); return Promise.resolve(true); }
+  function voixPlayNext(markToday, seq) {
+    if (seq !== voixPlaySeq) return Promise.resolve(false);
+    if (!voixQueue.length) { voixSpeaking = false; voixAttempting = false; voixAudio = null; voixUi(); return Promise.resolve(true); }
     var key = voixQueue.shift();
     var src = (window.VYDEL_VOIX_AUDIO || {})[key];
-    if (!src) return voixPlayNext(markToday);
+    if (!src) return voixPlayNext(markToday, seq);
     voixAudio = new Audio(src);
     voixAudio.preload = "auto";
     return voixAudio.play().then(function () {
+      if (seq !== voixPlaySeq) { try { voixAudio.pause(); } catch (e) {} return false; }
       voixSpeaking = true; voixPendingToday = false;
       if (markToday) { try { localStorage.setItem(VOIX_LAST, voixToday()); } catch (e) {} }
       voixUi();
       return new Promise(function (resolve) {
-        voixAudio.onended = function () { resolve(voixPlayNext(false)); };
-        voixAudio.onerror = function () { resolve(voixPlayNext(false)); };
+        voixAudio.onended = function () { resolve(voixPlayNext(false, seq)); };
+        voixAudio.onerror = function () { resolve(voixPlayNext(false, seq)); };
       });
     }).catch(function () {
-      voixSpeaking = false; voixAudio = null; voixQueue = [];
+      if (seq !== voixPlaySeq) return false;
+      /* Autoplay bloqué par le navigateur : ne pas marquer le jour,
+         montrer le gros bouton « Écouter le bonjour » au premier
+         toucher, au-dessus de tout le reste. */
+      voixSpeaking = false; voixAttempting = false; voixAudio = null; voixQueue = [];
       if (markToday && voixSettings().enabled) voixPendingToday = true;
       voixUi();
       return false;
@@ -354,10 +365,19 @@
   }
   function voixPlay(keys, markToday) {
     voixStop();
+    var seq = ++voixPlaySeq;
+    voixAttempting = true;
     voixQueue = keys.slice();
-    return voixLoadFor(keys).then(function () { return voixPlayNext(markToday); }).catch(function () {
-      voixQueue = []; voixSpeaking = false; voixUi();
-      voixStatus("La voix chaleureuse n’a pas pu se charger. Vérifiez la connexion, puis réessayez l’exemple.");
+    voixUi();
+    return voixLoadFor(keys).then(function () {
+      if (seq !== voixPlaySeq) return false;
+      return voixPlayNext(markToday, seq);
+    }).catch(function () {
+      if (seq !== voixPlaySeq) return false;
+      voixQueue = []; voixSpeaking = false; voixAttempting = false;
+      if (markToday && voixSettings().enabled) voixPendingToday = true;
+      voixUi();
+      voixStatus("La voix chaleureuse n’a pas pu se charger. Touchez « Écouter le bonjour » pour réessayer.");
       return false;
     });
   }
@@ -376,7 +396,7 @@
   }
   function voixMaybeToday() {
     var s = voixSettings();
-    if (!s.enabled || voixSpeaking || voixPendingToday) return;
+    if (!s.enabled || voixSpeaking || voixAttempting || voixPendingToday) return;
     var last = "";
     try { last = localStorage.getItem(VOIX_LAST) || ""; } catch (e) {}
     if (last === voixToday()) return;
@@ -399,12 +419,30 @@
       var s = voixSettings(); s.mode = b.dataset.mode; voixSave(s); voixUi();
     });
   });
+  panel.querySelector("#agent-voix-greeting").addEventListener("click", function () {
+    /* Test immédiat et volontaire, y compris en prénom Développeur :
+       voixKeyName() donne alors la version sans prénom (generic).
+       Marque le jour pour que l'accueil automatique ne répète pas
+       ensuite ; si le bonjour du jour a déjà été joué, ce toucher
+       volontaire permet seulement de le réentendre. */
+    voixStatus("Bonjour de test, avec la vraie voix chaleureuse.");
+    voixPlay(voixGreetingKeys(), true);
+  });
   panel.querySelector("#agent-voix-example").addEventListener("click", function () {
     voixStatus("Exemple de la vraie voix chaleureuse préenregistrée.");
     voixPlay(["exemple"], false);
   });
   panel.querySelector("#agent-voix-stop-panel").addEventListener("click", function () { voixStop(); voixStatus("Voix coupée."); });
   voixUi();
+  (function () {
+    var last = "";
+    try { last = localStorage.getItem(VOIX_LAST) || ""; } catch (e) {}
+    if (voixSettings().enabled && last === voixToday()) {
+      voixStatus("Bonjour automatique déjà joué aujourd’hui : il ne se répétera pas à chaque code PIN. Touchez « Écouter le bonjour » pour le réentendre.");
+    } else if (voixSettings().enabled) {
+      voixStatus("Activée automatiquement. Touchez « Écouter le bonjour » pour tester tout de suite.");
+    }
+  })();
   setTimeout(voixMaybeToday, 900);
   setInterval(voixMaybeToday, 4000);
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") setTimeout(voixMaybeToday, 600); });
@@ -422,7 +460,7 @@
     return map[kind] + "-" + voixKeyName();
   }
   function voixMilestoneFlush() {
-    if (voixSpeaking || !voixMilestoneQueue.length || !voixSettings().enabled) return;
+    if (voixSpeaking || voixAttempting || !voixMilestoneQueue.length || !voixSettings().enabled) return;
     var app = document.getElementById("screen-app");
     if (!app || app.hidden || document.visibilityState !== "visible") return;
     voixPlay([voixMilestoneQueue.shift()], false).then(function () {

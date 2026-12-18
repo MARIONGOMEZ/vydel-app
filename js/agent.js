@@ -27,11 +27,7 @@
     { q: "Rejoindre le cabinet sur un 2e téléphone",
       a: "Choisissez « Déjà membre de ce cabinet » : ce n'est ni Associé (payant) ni Remplaçant. Il vous faudra une invitation créée par l'administratrice, à utiliser dans les 48 heures." },
     { q: "L'appli est-elle à jour ?",
-      a: "La mise à jour s'applique automatiquement pour tout le cabinet, sans manipulation sur les téléphones. La version affichée est dans le menu. Ne videz jamais les données du site : cela effacerait le cabinet et le PIN sur ce téléphone." },
-    { q: "Où est l'Agent ?",
-      a: "L'Agent est dans la barre du bas, tout à droite après Messages : touchez la seringue pour ouvrir l'aide au-dessus de la barre, touchez-la à nouveau (ou la croix) pour la fermer. Il ne flotte plus sur l'écran et ne se déplace plus : toujours au même endroit, facile à trouver au pouce." },
-    { q: "Que voit l'agent ?",
-      a: "L’aide ne lit rien de vos patients : au niveau 1, elle répond avec des textes préparés dans l’appli. La dictée, elle, utilise la reconnaissance vocale du navigateur ou du téléphone : selon l’appareil, l’audio dicté peut être traité par ce fournisseur, hors de Vydel. Le texte dicté n’est envoyé au cabinet que si vous touchez Envoyer." }
+      a: "La mise à jour s'applique automatiquement pour tout le cabinet, sans manipulation sur les téléphones. La version affichée est dans le menu. Ne videz jamais les données du site : cela effacerait le cabinet et le PIN sur ce téléphone." }
   ];
 
   function seringue(cls) {

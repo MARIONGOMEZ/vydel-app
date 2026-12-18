@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.109-app";
+  var APP_VER = "1.99.110-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -2037,7 +2037,7 @@
     if (!s.messages) s.messages = [];
     if (!s.presence) s.presence = {};
     if (!s.blocked) s.blocked = {};
-    /* 1.99.109-app : un remplaçant validé après un « Retirer » ne doit plus rester
+    /* 1.99.110-app : un remplaçant validé après un « Retirer » ne doit plus rester
        masqué par l’ancien drapeau bloqué. Un retrait plus récent que la validation reste actif. */
     Object.keys(s.roles || {}).forEach(function (k) {
       var r = s.roles[k];
@@ -5311,7 +5311,7 @@
         e.stopPropagation();
         openTxRapide(p.id);
       });
-      /* 1.99.109-app : patient fait/barré, carte repliée sur une ligne : la bulle
+      /* 1.99.110-app : patient fait/barré, carte repliée sur une ligne : la bulle
          transmission rapide reste sur la ligne, visible et touchable, pour
          enchaîner toutes les transmissions en fin de tournée sans rouvrir
          chaque fiche (demande Marion). Même transmission rapide du patient,
@@ -6829,13 +6829,13 @@
     var t = inviteLinkAt(inv);
     return t <= 0 || (nowMs() - t) > INV_LIVE_MS; /* NOTE-LAETITIA : sans aucune date d’envoi, elle ne compte plus et n’est plus « en attente » */
   }
-  function markInviteLinkAt(code) {
+  function markInviteLinkAt(code, scOk) {
     code = normInviteCode(code);
     if (!code || !state) return;
     ensureTx();
     var now = nowMs();
     (state.invites || []).forEach(function (x) {
-      if (x && String(x.code || "").toUpperCase() === code && !x.usedAt && !x.revokedAt) { x.linkAt = now; x.live48At = now; }
+      if (x && String(x.code || "").toUpperCase() === code && !x.usedAt && !x.revokedAt) { x.linkAt = now; x.live48At = now; if (scOk) x.sc48At = now; }
     });
     persist(false);
   }
@@ -6876,7 +6876,7 @@
       if (seq !== inviteDraftSeq) return false;
       if (link) lastInviteText = inviteText(code, link, invShortByLink[link] || "");
       inviteLinkReady = true;
-      if (link && link.indexOf("#vi=") !== -1) markInviteLinkAt(code);
+      if (link && link.indexOf("#vi=") !== -1) markInviteLinkAt(code, invShortByLink[link] === normInviteCode(code));
       paint();
       return true;
     }).catch(function () {
@@ -7418,7 +7418,7 @@
     if (!r) return false;
     Object.keys(patch).forEach(function (k) { r[k] = patch[k]; });
     r.t = Date.now(); r.by = (localDisplayName() || "").slice(0, 24);
-    /* 1.99.109-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
+    /* 1.99.110-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
        sinon sa ligne Arrivées et le bouton d’envoi du lien restent masqués. */
     if (r.role === "remp" && r.st === "ok") {
       ensureTx();
@@ -8216,6 +8216,7 @@
      cette version ; le même code court est redéposé sur le relais. Après 48 heures, annulation
      dans l’état partagé (revokedAt + expAt). Administrateur seulement, aucune donnée patient. */
   var invite48Repairing = {};
+  var invite48RetryAt = {};
   function expireStaleInvites() {
     if (!state || !state.invites || !state.invites.length || !unlocked || !key || !meta) return 0;
     try { if (!isAdmin() || isKicked()) return 0; } catch (eA) { return 0; }
@@ -8225,25 +8226,29 @@
       var t = inviteLinkAt(x);
       var within48 = t > 0 && (now - t) <= INV_LIVE_MS + INV_SKEW_MS;
       var autoExpired = !!(x.expAt && x.revokedAt && x.revokedAt <= x.expAt && !x.reinvAt && !x.hidAt);
-      if (within48 && (autoExpired || (!x.revokedAt && !x.live48At))) {
+      if (within48 && (autoExpired || !x.revokedAt)) {
         /* Invitation créée sous l’ancien délai de 10 minutes : même code, aucun renvoi.
            On la réactive dans l’état partagé et on redépose silencieusement le même code
-           court sur le relais (son dépôt de 10 minutes a pu expirer), pour 48 h. */
+           court sur le relais (son dépôt de 10 minutes a pu expirer), pour 48 h.
+           sc48At n’est posé qu’APRÈS confirmation du redépôt : si l’appli se ferme ou si
+           le relais refuse (ancien dépôt pas encore expiré), on réessaie à la réouverture
+           puis toutes les 30 s, au lieu de croire le code réparé. */
         if (autoExpired) { delete x.revokedAt; delete x.expAt; n++; }
-        if (!x.live48At && (!secu || sessionPin)) {
-          x.live48At = now; n++;
-          var code = normInviteCode(x.code);
-          if (code && secu && sessionPin && !invite48Repairing[code]) {
-            invite48Repairing[code] = 1;
-            makeInviteLink(code).then(function (link) {
-              if (invShortByLink[link] !== code) throw new Error("sc");
-            }).catch(function () {
-              delete invite48Repairing[code];
-              (state.invites || []).forEach(function (y) {
-                if (y && normInviteCode(y.code) === code) delete y.live48At;
-              });
+        var code = normInviteCode(x.code);
+        if (code && !x.sc48At && secu && sessionPin && !invite48Repairing[code] && now >= (invite48RetryAt[code] || 0)) {
+          invite48Repairing[code] = 1;
+          makeInviteLink(code).then(function (link) {
+            if (invShortByLink[link] !== code) throw new Error("sc");
+            delete invite48Repairing[code];
+            delete invite48RetryAt[code];
+            (state.invites || []).forEach(function (y) {
+              if (y && normInviteCode(y.code) === code && !y.usedAt) { y.live48At = Date.now(); y.sc48At = Date.now(); }
             });
-          }
+            persist(true);
+          }).catch(function () {
+            delete invite48Repairing[code];
+            invite48RetryAt[code] = Date.now() + 30000;
+          });
         }
         return;
       }
@@ -8308,7 +8313,7 @@
      1.99.49 : un remplaçant refusé (« Refuser », st « no ») ne prend plus de place ; l’administrateur peut aussi
      « Libérer la place » d’une invitation utilisée dans l’historique (elle est marquée révoquée, l’accès de personne ne change). */
   var REMP_MAX = 2;
-  /* 1.99.109-app : compter des personnes distinctes, jamais des lignes d’historique.
+  /* 1.99.110-app : compter des personnes distinctes, jamais des lignes d’historique.
      Validation (activeOnly) : seuls les remplaçants réellement actifs comptent, plus les anciennes
      arrivées identifiées sans entrée de rôle. Refusés, en attente, expirés, révoqués, retirés,
      masqués, doublons et invitations utilisées inconnues ne bloquent jamais une validation.
@@ -8351,7 +8356,7 @@
   /* 1.99.49 : invitation utilisée qui prend encore une place et que l’administrateur peut libérer dans l’historique
      (personne inconnue ou pas encore validée ; un remplaçant validé se retire dans « Personnes du cabinet »). */
   function inviteSeatFreeable(inv) {
-    return false; /* 1.99.109-app : l’historique ne prend plus de place, rien à libérer */
+    return false; /* 1.99.110-app : l’historique ne prend plus de place, rien à libérer */
     if (!inv || !inv.code || !inv.usedAt || inv.revokedAt || isLegacyInvite(inv) || inv.role === "assoc") return false;
     var who = String(inv.usedBy || "");
     var rw = who ? roleOf(who) : null;
@@ -9038,7 +9043,7 @@
     return Object.keys(out).map(function (k) { return out[k]; });
   }
 
-  /* 1.99.109-app : la validation la plus récente gagne sur un ancien retrait ;
+  /* 1.99.110-app : la validation la plus récente gagne sur un ancien retrait ;
      un retrait postérieur à la validation continue de bloquer. */
   function reconcileValidatedBlocked(blocked, roles) {
     Object.keys(roles || {}).forEach(function (k) {
@@ -9374,6 +9379,7 @@
         if (inv.expAt) prev.expAt = inv.expAt; /* NOTE-LAETITIA : annulée toute seule (48 heures) */
         if (inv.hidAt) prev.hidAt = inv.hidAt; /* NOTE-LAETITIA : retirée de la liste par l’administrateur */
         if (inv.live48At) prev.live48At = inv.live48At;
+        if (inv.sc48At) prev.sc48At = inv.sc48At;
         return;
       }
       if (inv.v === 2) prev.v = 2;
@@ -9392,6 +9398,7 @@
       if (inv.expAt && (!prev.expAt || inv.expAt < prev.expAt)) prev.expAt = inv.expAt;
       if (inv.hidAt && !prev.hidAt) prev.hidAt = inv.hidAt;
       if ((inv.live48At || 0) > (prev.live48At || 0)) prev.live48At = inv.live48At;
+      if ((inv.sc48At || 0) > (prev.sc48At || 0)) prev.sc48At = inv.sc48At;
     });
     Object.keys(map).forEach(function (k) {
       var x = map[k];
@@ -10477,7 +10484,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.109-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.110-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -10731,7 +10738,7 @@
     if (wasRequired) setTimeout(maybeAskTuto, 500);
   }
 
-  /* 1.99.109-app : ouverture Messages en bas du fil, sur les derniers
+  /* 1.99.110-app : ouverture Messages en bas du fil, sur les derniers
      messages (demande Fabien). La page entière défile aussi
      (#screen-app en min-height, la liste grandit avec le contenu) :
      descendre seulement #msg-list laissait l'ouverture sur le
@@ -15892,7 +15899,7 @@
   }
   if ($("btn-plan-prev")) $("btn-plan-prev").addEventListener("click", function () { shiftPlanMonth(-1); });
   if ($("btn-plan-next")) $("btn-plan-next").addEventListener("click", function () { shiftPlanMonth(1); });
-  /* 1.99.109-app : swipe sur le calendrier du planning, comme le calendrier du
+  /* 1.99.110-app : swipe sur le calendrier du planning, comme le calendrier du
      téléphone. Glisser de droite à gauche = mois suivant (décembre -> janvier),
      de gauche à droite = mois précédent. Seuil net pour ne pas confondre avec
      un tap sur un jour ; le clic qui suit un vrai swipe est neutralisé, donc

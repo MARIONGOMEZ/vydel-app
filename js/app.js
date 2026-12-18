@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.98-app";
+  var APP_VER = "1.99.99-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -5163,7 +5163,7 @@
         e.stopPropagation();
         openTxRapide(p.id);
       });
-      /* 1.99.98-app : patient fait/barré, carte repliée sur une ligne : la bulle
+      /* 1.99.99-app : patient fait/barré, carte repliée sur une ligne : la bulle
          transmission rapide reste sur la ligne, visible et touchable, pour
          enchaîner toutes les transmissions en fin de tournée sans rouvrir
          chaque fiche (demande Marion). Même transmission rapide du patient,
@@ -10216,7 +10216,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.98-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.99-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -10470,7 +10470,7 @@
     if (wasRequired) setTimeout(maybeAskTuto, 500);
   }
 
-  /* 1.99.98-app : ouverture Messages en bas du fil, sur les derniers
+  /* 1.99.99-app : ouverture Messages en bas du fil, sur les derniers
      messages (demande Fabien). La page entière défile aussi
      (#screen-app en min-height, la liste grandit avec le contenu) :
      descendre seulement #msg-list laissait l'ouverture sur le
@@ -14975,13 +14975,11 @@
     if (autoUpdTried(remote)) { showUpdateModal(remote); return; }
     try { if (typeof patientFormOpen === "function" && patientFormOpen()) { showUpdateModal(remote); return; } } catch (e) {}
     autoUpdMark(remote);
-    try { toast("Nouvelle version " + remote + " installée."); } catch (e) {}
-    if ($("modal-update")) $("modal-update").hidden = true;
     applyAppUpdate();
   }
 
   function showUpdateModal(remote) {
-    if (!remote || remote === APP_VER) return;
+    if (updateApplying || !remote || remote === APP_VER) return;
     if ($("update-text")) $("update-text").textContent = "Nouvelle version " + remote + " — actualiser pour l’avoir.";
     if ($("modal-update")) $("modal-update").hidden = false;
   }
@@ -15020,34 +15018,61 @@
     }
   }
 
+  var updateApplying = false;
   function applyAppUpdate() {
-    function go() {
+    /* Correctif bulle mise à jour : un seul tap suffit. Retour visuel
+       immédiat, taps suivants ignorés, activation du nouveau service
+       worker puis un seul rechargement. Aucun cache de données, aucun
+       localStorage et aucun abonnement push ne sont effacés : cabinet
+       et code PIN restent sur l'appareil. */
+    if (updateApplying) return;
+    updateApplying = true;
+    var btn = $("btn-update"), later = $("btn-update-later");
+    if ($("update-title")) $("update-title").textContent = "Mise à jour…";
+    if ($("update-text")) $("update-text").textContent = "Mise à jour en cours, un instant…";
+    if (btn) { btn.disabled = true; btn.textContent = "Mise à jour…"; btn.setAttribute("aria-busy", "true"); }
+    if (later) later.disabled = true;
+    if ($("modal-update")) $("modal-update").hidden = false;
+    try { toast("Mise à jour en cours…"); } catch (e) {}
+    var reloaded = false;
+    function reloadOnce() {
+      if (reloaded) return;
+      reloaded = true;
       window.location.replace("./index.html?t=" + Date.now());
     }
-    /* 1.99.43 : on recharge sans mettre l'ancienne version dans l'adresse
-       (le « ?v= » de 1.99.25–1.99.42 rechargeait avec l'ancien numéro).
-       1.99.39 : ne plus effacer tous les caches avant que le nouveau SW soit
-       actif (cela supprimait aussi son pré-cache) et ne pas recharger tout de
-       suite : on attend que le nouveau SW prenne le contrôle (controllerchange),
-       avec un repli à 3 s pour ne jamais rester bloqué. */
-    var done = false;
-    function goOnce() { if (!done) { done = true; go(); } }
-    if (navigator.serviceWorker) {
-      navigator.serviceWorker.addEventListener("controllerchange", goOnce);
-      setTimeout(goOnce, 3000);
-    } else {
-      setTimeout(goOnce, 0);
-      return;
-    }
-    try {
-      /* push-fond : plus de unregister() (il supprimait l’abonnement push de ce téléphone, et sur
-         mariongomez.github.io ceux des autres applis de l’origine). Mise à jour du SW de cette appli seulement. */
-      navigator.serviceWorker.getRegistration().then(function (r) {
-        if (!r) return;
-        if (r.waiting) { try { r.waiting.postMessage({ type: "SKIP_WAIT" }); } catch (e) {} }
-        return r.update().catch(function () {});
-      }).catch(function () {});
-    } catch (e) {}
+    if (!navigator.serviceWorker) { setTimeout(reloadOnce, 150); return; }
+    var controllerChanged = false;
+    navigator.serviceWorker.addEventListener("controllerchange", function () {
+      controllerChanged = true;
+      setTimeout(reloadOnce, 100);
+    });
+    /* Repli borné : même si aucun nouveau contrôleur n'arrive (déjà actif,
+       ou navigateur lent), on recharge une fois. La page étant demandée
+       réseau-d'abord, elle récupère la nouvelle version sans boucle. */
+    setTimeout(reloadOnce, 3500);
+    navigator.serviceWorker.getRegistration().then(function (r) {
+      if (!r) { setTimeout(reloadOnce, 300); return null; }
+      function activateWaiting() {
+        if (r.waiting) {
+          try { r.waiting.postMessage({ type: "SKIP_WAIT" }); } catch (e) {}
+          return true;
+        }
+        return false;
+      }
+      if (activateWaiting()) return null;
+      return r.update().catch(function () {}).then(function () {
+        if (controllerChanged || activateWaiting()) return;
+        var installing = r.installing;
+        if (installing) {
+          installing.addEventListener("statechange", function () {
+            if (installing.state === "installed") activateWaiting();
+          });
+        } else {
+          /* Nouveau SW déjà actif ou aucune attente : recharger suffit. */
+          setTimeout(reloadOnce, 350);
+        }
+      });
+    }).catch(function () { setTimeout(reloadOnce, 350); });
   }
 
   if ($("menu-ver")) $("menu-ver").textContent = "Vydel — " + APP_VER;
@@ -15577,7 +15602,7 @@
   }
   if ($("btn-plan-prev")) $("btn-plan-prev").addEventListener("click", function () { shiftPlanMonth(-1); });
   if ($("btn-plan-next")) $("btn-plan-next").addEventListener("click", function () { shiftPlanMonth(1); });
-  /* 1.99.98-app : swipe sur le calendrier du planning, comme le calendrier du
+  /* 1.99.99-app : swipe sur le calendrier du planning, comme le calendrier du
      téléphone. Glisser de droite à gauche = mois suivant (décembre -> janvier),
      de gauche à droite = mois précédent. Seuil net pour ne pas confondre avec
      un tap sur un jour ; le clic qui suit un vrai swipe est neutralisé, donc

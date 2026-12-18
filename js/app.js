@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.110-app";
+  var APP_VER = "1.99.111-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -730,7 +730,7 @@
       var rec = s.done[id] || {};
       return id + ":" + String(rec.t || 0) + ":" + String(rec.d || "");
     });
-    return ids.join(",") + "|" + done.join(",") + "|" + JSON.stringify(s.deleted || {}) + "|" + JSON.stringify(s.transmissions || {}) + "|" + JSON.stringify(s.patientTx || {}) + "|" + JSON.stringify(s.planning || {}) + "|" + JSON.stringify(s.peopleColors || {}) + "|" + JSON.stringify(s.history || {}) + "|" + JSON.stringify(s.messages || []) + "|" + JSON.stringify(s.feedback || []) + "|" + JSON.stringify(s.presence || {}) + "|" + JSON.stringify(s.blocked || {}) + "|" + JSON.stringify(s.secu || {}) + "|" + JSON.stringify(s.trials || {}) + "|" + JSON.stringify(s.trial || {}) + "|" + (s.trialIssuer ? s.trialIssuer.kid + ":" + ((s.trialIssuer.chain || []).length) : "");
+    return ids.join(",") + "|" + done.join(",") + "|" + JSON.stringify(s.deleted || {}) + "|" + JSON.stringify(s.transmissions || {}) + "|" + JSON.stringify(s.patientTx || {}) + "|" + JSON.stringify(s.planning || {}) + "|" + JSON.stringify(s.peopleColors || {}) + "|" + JSON.stringify(s.history || {}) + "|" + JSON.stringify(s.messages || []) + "|" + JSON.stringify(s.feedback || []) + "|" + JSON.stringify(s.presence || {}) + "|" + JSON.stringify(s.blocked || {}) + "|" + JSON.stringify(s.secu || {}) + "|" + JSON.stringify(s.trials || {}) + "|" + JSON.stringify(s.trial || {}) + "|" + JSON.stringify(s.roles || {}) + "|" + JSON.stringify(s.roster || []) + "|" + JSON.stringify(s.invites || []) + "|" + (s.trialIssuer ? s.trialIssuer.kid + ":" + ((s.trialIssuer.chain || []).length) : "");
   }
 
   function scheduleMqttFlush() {
@@ -2023,6 +2023,54 @@
     saveMeta();
   }
 
+
+  /* 1.99.111-app : accès remplaçant cohérent entre app et beta.
+     La beta ne connaissait pas state.roles : une remplaçante validée dans l’app,
+     retirée du roster lors d’un ancien « Retirer », y tombait sur « Accès retiré ».
+     Réparation automatique au chargement/fusion, sans manipulation de l’administrateur :
+     - rôle remplaçant validé postérieur au retrait : ancien drapeau bloqué éteint ;
+     - invitation explicitement créée après validation (rempOk) et utilisée par la
+       personne nommée : rôle validé reconstruit si une ancienne beta l’a perdu ;
+     - ancien parcours : invitation nominative utilisée après un déblocage explicite
+       (validation/réintégration, blocked.on=false avant création) : rôle reconstruit.
+     Un retrait ou un refus postérieur à la validation reste toujours actif. */
+  function reconcileValidatedAccess(s) {
+    if (!s || typeof s !== "object") return s;
+    if (!s.blocked) s.blocked = {};
+    if (!s.roles) s.roles = {};
+    if (!s.invites) s.invites = [];
+    (s.invites || []).forEach(function (inv) {
+      if (!inv || !inv.usedAt || inv.revokedAt || inv.hidAt || inv.role === "assoc") return;
+      var who = String(inv.usedBy || "").trim().slice(0, 24);
+      var label = String(inv.label || "").trim().slice(0, 24);
+      if (!who || !label || foldName(who) !== foldName(label)) return;
+      var f = foldName(who), b = s.blocked[f], r = s.roles[f];
+      var explicitAt = inv.rempOk ? (Number(inv.rempOkAt) || Number(inv.createdAt) || 0) : 0;
+      var legacyAt = (!inv.rempOk && b && !b.on && (Number(b.t) || 0) > 0 &&
+        (Number(b.t) || 0) <= (Number(inv.createdAt) || 0) &&
+        (Number(inv.usedAt) || 0) >= (Number(inv.createdAt) || 0)) ? (Number(b.t) || 0) : 0;
+      var validAt = explicitAt || legacyAt;
+      if (!validAt) return;
+      if (b && b.on && (Number(b.t) || 0) > validAt) return; /* retrait postérieur */
+      if (r && (Number(r.t) || 0) > validAt && !(r.role === "remp" && r.st === "ok")) return; /* refus/changement postérieur */
+      if (!r || !(r.role === "remp" && r.st === "ok")) {
+        s.roles[f] = { name: who, role: "remp", st: "ok", decl: "remp", t: validAt,
+          by: String((b && b.by) || "").slice(0, 24), mid: "", paidUntil: 0, sub: "" };
+      }
+    });
+    Object.keys(s.roles || {}).forEach(function (k) {
+      var r = s.roles[k];
+      if (!r || r.role !== "remp" || r.st !== "ok" || !r.name) return;
+      var b = s.blocked[foldName(r.name)];
+      if (b && b.on && (Number(r.t) || 0) >= (Number(b.t) || 0)) {
+        b.on = false;
+        b.t = Math.max(Number(r.t) || 0, Number(b.t) || 0);
+        b.by = String(r.by || b.by || "").slice(0, 24);
+      }
+    });
+    return s;
+  }
+
   function normState(s) {
     s = s && typeof s === "object" ? s : emptyState();
     if (!s.patients) s.patients = [];
@@ -2037,18 +2085,7 @@
     if (!s.messages) s.messages = [];
     if (!s.presence) s.presence = {};
     if (!s.blocked) s.blocked = {};
-    /* 1.99.110-app : un remplaçant validé après un « Retirer » ne doit plus rester
-       masqué par l’ancien drapeau bloqué. Un retrait plus récent que la validation reste actif. */
-    Object.keys(s.roles || {}).forEach(function (k) {
-      var r = s.roles[k];
-      if (!r || r.role !== "remp" || r.st !== "ok" || !r.name) return;
-      var b = s.blocked[foldName(r.name)];
-      if (b && b.on && (Number(r.t) || 0) >= (Number(b.t) || 0)) {
-        b.on = false;
-        b.t = Math.max(Number(r.t) || 0, Number(b.t) || 0);
-        b.by = String(r.by || b.by || "").slice(0, 24);
-      }
-    });
+    reconcileValidatedAccess(s);
     delete s.secuPtr;
     return s;
   }
@@ -5311,7 +5348,7 @@
         e.stopPropagation();
         openTxRapide(p.id);
       });
-      /* 1.99.110-app : patient fait/barré, carte repliée sur une ligne : la bulle
+      /* 1.99.111-app : patient fait/barré, carte repliée sur une ligne : la bulle
          transmission rapide reste sur la ligne, visible et touchable, pour
          enchaîner toutes les transmissions en fin de tournée sans rouvrir
          chaque fiche (demande Marion). Même transmission rapide du patient,
@@ -7418,7 +7455,7 @@
     if (!r) return false;
     Object.keys(patch).forEach(function (k) { r[k] = patch[k]; });
     r.t = Date.now(); r.by = (localDisplayName() || "").slice(0, 24);
-    /* 1.99.110-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
+    /* 1.99.111-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
        sinon sa ligne Arrivées et le bouton d’envoi du lien restent masqués. */
     if (r.role === "remp" && r.st === "ok") {
       ensureTx();
@@ -7434,7 +7471,8 @@
     if (!isAdmin() || isKicked()) return;
     ensureTx();
     var token = randomInvite();
-    state.invites.push({ code: token, createdAt: nowMs(), usedAt: null, v: 2, label: String(name || "").slice(0, 24) });
+    var vr = roleOf(name);
+    state.invites.push({ code: token, createdAt: nowMs(), usedAt: null, v: 2, label: String(name || "").slice(0, 24), role: "remp", rempOk: 1, rempOkAt: Number(vr && vr.t) || nowMs() });
     await persist(true);
     showInviteDraft(token);
     renderInviteList(); fanoutRetained();
@@ -8313,7 +8351,7 @@
      1.99.49 : un remplaçant refusé (« Refuser », st « no ») ne prend plus de place ; l’administrateur peut aussi
      « Libérer la place » d’une invitation utilisée dans l’historique (elle est marquée révoquée, l’accès de personne ne change). */
   var REMP_MAX = 2;
-  /* 1.99.110-app : compter des personnes distinctes, jamais des lignes d’historique.
+  /* 1.99.111-app : compter des personnes distinctes, jamais des lignes d’historique.
      Validation (activeOnly) : seuls les remplaçants réellement actifs comptent, plus les anciennes
      arrivées identifiées sans entrée de rôle. Refusés, en attente, expirés, révoqués, retirés,
      masqués, doublons et invitations utilisées inconnues ne bloquent jamais une validation.
@@ -8356,7 +8394,7 @@
   /* 1.99.49 : invitation utilisée qui prend encore une place et que l’administrateur peut libérer dans l’historique
      (personne inconnue ou pas encore validée ; un remplaçant validé se retire dans « Personnes du cabinet »). */
   function inviteSeatFreeable(inv) {
-    return false; /* 1.99.110-app : l’historique ne prend plus de place, rien à libérer */
+    return false; /* 1.99.111-app : l’historique ne prend plus de place, rien à libérer */
     if (!inv || !inv.code || !inv.usedAt || inv.revokedAt || isLegacyInvite(inv) || inv.role === "assoc") return false;
     var who = String(inv.usedBy || "");
     var rw = who ? roleOf(who) : null;
@@ -8962,7 +9000,7 @@
     consider(a);
     consider(b);
     var transmissions = mergeTransmissions(a.transmissions, b.transmissions);
-    return {
+    var mergedState = {
       patients: Object.keys(map).map(function (k) { return map[k]; }),
       done: done,
       deleted: deleted,
@@ -8989,6 +9027,7 @@
       imports: mergeImports(a.imports, b.imports),
       cabinetNote: mergeCabinetNote(a.cabinetNote, b.cabinetNote)
     };
+    return reconcileValidatedAccess(mergedState);
   }
 
 
@@ -9043,7 +9082,7 @@
     return Object.keys(out).map(function (k) { return out[k]; });
   }
 
-  /* 1.99.110-app : la validation la plus récente gagne sur un ancien retrait ;
+  /* 1.99.111-app : la validation la plus récente gagne sur un ancien retrait ;
      un retrait postérieur à la validation continue de bloquer. */
   function reconcileValidatedBlocked(blocked, roles) {
     Object.keys(roles || {}).forEach(function (k) {
@@ -9373,7 +9412,8 @@
         if (inv.label) prev.label = String(inv.label).slice(0, 24);
         if (inv.lastSentAt) prev.lastSentAt = inv.lastSentAt;
         if (inv.v === 2) prev.v = 2;
-        if (inv.role === "assoc") prev.role = "assoc"; /* 1.99.12 : invitation d’associé */
+        if (inv.role === "assoc" || inv.role === "remp") prev.role = inv.role; /* 1.99.12 : invitation d’associé ; 1.99.111 : remplaçant explicite */
+        if (inv.rempOk) { prev.rempOk = 1; prev.rempOkAt = Number(inv.rempOkAt) || Number(inv.createdAt) || 0; }
         if (inv.linkAt) prev.linkAt = inv.linkAt; /* 1.99.54 : date du lien (décompte de 48 heures) */
         if (inv.reinvAt) prev.reinvAt = inv.reinvAt;
         if (inv.expAt) prev.expAt = inv.expAt; /* NOTE-LAETITIA : annulée toute seule (48 heures) */
@@ -9383,7 +9423,8 @@
         return;
       }
       if (inv.v === 2) prev.v = 2;
-      if (inv.role === "assoc") prev.role = "assoc";
+      if (inv.role === "assoc" || inv.role === "remp") prev.role = inv.role;
+      if (inv.rempOk) { prev.rempOk = 1; if (!prev.rempOkAt || (Number(inv.rempOkAt) || 0) > prev.rempOkAt) prev.rempOkAt = Number(inv.rempOkAt) || Number(inv.createdAt) || prev.rempOkAt || 0; }
       if (inv.label && !prev.label) prev.label = String(inv.label).slice(0, 24);
       if ((inv.lastSentAt || 0) > (prev.lastSentAt || 0)) prev.lastSentAt = inv.lastSentAt;
       if ((inv.createdAt || 0) < (prev.createdAt || 0) || !prev.createdAt) prev.createdAt = inv.createdAt || prev.createdAt;
@@ -10484,7 +10525,7 @@
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.110-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.111-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -10738,7 +10779,7 @@
     if (wasRequired) setTimeout(maybeAskTuto, 500);
   }
 
-  /* 1.99.110-app : ouverture Messages en bas du fil, sur les derniers
+  /* 1.99.111-app : ouverture Messages en bas du fil, sur les derniers
      messages (demande Fabien). La page entière défile aussi
      (#screen-app en min-height, la liste grandit avec le contenu) :
      descendre seulement #msg-list laissait l'ouverture sur le
@@ -11622,7 +11663,8 @@
 
   function restorePerson(name) {
     if (!isAdmin()) return;
-    if (seatPlanOn()) {
+    var rr = roleOf(name);
+    if (seatPlanOn() && !(rr && rr.role === "remp" && rr.st === "ok")) {
       var role = "collab";
       if (rosterCount("collab") >= 3) {
         toast("3 collaborateurs maximum.");
@@ -15899,7 +15941,7 @@
   }
   if ($("btn-plan-prev")) $("btn-plan-prev").addEventListener("click", function () { shiftPlanMonth(-1); });
   if ($("btn-plan-next")) $("btn-plan-next").addEventListener("click", function () { shiftPlanMonth(1); });
-  /* 1.99.110-app : swipe sur le calendrier du planning, comme le calendrier du
+  /* 1.99.111-app : swipe sur le calendrier du planning, comme le calendrier du
      téléphone. Glisser de droite à gauche = mois suivant (décembre -> janvier),
      de gauche à droite = mois précédent. Seuil net pour ne pas confondre avec
      un tap sur un jour ; le clic qui suit un vrai swipe est neutralisé, donc

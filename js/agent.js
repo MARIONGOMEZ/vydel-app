@@ -92,7 +92,23 @@
       ".agent-dicter.agent-listening{background:#fdecec;border-color:#a33b3b;color:#a33b3b}" +
       ".agent-voix{margin-top:14px;border-top:1px solid #d7e8e2;padding-top:12px}.agent-voix h3{margin:0 0 6px;font-size:16px;color:#14524b}.agent-voix p{font-size:13px;line-height:1.45;color:#33524b}.agent-voix-row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.agent-voix button{border:2px solid #2c7a73;background:#fff;color:#14524b;border-radius:999px;padding:10px 13px;font:inherit;font-weight:800;cursor:pointer;min-height:44px}.agent-voix button[aria-pressed=true]{background:#14524b;color:#fff}.agent-voix .agent-voix-main{background:#14524b;color:#fff}.agent-voix-status{font-weight:700}" +
       "#agent-voix-stop{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(78px + env(safe-area-inset-bottom,0px));z-index:999;background:#14524b;color:#fff;border:2px solid #fff;border-radius:999px;padding:12px 18px;font:inherit;font-weight:900;box-shadow:0 8px 22px rgba(20,82,75,.35);cursor:pointer;min-height:48px}#agent-voix-stop[hidden]{display:none!important}" +
-      ".agent-sav{margin-top:14px;border-top:1px solid #d7e8e2;padding-top:12px}.agent-sav h3{margin:0 0 6px;font-size:16px;color:#14524b}.agent-sav p{font-size:13px;line-height:1.45;color:#33524b}.agent-sav-types{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.agent-sav-type{border:2px solid #2c7a73;background:#fff;color:#14524b;border-radius:999px;padding:9px 12px;font:inherit;font-weight:800;cursor:pointer;min-height:44px}.agent-sav-type[aria-pressed=true]{background:#14524b;color:#fff}.agent-sav label{display:block;font-size:13px;font-weight:800;color:#14524b;margin:10px 0 5px}.agent-sav textarea,.agent-sav input{width:100%;box-sizing:border-box;border:1.5px solid #9fc8bd;border-radius:14px;padding:11px;font:inherit;font-size:15px;background:#fff;color:#17352b}.agent-sav-warn{background:#fff4e5;border:1px solid #e5b26a;border-radius:14px;padding:10px}.agent-sav-send{display:block;text-align:center;background:#14524b;color:#fff;text-decoration:none;border-radius:16px;padding:14px;font-weight:900;margin-top:12px;min-height:24px}.agent-sav-status{font-weight:700}.agent-sav-dicter{margin-top:8px}";
+      ".agent-sav{margin-top:14px;border-top:1px solid #d7e8e2;padding-top:12px}.agent-sav h3{margin:0 0 6px;font-size:16px;color:#14524b}.agent-sav p{font-size:13px;line-height:1.45;color:#33524b}.agent-sav-types{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.agent-sav-type{border:2px solid #2c7a73;background:#fff;color:#14524b;border-radius:999px;padding:9px 12px;font:inherit;font-weight:800;cursor:pointer;min-height:44px}.agent-sav-type[aria-pressed=true]{background:#14524b;color:#fff}.agent-sav label{display:block;font-size:13px;font-weight:800;color:#14524b;margin:10px 0 5px}.agent-sav textarea,.agent-sav input{width:100%;box-sizing:border-box;border:1.5px solid #9fc8bd;border-radius:14px;padding:11px;font:inherit;font-size:15px;background:#fff;color:#17352b}.agent-sav-warn{background:#fff4e5;border:1px solid #e5b26a;border-radius:14px;padding:10px}.agent-sav-send{display:block;text-align:center;background:#14524b;color:#fff;text-decoration:none;border-radius:16px;padding:14px;font-weight:900;margin-top:12px;min-height:24px}.agent-sav-status{font-weight:700}.agent-sav-dicter{margin-top:8px}" +
+      /* Design capture site Vydel (validé Fabien) : dégradé vert profond,
+         cartes blanches, SAV vert profond. Fonctions inchangées. */
+      ".agent-panel{background:linear-gradient(180deg,#17594f 0%,#2c7a73 45%,#7fb8aa 78%,#eef8f4 100%);color:#17352b;padding:18px 14px}" +
+      ".agent-head{display:flex;gap:12px;align-items:flex-start;color:#fff}.agent-head h2{margin:0;font-size:24px;color:#fff}.agent-head p{margin:4px 0 0;color:#e6fff6;font-size:14px}" +
+      ".agent-x{margin-left:auto;border:0;background:rgba(255,255,255,.22);color:#fff;width:42px;height:42px;border-radius:50%;font-size:22px;cursor:pointer;flex:none}" +
+      ".agent-hero{background:#fff;border-radius:24px;padding:22px 16px 18px;text-align:center;margin:14px 0;box-shadow:0 6px 18px rgba(12,74,65,.18)}" +
+      ".agent-hero .agent-svg-lg{width:62px;height:77px}.agent-hero h3{margin:10px 0 0;font-size:20px;color:#17352b}.agent-hero p{margin:6px 0 0;font-size:13px;color:#5a6d68}" +
+      ".agent-q{display:block;width:100%;text-align:left;background:#fff;color:#17352b;border:0;border-radius:20px;padding:16px;font:inherit;font-weight:700;margin:10px 0;font-size:15px;cursor:pointer;min-height:52px;box-shadow:0 4px 14px rgba(12,74,65,.14)}" +
+      ".agent-answer{background:#fff;border:0;border-radius:20px;padding:16px;font-size:14px;line-height:1.5;color:#17352b;margin:10px 0}" +
+      ".agent-voix{background:#fff;border:0;border-radius:24px;padding:16px;margin-top:14px}" +
+      ".agent-sav{background:#0c4a41;border:0;border-radius:24px;padding:18px 16px;margin-top:14px;color:#d9f2e7}.agent-sav h3{color:#fff;font-size:19px}.agent-sav p{color:#d9f2e7}.agent-sav label{color:#d9f2e7}" +
+      ".agent-sav-type{border-color:#fff;background:transparent;color:#fff}.agent-sav-type[aria-pressed=true]{background:#fff;color:#0c5a4f}" +
+      ".agent-sav-warn{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.45);color:#fff}" +
+      ".agent-sav .agent-dicter{background:#fff;border-color:#fff;color:#0c5a4f}" +
+      ".agent-sav-send{background:#fff;color:#0c5a4f;border-radius:999px}" +
+      ".agent-safe{background:rgba(255,255,255,.88);border-radius:16px;padding:12px;font-size:13px;color:#14524b;margin:12px 0 0}";
     (document.head || document.documentElement).appendChild(st);
   }
   injectCss();
@@ -108,9 +124,11 @@
   btn.innerHTML = '<span class="agent-round" aria-hidden="true">' + seringue() + '</span><span class="tab-lab">Agent</span>';
 
   var panel = el('<div id="agent-panel" class="agent-panel" role="dialog" aria-label="Agent Vydel" hidden>' +
-    '<div class="agent-head">' + seringue("agent-svg-lg") +
-    '<div><h2>Agent Vydel</h2><p>Aide par écrit, sans données patients</p></div>' +
+    '<div class="agent-head">' +
+    '<div><h2>Agent Vydel</h2><p>Aide écrite et Problème / SAV</p></div>' +
     '<button type="button" class="agent-x" aria-label="Fermer l\'aide">×</button></div>' +
+    '<div class="agent-hero">' + seringue("agent-svg-lg") +
+    '<h3>Comment puis-je t\'aider ?</h3><p>Aide par écrit, sans données patients</p></div>' +
     '<div class="agent-qs"></div>' +
     '<div class="agent-answer" aria-live="polite" hidden></div>' +
     '<section class="agent-voix" aria-label="Voix d\'accueil"><h3>🔊 Voix d\'accueil</h3>' +

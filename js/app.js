@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.115-app";
+  var APP_VER = "1.99.116-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -844,7 +844,7 @@
 
   function showScreen(id) {
     /* 1.99.8 : arrivée par le lien d’essai → écran unique /essai au lieu de l’accueil ; l’ancien écran « J’ai reçu un essai » aussi */
-    if (id === "screen-welcome" && essaiOpenedByLink) { essaiOpenedByLink = false; essaiGo(); return; }
+    if (id === "screen-welcome" && essaiOpenedByLink) { essaiOpenedByLink = false; if (!isStandalone() && (isIosDevice() || onbIsAndroid())) { installGatePending = "essai"; } else { essaiGo(); return; } }
     if (id === "screen-beta") { essaiOpenedByLink = false; id = "screen-essai"; }
     ["screen-welcome", "screen-essai", "screen-pin", "screen-join", "screen-existing", "screen-beta", "screen-app", "screen-cgu", "screen-cabs"].forEach(function (s) {
       if ($(s)) $(s).hidden = s !== id;
@@ -2037,7 +2037,7 @@
   }
 
 
-  /* 1.99.115-app : réparation accès remplaçant, parcours réel Marion/Laetitia.
+  /* 1.99.116-app : réparation accès remplaçant, parcours réel Marion/Laetitia.
      L’ancienne beta perdait roles à la fusion et mergeBlocked effaçait en plus
      Marion/Cédric (administrateurs codés en dur de leur propre cabinet) : la
      preuve blocked.on=false de la validation disparaissait aussi. Il ne reste
@@ -3194,6 +3194,10 @@
     a.click();
     document.body.removeChild(a);
   });
+  function recCodeText() { return "Code de récupération Vydel :\n\n" + fmtRecCode(recShownCode) + "\n\nGardez-le précieusement, à part du PIN. Ne le transférez à personne."; }
+  if ($("btn-rec-copy")) $("btn-rec-copy").addEventListener("click", function () { if (navigator.clipboard) navigator.clipboard.writeText(recCodeText()).then(function(){toast("Code copié.");}).catch(function(){toast("Copie impossible.");}); });
+  if ($("btn-rec-share")) $("btn-rec-share").addEventListener("click", function () { if (navigator.share) navigator.share({title:"Vydel — code de récupération",text:recCodeText()}).catch(function(){}); else if (navigator.clipboard) navigator.clipboard.writeText(recCodeText()).then(function(){toast("Code copié.");}); });
+  if ($("btn-rec-download")) $("btn-rec-download").addEventListener("click", function () { var a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([recCodeText()],{type:"text/plain"})); a.download="vydel-code-recuperation.txt"; document.body.appendChild(a); a.click(); a.remove(); });
   if ($("btn-rec-noted")) $("btn-rec-noted").addEventListener("click", function () {
     $("rec-step-show").hidden = true;
     $("rec-step-check").hidden = false;
@@ -3206,6 +3210,7 @@
   });
   if ($("btn-rec-check")) $("btn-rec-check").addEventListener("click", function () {
     var v = normRecCode($("rec-check-input").value);
+    if (!$("rec-check-saved") || !$("rec-check-saved").checked) { $("rec-check-error").textContent = "Cochez d’abord : je l’ai noté ou pris en photo."; $("rec-check-error").hidden = false; return; }
     if (v.length !== 4 || v !== recShownCode.slice(-4)) {
       $("rec-check-error").textContent = "Ce ne sont pas les 4 derniers caractères. Revoyez le code.";
       $("rec-check-error").hidden = false;
@@ -3215,6 +3220,7 @@
     $("rec-code").textContent = "";
     $("rec-mail").value = "";
     $("modal-rec").hidden = true;
+    try { localStorage.setItem("tournee.recRemind", cabTopic() + "|" + (Date.now() + 3*86400000)); } catch(eR) {}
     toast("Code de récupération enregistré. Il ne sera plus affiché.");
     if (tutoHeldByRec && unlocked) {
       tutoHeldByRec = false;
@@ -3416,10 +3422,15 @@
     var b = $("rec-todo-banner");
     if (!b) return;
     var t = (meta && meta.blobId) || "";
+    var rem = ""; try { rem = localStorage.getItem("tournee.recRemind") || ""; } catch(eR) {}
+    var parts = rem.split("|");
+    var due = parts[0] === t && Number(parts[1] || 0) > 0 && Date.now() >= Number(parts[1]) && unlocked && !!secu && !!(state && state.rec && state.rec.id) && !recTodoHidden && !isKicked();
     var on = !!t && lsGet(LS_REC_TODO) === t && unlocked && !!secu && !!(state && !(state.rec && state.rec.id)) && !recTodoHidden && !isKicked();
-    b.hidden = !on;
+    if (due) { $("rec-todo-text").textContent = "Vérifiez que vous retrouvez votre code de récupération (papier ou photo), à part du PIN."; $("btn-rec-todo").textContent = "Je l’ai retrouvé"; }
+    b.hidden = !(due || on);
   }
   if ($("btn-rec-todo")) $("btn-rec-todo").addEventListener("click", function () {
+    if (state && state.rec && state.rec.id) { try { localStorage.removeItem("tournee.recRemind"); } catch(eR) {} $("rec-todo-banner").hidden = true; toast("Parfait, gardez-le à part du PIN."); return; }
     $("rec-todo-banner").hidden = true;
     createRecoveryCode(true);
   });
@@ -5368,7 +5379,7 @@
         e.stopPropagation();
         openTxRapide(p.id);
       });
-      /* 1.99.115-app : patient fait/barré, carte repliée sur une ligne : la bulle
+      /* 1.99.116-app : patient fait/barré, carte repliée sur une ligne : la bulle
          transmission rapide reste sur la ligne, visible et touchable, pour
          enchaîner toutes les transmissions en fin de tournée sans rouvrir
          chaque fiche (demande Marion). Même transmission rapide du patient,
@@ -6855,6 +6866,7 @@
     if ($("btn-staff")) $("btn-staff").hidden = !isAdmin() || isKicked();
     if ($("btn-invite-menu")) $("btn-invite-menu").hidden = !isAdmin() || isKicked();
     if ($("btn-admin-recovery")) $("btn-admin-recovery").hidden = !canAdminRecoveryInvite();
+    if ($("btn-transfer-app")) $("btn-transfer-app").hidden = !canTransferToApp();
     if ($("btn-beta-mint")) $("btn-beta-mint").hidden = !isAdmin() || isKicked();
     if ($("btn-change-pin")) $("btn-change-pin").hidden = !isAdmin() || isKicked();
     if ($("menu-archives")) $("menu-archives").hidden = !isAdmin() || isKicked();
@@ -7478,7 +7490,7 @@
     if (!r) return false;
     Object.keys(patch).forEach(function (k) { r[k] = patch[k]; });
     r.t = Date.now(); r.by = (localDisplayName() || "").slice(0, 24);
-    /* 1.99.115-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
+    /* 1.99.116-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
        sinon sa ligne Arrivées et le bouton d’envoi du lien restent masqués. */
     if (r.role === "remp" && r.st === "ok") {
       ensureTx();
@@ -8233,6 +8245,17 @@
     return !!(unlocked && secu && sessionPin && me && !isBlockedName(me) && adminRecoveryName() &&
       (seatLocked() || validatedRoleAccess(me) || isDevPhone()));
   }
+  function canTransferToApp() { var me=localDisplayName(); return !!(unlocked && secu && sessionPin && me && !isStandalone() && !isBlockedName(me)); }
+  async function createTransferInvite() {
+    if (!canTransferToApp()) { toast("Disponible depuis le navigateur, une fois connecté au cabinet."); return; }
+    var me = localDisplayName(); ensureTx(); var token = randomInvite();
+    state.invites.push({ code: token, createdAt: nowMs(), usedAt: null, v: 2, label: me, recovery: 1, transfer: 1 });
+    await persist(true);
+    if ($("modal-menu")) $("modal-menu").hidden = true;
+    if ($("modal-admin-recovery")) $("modal-admin-recovery").hidden = false;
+    showInviteDraft(token, me); fanoutRetained();
+    toast("Lien de transfert prêt : envoyez-le-vous, puis ouvrez-le depuis l’icône Vydel installée.");
+  }
   async function createAdminRecoveryInvite() {
     if (!canAdminRecoveryInvite()) { toast("Récupération réservée à un membre déjà dans ce cabinet."); return; }
     var admin = adminRecoveryName();
@@ -8408,7 +8431,7 @@ async function createInvite() {
      1.99.49 : un remplaçant refusé (« Refuser », st « no ») ne prend plus de place ; l’administrateur peut aussi
      « Libérer la place » d’une invitation utilisée dans l’historique (elle est marquée révoquée, l’accès de personne ne change). */
   var REMP_MAX = 2;
-  /* 1.99.115-app : compter des personnes distinctes, jamais des lignes d’historique.
+  /* 1.99.116-app : compter des personnes distinctes, jamais des lignes d’historique.
      Validation (activeOnly) : seuls les remplaçants réellement actifs comptent, plus les anciennes
      arrivées identifiées sans entrée de rôle. Refusés, en attente, expirés, révoqués, retirés,
      masqués, doublons et invitations utilisées inconnues ne bloquent jamais une validation.
@@ -8451,7 +8474,7 @@ async function createInvite() {
   /* 1.99.49 : invitation utilisée qui prend encore une place et que l’administrateur peut libérer dans l’historique
      (personne inconnue ou pas encore validée ; un remplaçant validé se retire dans « Personnes du cabinet »). */
   function inviteSeatFreeable(inv) {
-    return false; /* 1.99.115-app : l’historique ne prend plus de place, rien à libérer */
+    return false; /* 1.99.116-app : l’historique ne prend plus de place, rien à libérer */
     if (!inv || !inv.code || !inv.usedAt || inv.revokedAt || isLegacyInvite(inv) || inv.role === "assoc") return false;
     var who = String(inv.usedBy || "");
     var rw = who ? roleOf(who) : null;
@@ -9139,7 +9162,7 @@ async function createInvite() {
     return Object.keys(out).map(function (k) { return out[k]; });
   }
 
-  /* 1.99.115-app : la validation la plus récente gagne sur un ancien retrait ;
+  /* 1.99.116-app : la validation la plus récente gagne sur un ancien retrait ;
      un retrait postérieur à la validation continue de bloquer. */
   function reconcileValidatedBlocked(blocked, roles) {
     Object.keys(roles || {}).forEach(function (k) {
@@ -10584,7 +10607,7 @@ async function createInvite() {
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.115-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.116-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -10823,6 +10846,7 @@ async function createInvite() {
     try { registerJoinRole(); } catch (eJR) {}
     var thenSend = prenomThenSend;
     var wasRequired = prenomRequired;
+    if (wasRequired && onbNewCab() && secu && !(state && state.rec && state.rec.id)) setTimeout(function(){ createRecoveryCode(true); }, 350);
     setPrenomModalRequired(false);
     if ($("modal-prenom")) $("modal-prenom").hidden = true;
     if ($("modal-feedback")) $("modal-feedback").hidden = true;
@@ -10838,7 +10862,7 @@ async function createInvite() {
     if (wasRequired) setTimeout(maybeAskTuto, 500);
   }
 
-  /* 1.99.115-app : ouverture Messages en bas du fil, sur les derniers
+  /* 1.99.116-app : ouverture Messages en bas du fil, sur les derniers
      messages (demande Fabien). La page entière défile aussi
      (#screen-app en min-height, la liste grandit avec le contenu) :
      descendre seulement #msg-list laissait l'ouverture sur le
@@ -11556,6 +11580,7 @@ async function createInvite() {
     if ($("btn-staff")) $("btn-staff").hidden = !isAdmin() || kicked;
     if ($("btn-invite-menu")) $("btn-invite-menu").hidden = !isAdmin() || kicked;
     if ($("btn-admin-recovery")) $("btn-admin-recovery").hidden = !canAdminRecoveryInvite();
+    if ($("btn-transfer-app")) $("btn-transfer-app").hidden = !canTransferToApp();
     if ($("btn-kicked-recovery")) $("btn-kicked-recovery").hidden = !canAdminRecoveryInvite();
     if ($("btn-beta-mint")) $("btn-beta-mint").hidden = !isAdmin() || kicked;
     if ($("btn-change-pin")) $("btn-change-pin").hidden = !isAdmin() || kicked;
@@ -11762,6 +11787,7 @@ async function createInvite() {
   });
   if ($("btn-kicked-recovery")) $("btn-kicked-recovery").addEventListener("click", function () { createAdminRecoveryInvite(); });
   if ($("btn-admin-recovery")) $("btn-admin-recovery").addEventListener("click", function () { createAdminRecoveryInvite(); });
+  if ($("btn-transfer-app")) $("btn-transfer-app").addEventListener("click", function () { createTransferInvite(); });
   if ($("btn-admin-recovery-share")) $("btn-admin-recovery-share").addEventListener("click", shareInviteText);
   if ($("btn-admin-recovery-copy")) $("btn-admin-recovery-copy").addEventListener("click", copyInviteText);
   if ($("btn-admin-recovery-close")) $("btn-admin-recovery-close").addEventListener("click", function () { if ($("modal-admin-recovery")) $("modal-admin-recovery").hidden = true; });
@@ -16027,7 +16053,7 @@ async function createInvite() {
   }
   if ($("btn-plan-prev")) $("btn-plan-prev").addEventListener("click", function () { shiftPlanMonth(-1); });
   if ($("btn-plan-next")) $("btn-plan-next").addEventListener("click", function () { shiftPlanMonth(1); });
-  /* 1.99.115-app : swipe sur le calendrier du planning, comme le calendrier du
+  /* 1.99.116-app : swipe sur le calendrier du planning, comme le calendrier du
      téléphone. Glisser de droite à gauche = mois suivant (décembre -> janvier),
      de gauche à droite = mois précédent. Seuil net pour ne pas confondre avec
      un tap sur un jour ; le clic qui suit un vrai swipe est neutralisé, donc
@@ -17169,11 +17195,14 @@ async function createInvite() {
   });
 
   /* Accueil : étape 1 « installer » (iPhone : 3 touches ; Android : bouton), puis « créer » ou « invitation ». */
+  var installGatePending = "", installGateSkipped = false;
   function renderWelcomeOnb() {
     var sa = isStandalone(), ios = isIosDevice(), andr = onbIsAndroid();
     var di = typeof deferredInstall !== "undefined" && !!deferredInstall;
     var inst = !sa && (ios || andr || di);
-    onbShow("onb-install", inst);
+    onbShow("onb-install", inst && !installGateSkipped);
+    onbShow("onb-choices", !inst || installGateSkipped);
+    onbShow("welcome-title", !inst || installGateSkipped);
     onbShow("onb-ios", ios);
     onbShow("onb-android", !ios);
     var step = $("onb-step-welcome");
@@ -17186,6 +17215,7 @@ async function createInvite() {
     if (l) { l.textContent = sa ? "Que souhaitez-vous faire ?" : l.getAttribute("data-orig"); l.hidden = inst; }
   }
   if ($("btn-onb-installed")) $("btn-onb-installed").addEventListener("click", function () { onbShow("onb-installed-msg", true); });
+  if ($("btn-onb-skip-install")) $("btn-onb-skip-install").addEventListener("click", function () { installGateSkipped = true; renderWelcomeOnb(); if (installGatePending === "essai") { installGatePending = ""; if (!cguAccepted()) { cguNext = "essai"; openCgu(false); } else essaiGo(); } });
   if ($("btn-onb-noway")) $("btn-onb-noway").addEventListener("click", function () { openSouci("install"); });
   if ($("btn-souci-welcome")) $("btn-souci-welcome").addEventListener("click", function () { openSouci(""); });
 

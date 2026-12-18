@@ -123,7 +123,7 @@
     '<button type="button" class="agent-voix-mode" data-mode="citation" aria-pressed="true">Bonjour + citation</button>' +
     '<button type="button" class="agent-voix-mode" data-mode="resume" aria-pressed="false">+ passages prévus</button></div>' +
     '<p class="agent-voix-status" id="agent-voix-status" role="status"></p>' +
-    '<p>Voix locale gratuite du téléphone : le timbre peut changer selon l\'iPhone ou l\'Android. Si le navigateur bloque le son automatique, un bouton « Écouter le bonjour » apparaîtra au premier toucher. Une seule fois par jour, et le bouton Couper reste visible pendant la phrase.</p></section>' +
+    '<p>Voix locale gratuite du téléphone : le timbre peut changer selon l\'iPhone ou l\'Android. Si le navigateur bloque le son automatique, un bouton « Écouter le bonjour » apparaîtra au premier toucher. Accueil une seule fois par jour, puis encouragements seulement aux moments clés : moitié du parcours, plus que 2, plus que 1, tournée terminée. Jamais à chaque passage, aucun nom de patient, et le bouton Couper reste visible pendant la phrase.</p></section>' +
     '<section class="agent-sav" aria-label="Problème SAV"><h3>🛠️ Problème / SAV</h3>' +
     '<p>Un bug, une question, l\'abonnement ou une suggestion ? Décrivez-le ici : le bouton ouvre votre application e-mail avec un message pré-rempli vers contact@vydel.fr. Vous relisez, puis vous envoyez depuis votre e-mail.</p>' +
     '<p class="agent-sav-warn"><strong>N\'écrivez aucun nom de patient, aucune adresse, aucun soin.</strong> Ce n\'est pas un service d\'urgence médicale.</p>' +
@@ -379,6 +379,74 @@
   setTimeout(voixMaybeToday, 900);
   setInterval(voixMaybeToday, 4000);
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") setTimeout(voixMaybeToday, 600); });
+
+
+  /* Encouragements aux moments clés seulement, si voix activée.
+     Moitié du parcours, plus que 2, plus que 1, tournée terminée.
+     Pas à chaque passage, aucun nom de patient, une fois par jour et par étape.
+     Au premier relevé du jour, les étapes déjà passées sont marquées sans parler
+     pour éviter une phrase surprise à l'ouverture ou chez un patient. */
+  var voixMilestoneBaselineDone = false;
+  var voixMilestoneQueue = [];
+  function voixMilestonePhrases(kind) {
+    var n = voixName();
+    var hello = n ? " " + n : "";
+    var sets = {
+      half: ["Bravo" + hello + ", tu es à la moitié de ta tournée. Continue comme ça.", "Moitié du parcours" + hello + ", beau travail. On garde le rythme.", "Tu as fait la moitié" + hello + ", c’est déjà une belle matinée."],
+      two: ["Plus que deux passages" + hello + ", tu y es presque.", "Encore deux passages" + hello + ", courage, la fin approche.", "Plus que deux" + hello + ", tu tiens le bon bout."],
+      one: ["Plus qu’un passage" + hello + ", dernier effort.", "Encore un passage" + hello + ", et ta tournée sera terminée.", "Dernier passage" + hello + ", bravo pour cette tournée."],
+      done: ["Tournée terminée" + hello + ", bravo. Rien en attente, tu peux souffler.", "C’est terminé" + hello + ", belle tournée. Merci pour ton travail.", "Tournée à jour" + hello + ", tout est fait. Bravo."]
+    };
+    var arr = sets[kind] || [];
+    var d = new Date();
+    var idx = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000) % arr.length;
+    return arr[idx];
+  }
+  function voixSpeakText(text) {
+    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") return false;
+    var u = new SpeechSynthesisUtterance(text);
+    u.lang = "fr-FR"; u.rate = 0.95; u.pitch = 1.05; u.volume = 1;
+    var v = voixPick(); if (v) u.voice = v;
+    u.onstart = function () { voixSpeaking = true; voixUi(); };
+    u.onend = u.onerror = function () {
+      voixSpeaking = false; voixUi();
+      setTimeout(voixMilestoneFlush, 500);
+    };
+    try { window.speechSynthesis.speak(u); return true; } catch (e) { return false; }
+  }
+  function voixMilestoneFlush() {
+    if (voixSpeaking || !voixMilestoneQueue.length || !voixSettings().enabled) return;
+    var app = document.getElementById("screen-app");
+    if (!app || app.hidden || document.visibilityState !== "visible") return;
+    voixSpeakText(voixMilestoneQueue.shift());
+  }
+  function voixMilestonesCheck() {
+    if (!voixSettings().enabled) return;
+    var app = document.getElementById("screen-app");
+    if (!app || app.hidden) return;
+    var c = document.getElementById("counter");
+    var m = c ? c.textContent.match(/(\d+)\s*\/\s*(\d+)/) : null;
+    if (!m) return;
+    var done = Number(m[1]), total = Number(m[2]);
+    if (!total || done < 0 || done > total) return;
+    var remaining = total - done;
+    var reached = [];
+    if (done >= Math.ceil(total / 2) && remaining > 2) reached.push("half");
+    if (remaining === 2) reached.push("two");
+    if (remaining === 1) reached.push("one");
+    if (remaining === 0 && done > 0) reached.push("done");
+    var today = voixToday();
+    reached.forEach(function (kind) {
+      var key = "vydel-voix-etape-" + today + "-" + kind;
+      var seen = false;
+      try { seen = localStorage.getItem(key) === "1"; if (!seen) localStorage.setItem(key, "1"); } catch (e) {}
+      if (!seen && voixMilestoneBaselineDone) voixMilestoneQueue.push(voixMilestonePhrases(kind));
+    });
+    voixMilestoneBaselineDone = true;
+    if (voixMilestoneQueue.length) setTimeout(voixMilestoneFlush, 900);
+  }
+  setInterval(voixMilestonesCheck, 3000);
+  setTimeout(voixMilestonesCheck, 1600);
 
   function setPanel(open) {
     panel.hidden = !open;

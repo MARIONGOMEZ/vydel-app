@@ -2,8 +2,8 @@
    sans la 5 « dupliquer un passage ») :
    1 mode voiture gros boutons + dicter · 2 photo ordonnance guidée
    (cadre + netteté) · 3 relève remplaçant · 4 recherche globale ·
-   6 code couleur par associé · 8 modèles de transmission · 9 qui est sur
-   la tournée · 10 alerte passage oublié · 11 note épinglée cabinet ·
+   6 code couleur par associé · 8 modèles de transmission ·
+   10 alerte passage oublié · 11 note épinglée cabinet ·
    12 historique patient simple · 13 mode hors ligne clair.
    Fichier séparé : un souci ici ne casse pas Vydel. Données lues sur
    ce téléphone (window.__vydelSnapshot2), aucun envoi externe. */
@@ -38,7 +38,8 @@
     st.textContent =
       ".amel-bar,.a2-bar{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 2px}" +
       ".amel-btn,.a2-btn{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:5px;background:#fff;border:1.5px solid #2c7a73;color:#1f5c56;border-radius:999px;min-height:40px;height:40px;padding:5px 11px;font-weight:800;cursor:pointer;font:inherit;font-size:14px;line-height:1.15;white-space:nowrap}" +
-      ".amel-bar .amel-btn,.a2-bar .a2-btn{flex:1 1 0;min-width:0;padding-left:6px;padding-right:6px}" +
+      ".amel-bar .amel-btn{flex:1 1 0;min-width:0;padding-left:6px;padding-right:6px}" +
+      ".a2-bar{justify-content:center}.a2-bar .a2-btn{flex:0 1 calc(50% - 3px);min-width:0;padding-left:6px;padding-right:6px}" +
       "#a2-global-results{background:#fff;border:1.5px solid #cfe6e1;border-radius:16px;padding:8px 12px;margin:6px 0}" +
       "#a2-global-results[hidden]{display:none!important}" +
       "#a2-global-results h3{margin:8px 0 2px;color:#1f5c56;font-size:15px}" +
@@ -186,23 +187,6 @@
     renderGlobalResults();
   }
 
-  /* 9. Qui est sur la tournée */
-  function showQui() {
-    var s = snap(); if (!s || !s.unlocked) return;
-    var now = Date.now();
-    var h = "<h3>Présence</h3>" + (s.people.length ? s.people.map(function (x) {
-      var mins = x.lastSeen ? Math.round((now - x.lastSeen) / 60000) : null;
-      var vu = mins == null ? "jamais vu" : mins < 3 ? "en ligne" : mins < 60 ? "vu il y a " + mins + " min" : "vu il y a " + Math.round(mins / 60) + " h";
-      return row(dot(x.name) + esc(x.name) + (x.role === "admin" ? " · administratrice" : ""), vu);
-    }).join("") : "<p>Personne pour l'instant.</p>");
-    h += "<h3>Qui a fait quel passage aujourd'hui</h3>" + (s.todayEntries.filter(function (e) { return e.done; }).map(function (e) {
-      return row("✓ " + esc(e.name), e.doneBy ? dot(e.doneBy) + esc(e.doneBy) : "—");
-    }).join("") || "<p>Aucun passage coché.</p>");
-    h += "<h3>Reste à faire</h3>" + (s.todayEntries.filter(function (e) { return !e.done; }).map(function (e) {
-      return row(esc(e.name), e.cr ? esc(e.cr) : "");
-    }).join("") || "<p>Tournée terminée 🎉</p>");
-    openPanel("qui", "👥 Qui est sur la tournée", h);
-  }
 
   /* Barre d'actions + note épinglée (11) + oubli (10) + hors ligne (13) */
   function ensureBar(s) {
@@ -213,13 +197,11 @@
       wrap = document.createElement("div"); wrap.id = "a2-wrap";
       wrap.innerHTML = '<div id="a2-offline"></div><div id="a2-note"></div><div id="a2-oubli"></div>' +
         '<div class="a2-bar">' +
-        '<button type="button" class="a2-btn" id="a2-btn-releve">🤝 Relève</button>' +
-        '<button type="button" class="a2-btn" id="a2-btn-qui">👥 Qui est là</button></div>';
+        '<button type="button" class="a2-btn" id="a2-btn-releve">🤝 Relève</button></div>';
       var amelBar = document.getElementById("amel-bar");
       if (amelBar && amelBar.parentNode) amelBar.parentNode.insertBefore(wrap, amelBar.nextSibling);
       else list.parentNode.insertBefore(wrap, list);
       wrap.querySelector("#a2-btn-releve").addEventListener("click", showReleve);
-      wrap.querySelector("#a2-btn-qui").addEventListener("click", showQui);
     }
     if (!s || !s.unlocked) return;
     /* 13 hors ligne clair */

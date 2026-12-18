@@ -1,30 +1,30 @@
 /* Vydel — cache de l’appli + notifications génériques (aucun nom de patient). */
-const CACHE = "tournee-shell-1.99.98-app";
+const CACHE = "tournee-shell-1.99.99-app";
 const SHELL = [
   "./",
   "./index.html",
-  "./css/app.css?v=1.99.98-app",
+  "./css/app.css?v=1.99.99-app",
   "./css/leaflet.css",
-  "./css/leaflet.css?v=1.99.98-app",
+  "./css/leaflet.css?v=1.99.99-app",
   "./js/app.js",
-  "./js/app.js?v=1.99.98-app",
+  "./js/app.js?v=1.99.99-app",
   "./js/photo-sync.js",
-  "./js/photo-sync.js?v=1.99.98-app",
+  "./js/photo-sync.js?v=1.99.99-app",
   "./js/agent.js",
-  "./js/agent.js?v=1.99.98-app",
+  "./js/agent.js?v=1.99.99-app",
   "./js/ameliorations.js",
-  "./js/ameliorations.js?v=1.99.98-app",
-  "./js/ameliorations2.js?v=1.99.98-app",
+  "./js/ameliorations.js?v=1.99.99-app",
+  "./js/ameliorations2.js?v=1.99.99-app",
   "./js/retour-android.js",
-  "./js/retour-android.js?v=1.99.98-app",
+  "./js/retour-android.js?v=1.99.99-app",
   "./js/import.js",
-  "./js/import.js?v=1.99.98-app",
+  "./js/import.js?v=1.99.99-app",
   "./js/leaflet.js",
-  "./js/leaflet.js?v=1.99.98-app",
+  "./js/leaflet.js?v=1.99.99-app",
   "./js/mqtt.min.js",
-  "./js/mqtt.min.js?v=1.99.98-app",
+  "./js/mqtt.min.js?v=1.99.99-app",
   "./js/mqtt-lite.js",
-  "./js/mqtt-lite.js?v=1.99.98-app",
+  "./js/mqtt-lite.js?v=1.99.99-app",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
@@ -69,6 +69,7 @@ self.addEventListener("install", (event) => {
    1.99.45 : si navigate() manque, une notification unique propose
    d'ouvrir l'appli (repli ci-dessous). */
 const updAckedIds = new Set();
+const updDontIds = new Set(); /* fiche ouverte : ne jamais recharger de force */
 const updSeenIds = new Set();
 const updNotifiedIds = new Set(); /* 1.99.45 : notification de repli envoyée une seule fois par version */
 
@@ -91,7 +92,9 @@ self.addEventListener("activate", (event) => {
           list.forEach((c) => {
             try {
               if (!updSeenIds.has(c.id)) return; /* page chargée après l'activation : déjà neuve */
-              if (updAckedIds.has(c.id)) return; /* elle s'en occupe elle-même */
+              if (updDontIds.has(c.id)) return; /* fiche ouverte : on laisse finir */
+              /* Page ayant répondu UPDATE_ACK mais toujours là après le délai :
+                 son rechargement a échoué ou traîne, on la recharge une fois. */
               let p = "";
               try { p = new URL(c.url).pathname; } catch (e) {}
               if (p !== "/" && !p.endsWith("/index.html")) return;
@@ -111,7 +114,7 @@ self.addEventListener("activate", (event) => {
                     body: "Nouvelle version installée — touchez pour l'ouvrir",
                     icon: "./icons/icon-192.png",
                     badge: "./icons/icon-192.png",
-                    tag: "vydel-update-1.99.98-app",
+                    tag: "vydel-update-1.99.99-app",
                     renotify: false,
                     data: { k: "", tab: "tournee" }
                   });
@@ -122,9 +125,10 @@ self.addEventListener("activate", (event) => {
           });
           updSeenIds.clear();
           updAckedIds.clear();
+          updDontIds.clear();
           resolve();
         }).catch(() => resolve());
-      }, 2000);
+      }, 4000);
     }))
   );
 });
@@ -185,12 +189,15 @@ self.addEventListener("message", (event) => {
       data: { k: "", tab: nTab }
     }));
   }
-  if (msg.type === "SKIP_WAIT") self.skipWaiting();
+  if (msg.type === "SKIP_WAIT") event.waitUntil(self.skipWaiting());
   /* 1.99.44 : la page dit qu'elle gère la mise à jour elle-même
      (UPDATE_ACK : elle se recharge ; DONT_NAVIGATE : une fiche est ouverte,
      elle affiche la fenêtre) — le service worker ne la recharge pas de force. */
-  if ((msg.type === "UPDATE_ACK" || msg.type === "DONT_NAVIGATE") && event.source && event.source.id) {
+  if (msg.type === "UPDATE_ACK" && event.source && event.source.id) {
     try { updAckedIds.add(event.source.id); } catch (e) {}
+  }
+  if (msg.type === "DONT_NAVIGATE" && event.source && event.source.id) {
+    try { updDontIds.add(event.source.id); } catch (e) {}
   }
 });
 

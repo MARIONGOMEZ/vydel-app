@@ -90,6 +90,8 @@
       ".agent-dicter-wrap{display:inline-flex!important;flex-wrap:wrap;align-items:center;gap:8px}" +
       ".agent-dicter{background:#fff;border:2px solid #2c7a73;color:#1f5c56;border-radius:16px;min-height:48px;padding:10px 14px;font-weight:800;cursor:pointer}" +
       ".agent-dicter.agent-listening{background:#fdecec;border-color:#a33b3b;color:#a33b3b}" +
+      ".agent-voix{margin-top:14px;border-top:1px solid #d7e8e2;padding-top:12px}.agent-voix h3{margin:0 0 6px;font-size:16px;color:#14524b}.agent-voix p{font-size:13px;line-height:1.45;color:#33524b}.agent-voix-row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.agent-voix button{border:2px solid #2c7a73;background:#fff;color:#14524b;border-radius:999px;padding:10px 13px;font:inherit;font-weight:800;cursor:pointer;min-height:44px}.agent-voix button[aria-pressed=true]{background:#14524b;color:#fff}.agent-voix .agent-voix-main{background:#14524b;color:#fff}.agent-voix-status{font-weight:700}" +
+      "#agent-voix-stop{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(78px + env(safe-area-inset-bottom,0px));z-index:90;background:#14524b;color:#fff;border:2px solid #fff;border-radius:999px;padding:12px 18px;font:inherit;font-weight:900;box-shadow:0 8px 22px rgba(20,82,75,.35);cursor:pointer;min-height:48px}#agent-voix-stop[hidden]{display:none!important}" +
       ".agent-sav{margin-top:14px;border-top:1px solid #d7e8e2;padding-top:12px}.agent-sav h3{margin:0 0 6px;font-size:16px;color:#14524b}.agent-sav p{font-size:13px;line-height:1.45;color:#33524b}.agent-sav-types{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.agent-sav-type{border:2px solid #2c7a73;background:#fff;color:#14524b;border-radius:999px;padding:9px 12px;font:inherit;font-weight:800;cursor:pointer;min-height:44px}.agent-sav-type[aria-pressed=true]{background:#14524b;color:#fff}.agent-sav label{display:block;font-size:13px;font-weight:800;color:#14524b;margin:10px 0 5px}.agent-sav textarea,.agent-sav input{width:100%;box-sizing:border-box;border:1.5px solid #9fc8bd;border-radius:14px;padding:11px;font:inherit;font-size:15px;background:#fff;color:#17352b}.agent-sav-warn{background:#fff4e5;border:1px solid #e5b26a;border-radius:14px;padding:10px}.agent-sav-send{display:block;text-align:center;background:#14524b;color:#fff;text-decoration:none;border-radius:16px;padding:14px;font-weight:900;margin-top:12px;min-height:24px}.agent-sav-status{font-weight:700}.agent-sav-dicter{margin-top:8px}";
     (document.head || document.documentElement).appendChild(st);
   }
@@ -111,6 +113,17 @@
     '<button type="button" class="agent-x" aria-label="Fermer l\'aide">×</button></div>' +
     '<div class="agent-qs"></div>' +
     '<div class="agent-answer" aria-live="polite" hidden></div>' +
+    '<section class="agent-voix" aria-label="Voix d\'accueil"><h3>🔊 Voix d\'accueil</h3>' +
+    '<p>Une voix chaleureuse qui vous accueille à la première ouverture du jour, après le code PIN : bonjour avec votre prénom, une petite citation et, si vous voulez, le nombre de passages prévus. Aucun nom de patient n\'est prononcé. Éteinte par défaut, réglage propre à cet appareil.</p>' +
+    '<div class="agent-voix-row"><button type="button" id="agent-voix-toggle" aria-pressed="false">Activer la voix d\'accueil</button>' +
+    '<button type="button" id="agent-voix-example">▶ Écouter un exemple</button>' +
+    '<button type="button" id="agent-voix-stop-panel" hidden>⏹ Couper la voix</button></div>' +
+    '<div class="agent-voix-row" role="group" aria-label="Contenu de la voix d\'accueil">' +
+    '<button type="button" class="agent-voix-mode" data-mode="bonjour" aria-pressed="false">Bonjour seulement</button>' +
+    '<button type="button" class="agent-voix-mode" data-mode="citation" aria-pressed="true">Bonjour + citation</button>' +
+    '<button type="button" class="agent-voix-mode" data-mode="resume" aria-pressed="false">+ passages prévus</button></div>' +
+    '<p class="agent-voix-status" id="agent-voix-status" role="status"></p>' +
+    '<p>Voix locale gratuite du téléphone : le timbre peut changer selon l\'iPhone ou l\'Android. Si le navigateur bloque le son automatique, un bouton « Écouter le bonjour » apparaîtra au premier toucher. Accueil une seule fois par jour, puis encouragements seulement aux moments clés : moitié du parcours, plus que 2, plus que 1, tournée terminée. Jamais à chaque passage, aucun nom de patient, et le bouton Couper reste visible pendant la phrase.</p></section>' +
     '<section class="agent-sav" aria-label="Problème SAV"><h3>🛠️ Problème / SAV</h3>' +
     '<p>Un bug, une question, l\'abonnement ou une suggestion ? Décrivez-le ici : le bouton ouvre votre application e-mail avec un message pré-rempli vers contact@vydel.fr. Vous relisez, puis vous envoyez depuis votre e-mail.</p>' +
     '<p class="agent-sav-warn"><strong>N\'écrivez aucun nom de patient, aucune adresse, aucun soin.</strong> Ce n\'est pas un service d\'urgence médicale.</p>' +
@@ -217,6 +230,223 @@
     dicter(savText, savDicterBtn, panel.querySelector("#agent-sav-dicter-status"));
   });
   savUpdate();
+
+
+  /* --- Voix d'accueil chaleureuse (style voix 1 validé par Fabien) ---
+     Éteinte par défaut, réglage par appareil, voix locale gratuite
+     speechSynthesis. Prénom local adapté à la personne qui travaille,
+     citation du jour affichée, résumé uniquement chiffré. Aucun patient. */
+  var VOIX_KEY = "vydel-voix-accueil-v1";
+  var VOIX_LAST = "vydel-voix-accueil-dernier-jour";
+  var voixSpeaking = false;
+  var voixPendingToday = false;
+  var voixStopBtn = el('<button type="button" id="agent-voix-stop" hidden>⏹ Couper la voix</button>');
+  function voixSettings() {
+    try {
+      var s = JSON.parse(localStorage.getItem(VOIX_KEY) || "null");
+      if (s && typeof s === "object") return { enabled: !!s.enabled, mode: ["bonjour","citation","resume"].indexOf(s.mode) >= 0 ? s.mode : "citation" };
+    } catch (e) {}
+    return { enabled: false, mode: "citation" };
+  }
+  function voixSave(s) { try { localStorage.setItem(VOIX_KEY, JSON.stringify(s)); } catch (e) {} }
+  function voixToday() {
+    var d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+  }
+  function voixName() {
+    var n = "";
+    try { n = String(localStorage.getItem("tournee.displayName") || "").trim(); } catch (e) {}
+    if (!n) {
+      var h = document.getElementById("hello");
+      var t = h ? h.textContent.trim() : "";
+      if (/^Bonjour\s+/.test(t)) n = t.replace(/^Bonjour\s+/, "").trim();
+    }
+    return n === "Développeur" ? "" : n.slice(0, 24);
+  }
+  function voixPhrase() {
+    var s = voixSettings();
+    var n = voixName();
+    var hour = new Date().getHours();
+    var salut = hour >= 18 ? "Bonsoir" : "Bonjour";
+    var parts = [salut + (n ? " " + n : "") + ", j’espère que tu vas bien aujourd’hui."];
+    if (s.mode !== "bonjour") {
+      var q = document.getElementById("day-quote");
+      var quote = q ? q.textContent.trim() : "";
+      if (quote) parts.push(quote);
+    }
+    if (s.mode === "resume") {
+      var c = document.getElementById("counter");
+      var m = c ? c.textContent.match(/(\d+)\s*\/\s*(\d+)/) : null;
+      if (m) {
+        var total = Number(m[2]);
+        parts.push(total > 0 ? "Ta tournée du matin est prête : " + total + (total > 1 ? " passages prévus" : " passage prévu") + ". Je t’accompagne, belle tournée." : "Ta tournée est à jour, rien en attente. Belle journée.");
+      }
+    } else if (s.mode === "citation") {
+      parts.push("Belle tournée, je t’accompagne.");
+    }
+    return parts.join(" ");
+  }
+  function voixPick() {
+    if (!("speechSynthesis" in window)) return null;
+    var voices = [];
+    try { voices = window.speechSynthesis.getVoices() || []; } catch (e) {}
+    var fr = voices.filter(function (v) { return /^fr([-_]|$)/i.test(v.lang || ""); });
+    var warm = ["amélie","amelie","audrey","marie","julie","céline","celine","virginie","google français","microsoft denise","microsoft julie"];
+    for (var i = 0; i < warm.length; i++) {
+      var found = fr.find(function (v) { return (v.name || "").toLowerCase().indexOf(warm[i]) >= 0; });
+      if (found) return found;
+    }
+    return fr.find(function (v) { return v.localService; }) || fr[0] || null;
+  }
+  function voixUi() {
+    var s = voixSettings();
+    var t = panel.querySelector("#agent-voix-toggle");
+    if (t) { t.textContent = s.enabled ? "Voix d’accueil activée ✓" : "Activer la voix d’accueil"; t.setAttribute("aria-pressed", s.enabled ? "true" : "false"); }
+    panel.querySelectorAll(".agent-voix-mode").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.mode === s.mode ? "true" : "false"); });
+    var stop = panel.querySelector("#agent-voix-stop-panel");
+    if (stop) stop.hidden = !voixSpeaking;
+    voixStopBtn.hidden = !voixSpeaking && !voixPendingToday;
+    voixStopBtn.textContent = voixSpeaking ? "⏹ Couper la voix" : "🔊 Écouter le bonjour";
+  }
+  function voixStatus(text) {
+    var st = panel.querySelector("#agent-voix-status");
+    if (st) st.textContent = text || "";
+  }
+  function voixStop() {
+    voixPendingToday = false;
+    try { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); } catch (e) {}
+    voixSpeaking = false;
+    voixUi();
+  }
+  function voixSpeak(markToday) {
+    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
+      voixStatus("La voix locale n’est pas disponible sur cet appareil ou ce navigateur.");
+      return false;
+    }
+    try { window.speechSynthesis.cancel(); } catch (e) {}
+    var u = new SpeechSynthesisUtterance(voixPhrase());
+    u.lang = "fr-FR"; u.rate = 0.95; u.pitch = 1.05; u.volume = 1;
+    var v = voixPick(); if (v) u.voice = v;
+    var started = false;
+    u.onstart = function () {
+      started = true; voixSpeaking = true; voixPendingToday = false;
+      if (markToday) { try { localStorage.setItem(VOIX_LAST, voixToday()); } catch (e) {} }
+      voixUi();
+    };
+    u.onend = u.onerror = function () { voixSpeaking = false; voixUi(); };
+    try { window.speechSynthesis.speak(u); } catch (e) { voixStatus("La voix n’a pas pu démarrer sur cet appareil."); return false; }
+    if (markToday) {
+      setTimeout(function () {
+        if (!started && voixSettings().enabled) { voixPendingToday = true; voixUi(); }
+      }, 1400);
+    }
+    return true;
+  }
+  function voixMaybeToday() {
+    var s = voixSettings();
+    if (!s.enabled || voixSpeaking || voixPendingToday) return;
+    var last = "";
+    try { last = localStorage.getItem(VOIX_LAST) || ""; } catch (e) {}
+    if (last === voixToday()) return;
+    var app = document.getElementById("screen-app");
+    if (!app || app.hidden || document.visibilityState !== "visible") return;
+    if (!voixName() && !(document.getElementById("hello") || {}).textContent) return;
+    voixSpeak(true);
+  }
+  voixStopBtn.addEventListener("click", function () {
+    if (voixSpeaking) { voixStop(); voixStatus("Voix coupée."); }
+    else if (voixPendingToday) { voixPendingToday = false; voixUi(); voixSpeak(true); }
+  });
+  panel.querySelector("#agent-voix-toggle").addEventListener("click", function () {
+    var s = voixSettings(); s.enabled = !s.enabled; voixSave(s); voixUi();
+    voixStatus(s.enabled ? "Activée sur cet appareil : elle parlera à la première ouverture du jour, après le code PIN." : "Désactivée sur cet appareil.");
+    if (!s.enabled) voixStop();
+  });
+  panel.querySelectorAll(".agent-voix-mode").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var s = voixSettings(); s.mode = b.dataset.mode; voixSave(s); voixUi();
+    });
+  });
+  panel.querySelector("#agent-voix-example").addEventListener("click", function () {
+    voixStatus("Exemple avec la voix locale de cet appareil.");
+    voixSpeak(false);
+  });
+  panel.querySelector("#agent-voix-stop-panel").addEventListener("click", function () { voixStop(); voixStatus("Voix coupée."); });
+  if ("speechSynthesis" in window && window.speechSynthesis.addEventListener) {
+    try { window.speechSynthesis.addEventListener("voiceschanged", voixPick); } catch (e) {}
+  }
+  voixUi();
+  setTimeout(voixMaybeToday, 900);
+  setInterval(voixMaybeToday, 4000);
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") setTimeout(voixMaybeToday, 600); });
+
+
+  /* Encouragements aux moments clés seulement, si voix activée.
+     Moitié du parcours, plus que 2, plus que 1, tournée terminée.
+     Pas à chaque passage, aucun nom de patient, une fois par jour et par étape.
+     Au premier relevé du jour, les étapes déjà passées sont marquées sans parler
+     pour éviter une phrase surprise à l'ouverture ou chez un patient. */
+  var voixMilestoneBaselineDone = false;
+  var voixMilestoneQueue = [];
+  function voixMilestonePhrases(kind) {
+    var n = voixName();
+    var hello = n ? " " + n : "";
+    var sets = {
+      half: ["Bravo" + hello + ", tu es à la moitié de ta tournée. Continue comme ça.", "Moitié du parcours" + hello + ", beau travail. On garde le rythme.", "Tu as fait la moitié" + hello + ", c’est déjà une belle matinée."],
+      two: ["Plus que deux passages" + hello + ", tu y es presque.", "Encore deux passages" + hello + ", courage, la fin approche.", "Plus que deux" + hello + ", tu tiens le bon bout."],
+      one: ["Plus qu’un passage" + hello + ", dernier effort.", "Encore un passage" + hello + ", et ta tournée sera terminée.", "Dernier passage" + hello + ", bravo pour cette tournée."],
+      done: ["Tournée terminée" + hello + ", bravo. Rien en attente, tu peux souffler.", "C’est terminé" + hello + ", belle tournée. Merci pour ton travail.", "Tournée à jour" + hello + ", tout est fait. Bravo."]
+    };
+    var arr = sets[kind] || [];
+    var d = new Date();
+    var idx = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000) % arr.length;
+    return arr[idx];
+  }
+  function voixSpeakText(text) {
+    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") return false;
+    var u = new SpeechSynthesisUtterance(text);
+    u.lang = "fr-FR"; u.rate = 0.95; u.pitch = 1.05; u.volume = 1;
+    var v = voixPick(); if (v) u.voice = v;
+    u.onstart = function () { voixSpeaking = true; voixUi(); };
+    u.onend = u.onerror = function () {
+      voixSpeaking = false; voixUi();
+      setTimeout(voixMilestoneFlush, 500);
+    };
+    try { window.speechSynthesis.speak(u); return true; } catch (e) { return false; }
+  }
+  function voixMilestoneFlush() {
+    if (voixSpeaking || !voixMilestoneQueue.length || !voixSettings().enabled) return;
+    var app = document.getElementById("screen-app");
+    if (!app || app.hidden || document.visibilityState !== "visible") return;
+    voixSpeakText(voixMilestoneQueue.shift());
+  }
+  function voixMilestonesCheck() {
+    if (!voixSettings().enabled) return;
+    var app = document.getElementById("screen-app");
+    if (!app || app.hidden) return;
+    var c = document.getElementById("counter");
+    var m = c ? c.textContent.match(/(\d+)\s*\/\s*(\d+)/) : null;
+    if (!m) return;
+    var done = Number(m[1]), total = Number(m[2]);
+    if (!total || done < 0 || done > total) return;
+    var remaining = total - done;
+    var reached = [];
+    if (done >= Math.ceil(total / 2) && remaining > 2) reached.push("half");
+    if (remaining === 2) reached.push("two");
+    if (remaining === 1) reached.push("one");
+    if (remaining === 0 && done > 0) reached.push("done");
+    var today = voixToday();
+    reached.forEach(function (kind) {
+      var key = "vydel-voix-etape-" + today + "-" + kind;
+      var seen = false;
+      try { seen = localStorage.getItem(key) === "1"; if (!seen) localStorage.setItem(key, "1"); } catch (e) {}
+      if (!seen && voixMilestoneBaselineDone) voixMilestoneQueue.push(voixMilestonePhrases(kind));
+    });
+    voixMilestoneBaselineDone = true;
+    if (voixMilestoneQueue.length) setTimeout(voixMilestoneFlush, 900);
+  }
+  setInterval(voixMilestonesCheck, 3000);
+  setTimeout(voixMilestonesCheck, 1600);
 
   function setPanel(open) {
     panel.hidden = !open;
@@ -345,6 +575,7 @@
       if (bar && btn.parentNode !== bar) bar.appendChild(btn);
       else if (!bar && !btn.isConnected) document.body.appendChild(btn);
       if (!panel.isConnected) document.body.appendChild(panel);
+      if (!voixStopBtn.isConnected) document.body.appendChild(voixStopBtn);
       addDicter("tx-rapide-text", "#modal-tx-rapide .sheet", "#modal-tx-rapide .row-btns");
       window.__vydelAgentReady = !!document.getElementById("btn-agent") &&
         !!document.getElementById("btn-dicter-tx-rapide-text");

@@ -3023,7 +3023,7 @@ html.tab-tournee .app-head .topbar-day .day-nav-btn,
 #btn-agent.agent-tab, #btn-agent .tab-lab { color: #14524b !important; }
 #btn-agent.agent-open { background: var(--teal-s) !important; }
 
-/* 1.99.94-app : textes hors cartes blanches lisibles sur le dégradé (retour
+/* 1.99.95-app : textes hors cartes blanches lisibles sur le dégradé (retour
    Fabien, écran Transmissions). Audit tous écrans : titres de section,
    dates, phrases d'aide et libellés secondaires posés directement sur
    le dégradé. Haut vert foncé = blanc fort contraste + ombre ; zones

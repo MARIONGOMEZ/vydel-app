@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.121-app";
+  var APP_VER = "1.99.122-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -2203,7 +2203,7 @@
   }
 
 
-  /* 1.99.121-app : réparation accès remplaçant, parcours réel Marion/Laetitia.
+  /* 1.99.122-app : réparation accès remplaçant, parcours réel Marion/Laetitia.
      L’ancienne beta perdait roles à la fusion et mergeBlocked effaçait en plus
      Marion/Cédric (administrateurs codés en dur de leur propre cabinet) : la
      preuve blocked.on=false de la validation disparaissait aussi. Il ne reste
@@ -5510,6 +5510,19 @@
         var telRow = document.createElement("div");
         telRow.className = "card-tel-row";
         telRow.appendChild(a);
+        /* 1.99.122-app : bouton « 📞 Appeler » rendu directement ici, dans le
+           même render() synchrone que la carte. Avant, seul ameliorations.js
+           l'ajoutait, au passage de son minuteur (toutes les 1,5 s) : à chaque
+           reconstruction des cartes par render(), le bouton disparaissait puis
+           réapparaissait jusqu'à 1,5 s plus tard (clignotement). Même classe
+           amel-call : ameliorations.js voit le bouton déjà présent et ne crée
+           pas de doublon (ensureCallButtons est idempotent). */
+        var call = document.createElement("a");
+        call.className = "amel-call";
+        call.href = telHref(p.tel);
+        call.textContent = "📞 Appeler";
+        call.setAttribute("aria-label", "Appeler le patient");
+        telRow.appendChild(call);
         main.appendChild(telRow);
       }
       (p.famille || []).forEach(function (f) {
@@ -5579,7 +5592,7 @@
         e.stopPropagation();
         openTxRapide(p.id);
       });
-      /* 1.99.121-app : patient fait/barré, carte repliée sur une ligne : la bulle
+      /* 1.99.122-app : patient fait/barré, carte repliée sur une ligne : la bulle
          transmission rapide reste sur la ligne, visible et touchable, pour
          enchaîner toutes les transmissions en fin de tournée sans rouvrir
          chaque fiche (demande Marion). Même transmission rapide du patient,
@@ -7690,7 +7703,7 @@
     if (!r) return false;
     Object.keys(patch).forEach(function (k) { r[k] = patch[k]; });
     r.t = Date.now(); r.by = (localDisplayName() || "").slice(0, 24);
-    /* 1.99.121-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
+    /* 1.99.122-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
        sinon sa ligne Arrivées et le bouton d’envoi du lien restent masqués. */
     if (r.role === "remp" && r.st === "ok") {
       ensureTx();
@@ -8631,7 +8644,7 @@ async function createInvite() {
      1.99.49 : un remplaçant refusé (« Refuser », st « no ») ne prend plus de place ; l’administrateur peut aussi
      « Libérer la place » d’une invitation utilisée dans l’historique (elle est marquée révoquée, l’accès de personne ne change). */
   var REMP_MAX = 2;
-  /* 1.99.121-app : compter des personnes distinctes, jamais des lignes d’historique.
+  /* 1.99.122-app : compter des personnes distinctes, jamais des lignes d’historique.
      Validation (activeOnly) : seuls les remplaçants réellement actifs comptent, plus les anciennes
      arrivées identifiées sans entrée de rôle. Refusés, en attente, expirés, révoqués, retirés,
      masqués, doublons et invitations utilisées inconnues ne bloquent jamais une validation.
@@ -8674,7 +8687,7 @@ async function createInvite() {
   /* 1.99.49 : invitation utilisée qui prend encore une place et que l’administrateur peut libérer dans l’historique
      (personne inconnue ou pas encore validée ; un remplaçant validé se retire dans « Personnes du cabinet »). */
   function inviteSeatFreeable(inv) {
-    return false; /* 1.99.121-app : l’historique ne prend plus de place, rien à libérer */
+    return false; /* 1.99.122-app : l’historique ne prend plus de place, rien à libérer */
     if (!inv || !inv.code || !inv.usedAt || inv.revokedAt || isLegacyInvite(inv) || inv.role === "assoc") return false;
     var who = String(inv.usedBy || "");
     var rw = who ? roleOf(who) : null;
@@ -9362,7 +9375,7 @@ async function createInvite() {
     return Object.keys(out).map(function (k) { return out[k]; });
   }
 
-  /* 1.99.121-app : la validation la plus récente gagne sur un ancien retrait ;
+  /* 1.99.122-app : la validation la plus récente gagne sur un ancien retrait ;
      un retrait postérieur à la validation continue de bloquer. */
   function reconcileValidatedBlocked(blocked, roles) {
     Object.keys(roles || {}).forEach(function (k) {
@@ -10824,7 +10837,7 @@ async function createInvite() {
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.121-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.122-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -11079,7 +11092,7 @@ async function createInvite() {
     if (wasRequired) setTimeout(maybeAskTuto, 500);
   }
 
-  /* 1.99.121-app : ouverture Messages en bas du fil, sur les derniers
+  /* 1.99.122-app : ouverture Messages en bas du fil, sur les derniers
      messages (demande Fabien). La page entière défile aussi
      (#screen-app en min-height, la liste grandit avec le contenu) :
      descendre seulement #msg-list laissait l'ouverture sur le
@@ -16271,7 +16284,7 @@ async function createInvite() {
   }
   if ($("btn-plan-prev")) $("btn-plan-prev").addEventListener("click", function () { shiftPlanMonth(-1); });
   if ($("btn-plan-next")) $("btn-plan-next").addEventListener("click", function () { shiftPlanMonth(1); });
-  /* 1.99.121-app : swipe sur le calendrier du planning, comme le calendrier du
+  /* 1.99.122-app : swipe sur le calendrier du planning, comme le calendrier du
      téléphone. Glisser de droite à gauche = mois suivant (décembre -> janvier),
      de gauche à droite = mois précédent. Seuil net pour ne pas confondre avec
      un tap sur un jour ; le clic qui suit un vrai swipe est neutralisé, donc

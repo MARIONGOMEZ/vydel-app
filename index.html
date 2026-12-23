@@ -9,15 +9,15 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Vydel">
   <meta name="description" content="Checklist Vydel pour IDEL. Pas un dossier médical.">
-  <meta name="tournee-version" content="1.99.122-app">
+  <meta name="tournee-version" content="1.99.123-app">
   <!-- Vydel v1 -->
   <title>Vydel</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="manifest" href="./manifest.json">
-  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png?v=1.99.122-app">
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=1.99.122-app">
-  <link rel="stylesheet" href="./css/leaflet.css?v=1.99.122-app">
-  <link rel="stylesheet" href="./css/app.css?v=1.99.122-app">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png?v=1.99.123-app">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=1.99.123-app">
+  <link rel="stylesheet" href="./css/leaflet.css?v=1.99.123-app">
+  <link rel="stylesheet" href="./css/app.css?v=1.99.123-app">
   <style id="agent-critical-css">.tabbar{grid-template-columns:repeat(5,1fr)}#btn-agent .agent-round{width:30px;height:30px;border-radius:50%;background:#fff;border:2px solid #2c7a73;display:flex;align-items:center;justify-content:center;overflow:hidden}#btn-agent .tab-lab{color:#1f5c56;font-weight:800}.agent-dicter{background:#fff;border:2px solid #2c7a73;color:#1f5c56;border-radius:16px;min-height:48px;padding:10px 14px;font-weight:800;cursor:pointer}</style>
 </head>
 <body>
@@ -26,7 +26,7 @@
     <!-- CGU -->
     <section id="screen-cgu" class="screen" hidden>
       <div class="form-screen cgu-screen">
-        <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.122-app" alt="">
+        <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.123-app" alt="">
         <h1>Conditions d’utilisation</h1>
         <div class="cgu-body">
           <p>Vydel est une <strong>checklist de passages</strong> et un outil de relais entre les membres d’un même cabinet d’IDEL. Ce n’est <strong>pas un dossier médical</strong> ni un dossier de soins : il ne remplace ni le dossier du patient, ni le suivi par le médecin. Vydel ne pose aucun diagnostic et n’interprète aucune valeur.</p>
@@ -97,7 +97,7 @@
          comme pour « Démarrer l’essai de 14 jours » sur l’accueil -->
     <section id="screen-essai" class="screen" hidden>
       <div class="splash">
-        <img class="splash-icon" src="./icons/icon-192.png?v=1.99.122-app" alt="">
+        <img class="splash-icon" src="./icons/icon-192.png?v=1.99.123-app" alt="">
         <h1>Essai gratuit de 14 jours</h1>
         <p class="lede">Voici la nouvelle application Vydel : la checklist du jour pour IDEL. Essayez-la pendant 14 jours ; si elle vous plaît, vous pourrez souscrire à l’abonnement (14,99 € par mois).</p>
         <p class="hint">Vous allez créer votre propre cabinet, protégé par un PIN de 6 chiffres.</p>
@@ -110,7 +110,7 @@
     <!-- Accueil -->
     <section id="screen-welcome" class="screen" hidden>
       <div class="splash">
-        <img class="splash-icon" src="./icons/icon-192.png?v=1.99.122-app" alt="">
+        <img class="splash-icon" src="./icons/icon-192.png?v=1.99.123-app" alt="">
         <div class="onb-progress" id="onb-progress-welcome" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
         <p class="onb-step" id="onb-step-welcome">Étape 1 sur 5</p>
         <div id="onb-install" class="onb-install" hidden>
@@ -148,7 +148,7 @@
     <!-- Vos cabinets (plusieurs cabinets sur ce téléphone, avant le PIN) -->
     <section id="screen-cabs" class="screen" hidden>
       <div class="choix-wrap">
-        <img class="splash-icon" src="./icons/icon-192.png?v=1.99.122-app" alt="">
+        <img class="splash-icon" src="./icons/icon-192.png?v=1.99.123-app" alt="">
         <h1>Mes cabinets</h1>
         <p class="lede">Touchez un cabinet pour l’ouvrir.</p>
         <div class="choix-list" id="cabs-list"></div>
@@ -162,7 +162,7 @@
     <!-- Code PIN (création / confirmation / déverrouillage) -->
     <section id="screen-pin" class="screen" hidden>
       <div class="pin-wrap">
-        <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.122-app" alt="">
+        <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.123-app" alt="">
         <div class="onb-progress" id="pin-onb" hidden aria-hidden="true"><span class="on"></span><span class="on"></span><span class="on"></span><span></span><span></span></div>
         <p class="onb-step" id="pin-onb-step" hidden>Étape 3 sur 5 · Votre PIN</p>
         <h1 id="pin-cab-name">Vydel</h1>
@@ -251,7 +251,7 @@
       <div class="app-head">
         <header class="topbar">
           <button type="button" class="icon-btn" id="btn-menu" aria-label="Menu">
-            <img class="topbar-logo" src="./icons/icon-192.png?v=1.99.122-app" alt="">
+            <img class="topbar-logo" src="./icons/icon-192.png?v=1.99.123-app" alt="">
           </button>
           <div class="topbar-title">
             <div class="topbar-brand">
@@ -749,7 +749,7 @@
   <!-- Fin d’essai (1.99.8) : appli bloquée, export des données 30 jours, abonnement -->
   <div id="modal-essai-fin" class="modal modal-center modal-essai" hidden>
     <div class="sheet" role="dialog" aria-labelledby="essai-fin-title">
-      <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.122-app" alt="">
+      <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.123-app" alt="">
       <h2 id="essai-fin-title">Votre essai de 14 jours est terminé</h2>
       <p id="essai-fin-text" class="hint"></p>
       <button type="button" class="btn btn-primary" id="btn-essai-fin-sub">Souscrire — 14,99 € par mois</button>
@@ -854,7 +854,7 @@
   <!-- 1.99.12 : arrivée dans un cabinet — remplaçant en attente de validation, associé en attente de paiement -->
   <div id="modal-role" class="modal modal-center modal-essai" hidden>
     <div class="sheet" role="dialog" aria-labelledby="role-title">
-      <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.122-app" alt="">
+      <img class="splash-icon sm" src="./icons/icon-192.png?v=1.99.123-app" alt="">
       <h2 id="role-title">En attente de validation</h2>
       <p id="role-text" class="hint"></p>
       <p id="role-error" class="error" hidden></p>
@@ -1343,22 +1343,22 @@
 
 <div id="toast" class="toast" hidden role="status"></div>
 
-  <script src="./js/leaflet.js?v=1.99.122-app"></script>
-  <script src="./js/mqtt.min.js?v=1.99.122-app"></script>
-  <script src="./js/mqtt-lite.js?v=1.99.122-app"></script>
-  <script src="./js/import.js?v=1.99.122-app"></script>
-  <script src="./js/app.js?v=1.99.122-app" defer></script>
-  <script src="./js/photo-sync.js?v=1.99.122-app" defer></script>
-  <script src="./js/agent.js?v=1.99.122-app" defer></script>
-  <script src="./js/ameliorations.js?v=1.99.122-app" defer></script>
-  <script src="./js/ameliorations2.js?v=1.99.122-app" defer></script>
-  <script src="./js/retour-android.js?v=1.99.122-app" defer></script>
+  <script src="./js/leaflet.js?v=1.99.123-app"></script>
+  <script src="./js/mqtt.min.js?v=1.99.123-app"></script>
+  <script src="./js/mqtt-lite.js?v=1.99.123-app"></script>
+  <script src="./js/import.js?v=1.99.123-app"></script>
+  <script src="./js/app.js?v=1.99.123-app" defer></script>
+  <script src="./js/photo-sync.js?v=1.99.123-app" defer></script>
+  <script src="./js/agent.js?v=1.99.123-app" defer></script>
+  <script src="./js/ameliorations.js?v=1.99.123-app" defer></script>
+  <script src="./js/ameliorations2.js?v=1.99.123-app" defer></script>
+  <script src="./js/retour-android.js?v=1.99.123-app" defer></script>
   <script>/* 1.99.67 watchdog agent : si agent.js ne s'est pas exécuté
      (cache partiel sur iPhone), le recharger une fois hors cache. */
   (function(){var n=0;function check(){n++;if(window.__vydelAgentReady)return;
     if(window.__vydelAgentEnsure){window.__vydelAgentEnsure();if(window.__vydelAgentReady)return;}
     if(n>2)return;var s=document.createElement("script");
-    s.src="./js/agent.js?v=1.99.122-app&retry="+Date.now();document.body.appendChild(s);
+    s.src="./js/agent.js?v=1.99.123-app&retry="+Date.now();document.body.appendChild(s);
     setTimeout(check,3000);}setTimeout(check,3000);})();</script>
 </body>
 </html>

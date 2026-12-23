@@ -67,7 +67,7 @@
       "body.amel-reste-on #list .card.done{display:none!important}" +
       ".amel-tab-bubble{position:absolute;top:2px;right:8px;min-width:20px;height:20px;border-radius:999px;background:#d64545;color:#fff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 5px}" +
       "#tab-tournee{position:relative}" +
-      ".amel-call{display:inline-flex;align-items:center;gap:6px;background:#e6f4f1;border:2px solid #2c7a73;color:#1f5c56;border-radius:999px;min-height:40px;padding:6px 12px;font-weight:800;text-decoration:none;margin-left:8px}" +
+      ".amel-call{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;margin:0;border-radius:50%;background:#e6f4f1;border:1.5px solid #2c7a73;color:#1f5c56;text-decoration:none}" +
       ".amel-ordo-badge{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:800;margin:4px 6px 0 0}" +
       ".amel-ordo-rouge{background:#fdecec;color:#a33b3b;border:1.5px solid #d64545}" +
       ".amel-ordo-orange{background:#fff3e0;color:#9a5b00;border:1.5px solid #e8a33d}" +
@@ -324,9 +324,11 @@
       var a = document.createElement("a");
       a.className = "amel-call";
       a.href = tel.getAttribute("href");
-      a.textContent = "📞 Appeler";
-      a.setAttribute("aria-label", "Appeler le patient");
-      row.appendChild(a);
+      a.innerHTML = "<svg width=\"19\" height=\"19\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M22 16.9v2.2a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2 4.2 2 2 0 0 1 4 2h2.2a2 2 0 0 1 2 1.7c.1.9.3 1.7.6 2.5a2 2 0 0 1-.5 2.1L7.1 9.5a16 16 0 0 0 6 6l1.2-1.2a2 2 0 0 1 2.1-.5c.8.3 1.6.5 2.5.6a2 2 0 0 1 1.7 2z\"/></svg>";
+      a.setAttribute("aria-label", "Appeler");
+      a.title = "Appeler";
+      var host = row.querySelector(".card-tel-bubbles") || row;
+      host.insertBefore(a, host.firstChild);
     });
   }
 

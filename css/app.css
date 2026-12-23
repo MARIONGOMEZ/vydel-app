@@ -2708,15 +2708,14 @@ html:not(.tab-tournee) #ordo-banner { display: none !important; }
 .ordos-nophoto { font-size: 12px; color: #8aa; padding: 4px 6px; white-space: nowrap; }
 .ordos-empty { margin: 16px; color: var(--muted); text-align: center; }
 
-/* Round 3, piste 2a : transmission rapide sur la ligne du téléphone (plus de rangée dédiée). */
-.card-tel-row { display: flex; align-items: center; gap: 8px; }
-.card-tel-row > .card-line.tel { flex: 1 1 auto; min-width: 0; }
-.card-tel-row > .card-tx-rapide { flex: 0 0 44px; width: 44px; height: 44px; min-height: 44px; margin: -6px 0; }
-/* 1.99.122-app : bouton « 📞 Appeler » de la carte patient, rendu par app.js
-   dès le render() (avant : ajouté après coup par ameliorations.js, d'où le
-   clignotement). Même aspect qu'avant ; le CSS embarqué d'ameliorations.js
-   reste en secours si un ancien app.css est en cache. */
-.card-tel-row > .amel-call { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; background: #e6f4f1; border: 2px solid #2c7a73; color: #1f5c56; border-radius: 999px; min-height: 40px; padding: 6px 12px; font-weight: 800; text-decoration: none; white-space: nowrap; }
+/* Round 3, piste 2a + 1.99.123-app : numéro sur une seule ligne + les deux bulles (Appeler et Transmission rapide) compactes dans la carte. */
+.card-tel-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.card-tel-row > .card-line.tel { flex: 1 0 auto; min-width: 0; white-space: nowrap; word-break: normal; overflow-wrap: normal; align-items: center; font-size: 14.5px; padding: 2px 0; }
+.card-tel-row > .card-line.tel::before { display: none; }
+.card-tel-bubbles { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; margin-left: auto; }
+.card-tel-row .card-tx-rapide { flex: 0 0 44px; width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; margin: 0; border-radius: 50%; }
+.card-tel-row .amel-call { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 44px; width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; margin: 0; border-radius: 50%; background: var(--teal-s, #e6f4f1); border: 1.5px solid var(--teal-d, #2c7a73); color: var(--teal-d, #1f5c56); text-decoration: none; }
+.card-tel-row .amel-call svg { display: block; width: 19px; height: 19px; }
 /* Round 3, piste 2b : une carte « Fait » se replie sur une ligne ; toucher la carte la déplie. */
 .card-fait-line { display: none; margin: 0; font-size: 13px; font-weight: 650; color: var(--teal-d); }
 .card.done-fold { padding: 8px 10px 8px 16px; align-items: center; cursor: pointer; }

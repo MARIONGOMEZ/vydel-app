@@ -2708,7 +2708,7 @@ html:not(.tab-tournee) #ordo-banner { display: none !important; }
 .ordos-nophoto { font-size: 12px; color: #8aa; padding: 4px 6px; white-space: nowrap; }
 .ordos-empty { margin: 16px; color: var(--muted); text-align: center; }
 
-/* Round 3, piste 2a + 1.99.123-app : numéro sur une seule ligne + les deux bulles (Appeler et Transmission rapide) compactes dans la carte. */
+/* Round 3, piste 2a + 1.99.124-app : numéro sur une seule ligne + les deux bulles (Appeler et Transmission rapide) compactes dans la carte. */
 .card-tel-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
 .card-tel-row > .card-line.tel { flex: 1 0 auto; min-width: 0; white-space: nowrap; word-break: normal; overflow-wrap: normal; align-items: center; font-size: 14.5px; padding: 2px 0; }
 .card-tel-row > .card-line.tel::before { display: none; }
@@ -3162,3 +3162,42 @@ html.tab-tournee .app-head .topbar-day .day-nav-btn,
 .empty-check h3{margin:0;font-size:1.2rem;font-weight:900;color:#102b26}
 .empty-check p{margin:6px 0 0;font-size:15px;font-weight:700;color:#405650}
 #tx-today-list>.empty-check,#msg-list>.empty-check{margin:12px 4px}
+
+/* 1.99.124-app : cartes patient de la tournée plus compactes (demande Fabien) ; bulles 44 × 44 et téléphone sur une ligne inchangés. */
+#list .card:not(.done-fold) { padding: 12px 14px 10px 14px; gap: 2px 8px; margin-bottom: 10px; }
+#list .card:not(.done-fold) .card-name { margin: 0 0 2px; line-height: 1.25; }
+#list .card:not(.done-fold) .card-line { min-height: 24px; padding: 1px 0; }
+#list .card:not(.done-fold) .card-remarques { margin: 1px 0 0; font-size: 13.5px; line-height: 1.3; }
+#list .card:not(.done-fold) .card-jours { margin: 1px 0 0; }
+#list .card:not(.done-fold) .card-tel-row { margin-top: 2px; }
+#list .card:not(.done-fold) .card-actions { margin-top: 4px; }
+.fam-call { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 40px; width: 40px; height: 40px; border-radius: 50%; background: var(--teal-s, #e6f4f1); border: 1.5px solid var(--teal-d, #2c7a73); text-decoration: none; font-size: 18px; }
+.fam-call[hidden] { visibility: hidden; display: inline-flex; }
+.fam-row { grid-template-columns: 1fr 1.2fr 40px 36px; }
+/* 1.99.124-app : bulles 📞 + transmission rapide sous le bouton Fait (colonne droite), choix du numéro. */
+#list .card:not(.done-fold) > .card-main { grid-row: 1 / span 3; }
+#list .card:not(.done-fold) > .fait { grid-row: 1; }
+#list .card:not(.done-fold) > .card-bubbles { grid-column: 2; grid-row: 2; display: flex; gap: 6px; justify-content: flex-end; align-self: start; margin-top: 4px; }
+.card.done-fold > .card-bubbles { display: none; }
+.card-bubbles .amel-call, .card-bubbles .card-tx-rapide { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 44px; width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; margin: 0; border-radius: 50%; background: var(--teal-s, #e6f4f1); border: 1.5px solid var(--teal-d, #2c7a73); color: var(--teal-d, #1f5c56); cursor: pointer; }
+.card-bubbles .amel-call svg { display: block; width: 19px; height: 19px; }
+.tel-choice { position: fixed; inset: 0; z-index: 95; background: rgba(12, 40, 36, .45); display: flex; align-items: flex-end; justify-content: center; }
+.tel-choice-sheet { width: 100%; max-width: 480px; background: #fff; border-radius: 22px 22px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px)); box-shadow: 0 -8px 24px rgba(12, 74, 65, .25); }
+.tel-choice-title { margin: 0 0 10px; font-weight: 800; color: var(--teal-d, #1f5c56); }
+.tel-choice-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; padding: 8px 14px; margin: 0 0 8px; border-radius: 14px; background: var(--teal-s, #e6f4f1); color: var(--teal-d, #1f5c56); text-decoration: none; font-weight: 700; }
+.tel-choice-num { white-space: nowrap; font-weight: 800; }
+.tel-choice-close { width: 100%; min-height: 48px; border-radius: 14px; border: 1.5px solid var(--teal-d, #2c7a73); background: #fff; color: var(--teal-d, #1f5c56); font-weight: 800; }
+/* 1.99.124-app : soin libre en gras sur la carte (sous le nom). */
+.card-soin { margin: 2px 0 1px; font-weight: 800; font-size: 14.5px; line-height: 1.3; color: var(--ink, #17352b); overflow-wrap: anywhere; }
+
+/* 1.99.12x : adresse, jours et remarques en écriture normale ; seul le soin reste en gras */
+#list .card .card-line.addr, #list.list-today .card-line.addr, #list .card .card-line.addr * { font-weight: 400; }
+#list .card .card-remarques, #list.list-today .card-remarques, #list .card .card-jours, #list.list-today .card-jours { font-weight: 400; }
+.tel-choice { z-index: 2147483000; }
+
+/* 1.99.12x : lignes famille sur 2 sous-lignes : libellé + ×, puis numéro complet + 📞 */
+#f-famille .fam-row { grid-template-columns: minmax(0, 1fr) 44px; grid-template-areas: "lab rm" "tel call"; gap: 6px 8px; padding: 0 0 8px; border-bottom: 1px solid rgba(31, 92, 86, .12); }
+#f-famille .fam-row .fam-label { grid-area: lab; min-width: 0; }
+#f-famille .fam-row .fam-tel { grid-area: tel; min-width: 0; width: 100%; }
+#f-famille .fam-row .fam-call { grid-area: call; width: 44px; height: 44px; }
+#f-famille .fam-row .fam-rm { grid-area: rm; width: 44px; height: 44px; justify-self: end; }

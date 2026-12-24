@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.123-app";
+  var APP_VER = "1.99.124-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -822,6 +822,35 @@
     return ((p.prenom || "") + " " + (p.nom || "")).trim() || "Sans nom";
   }
 
+  /* 1.99.124-app : numéros du patient pour la bulle 📞 de la carte (pas de champ « fixe » dédié : Patient + famille). */
+  function cardPhoneList(p) {
+    var out = [];
+    if (p.tel && String(p.tel).trim()) out.push({ label: "Portable", tel: String(p.tel).trim() });
+    if (p.telFixe && String(p.telFixe).trim()) out.push({ label: "Fixe", tel: String(p.telFixe).trim() });
+    (p.famille || []).forEach(function (f) { if (f && f.tel && String(f.tel).trim()) out.push({ label: f.label ? String(f.label) : "Famille", tel: String(f.tel).trim() }); });
+    return out;
+  }
+  function telChoiceKey(e) { if (e.key === "Escape") closeTelChoice(); }
+  function closeTelChoice() { var o = document.getElementById("tel-choice"); if (o) o.remove(); document.removeEventListener("keydown", telChoiceKey); }
+  function openTelChoice(p, nums) {
+    closeTelChoice();
+    var ov = document.createElement("div"); ov.id = "tel-choice"; ov.className = "tel-choice"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
+    var sh = document.createElement("div"); sh.className = "tel-choice-sheet";
+    var t = document.createElement("p"); t.className = "tel-choice-title"; t.textContent = "Appeler · " + cardDisplayName(p); sh.appendChild(t);
+    nums.forEach(function (x) {
+      var it = document.createElement("a"); it.className = "tel-choice-item"; it.href = telHref(x.tel);
+      var l = document.createElement("span"); l.className = "tel-choice-label"; l.textContent = x.label;
+      var v = document.createElement("span"); v.className = "tel-choice-num"; v.textContent = x.tel;
+      it.appendChild(l); it.appendChild(v);
+      it.addEventListener("click", function (e) { e.stopPropagation(); setTimeout(closeTelChoice, 0); });
+      sh.appendChild(it);
+    });
+    var c = document.createElement("button"); c.type = "button"; c.className = "tel-choice-close"; c.textContent = "Fermer";
+    c.addEventListener("click", function (e) { e.stopPropagation(); closeTelChoice(); }); sh.appendChild(c);
+    ov.appendChild(sh);
+    ov.addEventListener("click", function (e) { e.stopPropagation(); if (e.target === ov) closeTelChoice(); });
+    document.body.appendChild(ov); document.addEventListener("keydown", telChoiceKey);
+  }
   function cardDisplayName(p) {
     return ((p.nom || "") + " " + (p.prenom || "")).trim() || "Sans nom";
   }
@@ -2207,7 +2236,7 @@
   }
 
 
-  /* 1.99.123-app : réparation accès remplaçant, parcours réel Marion/Laetitia.
+  /* 1.99.124-app : réparation accès remplaçant, parcours réel Marion/Laetitia.
      L’ancienne beta perdait roles à la fusion et mergeBlocked effaçait en plus
      Marion/Cédric (administrateurs codés en dur de leur propre cabinet) : la
      preuve blocked.on=false de la validation disparaissait aussi. Il ne reste
@@ -5467,8 +5496,10 @@
         var st = document.createElement("span");
         var kindSt = fait ? "done" : (viewDayKind() === "future" ? "future" : "todo");
         st.className = "status-pill " + kindSt;
+        /* 1.99.124-app : jour futur : plus de pastille « ○ Prévu » à côté du créneau, doublon du bouton « Prévu » à droite (demande Fabien). */
         st.textContent = fait ? "✓ Fait" : (kindSt === "future" ? "○ Prévu" : "○ À faire");
-        name.appendChild(st);
+        /* 1.99.124-app : plus de pastille « ○ À faire » non plus (demande Fabien) : seule « ✓ Fait » reste à côté du créneau. */
+        if (fait) name.appendChild(st);
       }
       main.appendChild(name);
       if (alerteJour) {
@@ -5503,7 +5534,7 @@
         fl.textContent = faitLineText(p.id, dayIso);
         main.appendChild(fl);
       }
-      /* 1.99.123-app : ordre demandé sur la carte patient : Nom Prénom, Adresse, Remarques, puis Téléphone sur une ligne avec les deux bulles (Appeler + Transmission rapide). */
+      /* 1.99.124-app : ordre demandé sur la carte patient : Nom Prénom, Adresse, Remarques, puis Téléphone sur une ligne avec les deux bulles (Appeler + Transmission rapide). */
       if (p.adresse) {
         var m = document.createElement("a");
         m.className = "card-line addr";
@@ -5517,37 +5548,29 @@
         r.textContent = p.remarques;
         main.appendChild(r);
       }
-      var telA = null;
-      var telBubbles = null;
-      if (p.tel) {
-        var a = document.createElement("a");
-        a.className = "card-line tel";
-        a.href = telHref(p.tel);
-        a.textContent = p.tel;
-        telA = a;
-        var telRow = document.createElement("div");
-        telRow.className = "card-tel-row";
-        telRow.appendChild(a);
-        telBubbles = document.createElement("span");
-        telBubbles.className = "card-tel-bubbles";
-        var callA = document.createElement("a");
-        callA.className = "amel-call";
-        callA.href = telHref(p.tel);
-        callA.innerHTML = "<svg width=\"19\" height=\"19\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M22 16.9v2.2a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2 4.2 2 2 0 0 1 4 2h2.2a2 2 0 0 1 2 1.7c.1.9.3 1.7.6 2.5a2 2 0 0 1-.5 2.1L7.1 9.5a16 16 0 0 0 6 6l1.2-1.2a2 2 0 0 1 2.1-.5c.8.3 1.6.5 2.5.6a2 2 0 0 1 1.7 2z\"/></svg>";
-        callA.setAttribute("aria-label", "Appeler");
-        callA.title = "Appeler";
-        telBubbles.appendChild(callA);
-        telRow.appendChild(telBubbles);
-        main.appendChild(telRow);
+      if (p.soin && String(p.soin).trim()) {
+        var so = document.createElement("p");
+        so.className = "card-soin";
+        so.textContent = String(p.soin).trim();
+        main.appendChild(so);
       }
-      (p.famille || []).forEach(function (f) {
-        if (!f || !f.tel) return;
-        var fa = document.createElement("a");
-        fa.className = "card-line fam tel";
-        fa.href = telHref(f.tel);
-        fa.textContent = (f.label ? f.label + " · " : "Famille · ") + f.tel;
-        main.appendChild(fa);
-      });
+      /* 1.99.124-app : plus de numéro écrit sur la carte ; bulle 📞 (choix du numéro) + transmission rapide, sous le bouton Fait. */
+      var telA = null;
+      var nums = cardPhoneList(p);
+      var telBubbles = document.createElement("div");
+      telBubbles.className = "card-bubbles";
+      if (nums.length) {
+        var callB = document.createElement("button");
+        callB.type = "button";
+        callB.className = "amel-call";
+        callB.innerHTML = "<svg width=\"19\" height=\"19\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M22 16.9v2.2a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2 4.2 2 2 0 0 1 4 2h2.2a2 2 0 0 1 2 1.7c.1.9.3 1.7.6 2.5a2 2 0 0 1-.5 2.1L7.1 9.5a16 16 0 0 0 6 6l1.2-1.2a2 2 0 0 1 2.1-.5c.8.3 1.6.5 2.5.6a2 2 0 0 1 1.7 2z\"/></svg>";
+        callB.setAttribute("aria-label", "Appeler");
+        callB.title = "Appeler";
+        callB.addEventListener("click", function (e) { e.stopPropagation(); e.preventDefault(); openTelChoice(p, nums); });
+        telBubbles.appendChild(callB);
+      }
+      /* 1.99.124-app : numéros de la famille retirés de la carte de tournée ; ils restent dans la fiche patient (bouton 📞 par numéro). */
+
       /* t989u : le médecin n’apparaît plus sur la carte de la tournée (place) ; il reste dans la fiche, champ « Médecin traitant ». */
       ordoMetas(p).forEach(function (ordo) {
         var oc = document.createElement("p");
@@ -5594,7 +5617,7 @@
         e.stopPropagation();
         openTxRapide(p.id);
       });
-      /* 1.99.123-app : patient fait/barré, carte repliée sur une ligne : la bulle
+      /* 1.99.124-app : patient fait/barré, carte repliée sur une ligne : la bulle
          transmission rapide reste sur la ligne, visible et touchable, pour
          enchaîner toutes les transmissions en fin de tournée sans rouvrir
          chaque fiche (demande Marion). Même transmission rapide du patient,
@@ -5605,11 +5628,10 @@
         rapide.setAttribute("aria-label", "Transmission rapide — " + displayName(p));
         rapide.title = "Transmission rapide — " + displayName(p);
         card.appendChild(rapide);
-      } else if (telBubbles) telBubbles.appendChild(rapide);
-      else if (telA) telA.parentNode.appendChild(rapide);
-      else actions.appendChild(rapide);
+      } else telBubbles.appendChild(rapide);
       card.appendChild(main);
       card.appendChild(cb);
+      if (!foldDone) card.appendChild(telBubbles);
       if (actions.childNodes.length) card.appendChild(actions);
       root.appendChild(card);
     });
@@ -6271,8 +6293,17 @@
     rm.setAttribute("aria-label", "Retirer");
     rm.textContent = "×";
     rm.addEventListener("click", function () { row.remove(); });
+    var call = document.createElement("a");
+    call.className = "fam-call";
+    call.setAttribute("aria-label", "Appeler");
+    call.title = "Appeler";
+    call.textContent = "📞";
+    var syncCall = function () { var v = (tel.value || "").trim(); call.hidden = !v; call.href = v ? telHref(v) : "#"; };
+    tel.addEventListener("input", syncCall);
+    syncCall();
     row.appendChild(lab);
     row.appendChild(tel);
+    row.appendChild(call);
     row.appendChild(rm);
     wrap.appendChild(row);
   }
@@ -6298,10 +6329,12 @@
       prenom: $("f-prenom").value,
       nom: $("f-nom").value,
       tel: $("f-tel").value,
+      telFixe: $("f-tel-fixe") ? $("f-tel-fixe").value : "",
       medecin: $("f-medecin") ? $("f-medecin").value : "",
       medecinTel: $("f-medecin-tel") ? $("f-medecin-tel").value : "",
       adresse: $("f-adresse").value,
       remarques: $("f-remarques").value,
+      soin: $("f-soin") ? $("f-soin").value : "",
       tx: $("f-tx") ? $("f-tx").value : "",
       famille: collectFamille(),
       jours: collectJours(),
@@ -6360,10 +6393,12 @@
     $("f-prenom").value = d.prenom || "";
     $("f-nom").value = d.nom || "";
     $("f-tel").value = d.tel || "";
+    if ($("f-tel-fixe")) $("f-tel-fixe").value = d.telFixe || "";
     if ($("f-medecin")) $("f-medecin").value = d.medecin || "";
     if ($("f-medecin-tel")) $("f-medecin-tel").value = d.medecinTel || "";
     $("f-adresse").value = d.adresse || "";
     $("f-remarques").value = d.remarques || "";
+    if ($("f-soin")) $("f-soin").value = d.soin || "";
     if ($("f-tx")) $("f-tx").value = d.tx || "";
     fillFamille(d.famille && d.famille.length ? d.famille : []);
     fillJours(d.jours || []);
@@ -6882,12 +6917,14 @@
     $("f-prenom").value = p ? p.prenom || "" : "";
     $("f-nom").value = p ? p.nom || "" : "";
     $("f-tel").value = p ? p.tel || "" : "";
+    if ($("f-tel-fixe")) $("f-tel-fixe").value = p ? p.telFixe || "" : "";
     if ($("f-medecin")) $("f-medecin").value = p ? p.medecin || "" : "";
     if ($("f-medecin-tel")) $("f-medecin-tel").value = p ? p.medecinTel || "" : "";
     fillFamille(p && p.famille ? p.famille : []);
     fillJours(p && p.jours ? p.jours : []);
     $("f-adresse").value = p ? p.adresse || "" : "";
     $("f-remarques").value = p ? p.remarques || "" : "";
+    if ($("f-soin")) $("f-soin").value = p ? p.soin || "" : "";
     if ($("f-ordo")) $("f-ordo").value = p && p.ordoExp ? p.ordoExp : "";
     if ($("f-ordo2")) $("f-ordo2").value = p && p.ordoExp2 ? p.ordoExp2 : "";
     syncOrdo2Box();
@@ -6913,7 +6950,7 @@
     $("modal-patient").hidden = false;
     syncYallerBtn();
     fillingFiche = false;
-    if (ficheTab === "infos") setTimeout(function () { $("f-prenom").focus(); }, 200);
+    if (ficheTab === "infos") setTimeout(function () { $("f-nom").focus(); }, 200); /* 1.99.124-app : Nom en premier dans la fiche */
   }
 
   $("btn-cancel-patient").addEventListener("click", function () {
@@ -6955,12 +6992,14 @@
     var prenom = $("f-prenom").value.trim();
     var nom = $("f-nom").value.trim();
     var tel = $("f-tel").value.trim();
+    var telFixe = ($("f-tel-fixe") ? $("f-tel-fixe").value : "").trim().slice(0, 24);
     var medecin = ($("f-medecin") ? $("f-medecin").value : "").trim();
     var medecinTel = ($("f-medecin-tel") ? $("f-medecin-tel").value : "").trim();
     if (medecin.length > 80) medecin = medecin.slice(0, 80);
     if (medecinTel.length > 24) medecinTel = medecinTel.slice(0, 24);
     var adresse = $("f-adresse").value.trim();
     var remarques = $("f-remarques").value.trim();
+    var soin = ($("f-soin") ? $("f-soin").value : "").trim().slice(0, 120); /* 1.99.124-app : soin libre, affiché en gras sur la carte */
     var ordoExp = ($("f-ordo") && $("f-ordo").value) ? $("f-ordo").value : "";
     var ordoExp2 = ($("f-ordo2") && $("f-ordo2").value) ? $("f-ordo2").value : "";
     var tourSlotVal = ($("f-tour") && $("f-tour").value) || "both";
@@ -6978,6 +7017,7 @@
       p.prenom = prenom;
       p.nom = nom;
       p.tel = tel;
+      if (telFixe) p.telFixe = telFixe; else delete p.telFixe;
       p.medecin = medecin;
       p.medecinTel = medecinTel;
       p.famille = collectFamille();
@@ -6989,6 +7029,7 @@
       }
       p.adresse = adresse;
       p.remarques = remarques;
+      if (soin) p.soin = soin; else delete p.soin;
       p.ordoExp = ordoExp;
       if (ordoExp2) p.ordoExp2 = ordoExp2; else delete p.ordoExp2;
       var crs = collectCreneaux();
@@ -7006,12 +7047,14 @@
         prenom: prenom,
         nom: nom,
         tel: tel,
+        telFixe: telFixe || undefined,
         medecin: medecin,
         medecinTel: medecinTel,
         famille: collectFamille(),
         jours: collectJours(),
         adresse: adresse,
         remarques: remarques,
+        soin: soin || undefined,
         ordoExp: ordoExp,
         ordoExp2: ordoExp2 || undefined,
         creneaux: collectCreneaux() || undefined,
@@ -7706,7 +7749,7 @@
     if (!r) return false;
     Object.keys(patch).forEach(function (k) { r[k] = patch[k]; });
     r.t = Date.now(); r.by = (localDisplayName() || "").slice(0, 24);
-    /* 1.99.123-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
+    /* 1.99.124-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
        sinon sa ligne Arrivées et le bouton d’envoi du lien restent masqués. */
     if (r.role === "remp" && r.st === "ok") {
       ensureTx();
@@ -8647,7 +8690,7 @@ async function createInvite() {
      1.99.49 : un remplaçant refusé (« Refuser », st « no ») ne prend plus de place ; l’administrateur peut aussi
      « Libérer la place » d’une invitation utilisée dans l’historique (elle est marquée révoquée, l’accès de personne ne change). */
   var REMP_MAX = 2;
-  /* 1.99.123-app : compter des personnes distinctes, jamais des lignes d’historique.
+  /* 1.99.124-app : compter des personnes distinctes, jamais des lignes d’historique.
      Validation (activeOnly) : seuls les remplaçants réellement actifs comptent, plus les anciennes
      arrivées identifiées sans entrée de rôle. Refusés, en attente, expirés, révoqués, retirés,
      masqués, doublons et invitations utilisées inconnues ne bloquent jamais une validation.
@@ -8690,7 +8733,7 @@ async function createInvite() {
   /* 1.99.49 : invitation utilisée qui prend encore une place et que l’administrateur peut libérer dans l’historique
      (personne inconnue ou pas encore validée ; un remplaçant validé se retire dans « Personnes du cabinet »). */
   function inviteSeatFreeable(inv) {
-    return false; /* 1.99.123-app : l’historique ne prend plus de place, rien à libérer */
+    return false; /* 1.99.124-app : l’historique ne prend plus de place, rien à libérer */
     if (!inv || !inv.code || !inv.usedAt || inv.revokedAt || isLegacyInvite(inv) || inv.role === "assoc") return false;
     var who = String(inv.usedBy || "");
     var rw = who ? roleOf(who) : null;
@@ -9064,7 +9107,8 @@ async function createInvite() {
     parts.push("<h2>Patients (" + patients.length + ")</h2>");
     patients.forEach(function (p) {
       parts.push("<article><h3>" + escHtml(displayName(p)) + "</h3>");
-      if (p.tel) parts.push("<p>Tél. " + escHtml(p.tel) + "</p>");
+      if (p.tel) parts.push("<p>Portable " + escHtml(p.tel) + "</p>");
+      if (p.telFixe) parts.push("<p>Fixe " + escHtml(p.telFixe) + "</p>");
       if (p.adresse) parts.push("<p>" + escHtml(p.adresse) + "</p>");
       parts.push("<p>" + escHtml(joursLabel(p)) + "</p>");
       if (p.ordoExp) parts.push("<p>Fin d’ordonnance" + (p.ordoExp2 ? " 1" : "") + " : " + escHtml(p.ordoExp) + "</p>");
@@ -9378,7 +9422,7 @@ async function createInvite() {
     return Object.keys(out).map(function (k) { return out[k]; });
   }
 
-  /* 1.99.123-app : la validation la plus récente gagne sur un ancien retrait ;
+  /* 1.99.124-app : la validation la plus récente gagne sur un ancien retrait ;
      un retrait postérieur à la validation continue de bloquer. */
   function reconcileValidatedBlocked(blocked, roles) {
     Object.keys(roles || {}).forEach(function (k) {
@@ -10840,7 +10884,7 @@ async function createInvite() {
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.123-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.124-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -11095,7 +11139,7 @@ async function createInvite() {
     if (wasRequired) setTimeout(maybeAskTuto, 500);
   }
 
-  /* 1.99.123-app : ouverture Messages en bas du fil, sur les derniers
+  /* 1.99.124-app : ouverture Messages en bas du fil, sur les derniers
      messages (demande Fabien). La page entière défile aussi
      (#screen-app en min-height, la liste grandit avec le contenu) :
      descendre seulement #msg-list laissait l'ouverture sur le
@@ -16287,7 +16331,7 @@ async function createInvite() {
   }
   if ($("btn-plan-prev")) $("btn-plan-prev").addEventListener("click", function () { shiftPlanMonth(-1); });
   if ($("btn-plan-next")) $("btn-plan-next").addEventListener("click", function () { shiftPlanMonth(1); });
-  /* 1.99.123-app : swipe sur le calendrier du planning, comme le calendrier du
+  /* 1.99.124-app : swipe sur le calendrier du planning, comme le calendrier du
      téléphone. Glisser de droite à gauche = mois suivant (décembre -> janvier),
      de gauche à droite = mois précédent. Seuil net pour ne pas confondre avec
      un tap sur un jour ; le clic qui suit un vrai swipe est neutralisé, donc

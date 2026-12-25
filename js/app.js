@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.124-app";
+  var APP_VER = "1.99.125-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -822,7 +822,7 @@
     return ((p.prenom || "") + " " + (p.nom || "")).trim() || "Sans nom";
   }
 
-  /* 1.99.124-app : numéros du patient pour la bulle 📞 de la carte (pas de champ « fixe » dédié : Patient + famille). */
+  /* 1.99.125-app : numéros du patient pour la bulle 📞 de la carte (pas de champ « fixe » dédié : Patient + famille). */
   function cardPhoneList(p) {
     var out = [];
     if (p.tel && String(p.tel).trim()) out.push({ label: "Portable", tel: String(p.tel).trim() });
@@ -2236,7 +2236,7 @@
   }
 
 
-  /* 1.99.124-app : réparation accès remplaçant, parcours réel Marion/Laetitia.
+  /* 1.99.125-app : réparation accès remplaçant, parcours réel Marion/Laetitia.
      L’ancienne beta perdait roles à la fusion et mergeBlocked effaçait en plus
      Marion/Cédric (administrateurs codés en dur de leur propre cabinet) : la
      preuve blocked.on=false de la validation disparaissait aussi. Il ne reste
@@ -3473,9 +3473,19 @@
     err.hidden = false;
     var rec = validRec(m2.rec) ? m2.rec : null;
     if (!rec) {
+      /* Téléphone verrouillé sans copie locale : la copie du cabinet sur le relais n’est lisible
+         qu’avec la clé du cabinet. On lit d’abord la salle de récupération dérivée du code,
+         acceptée seulement si elle désigne CE cabinet (même sujet). */
       try {
-        rec = await peekMqttEnv(m2.topic, 20000, "rec", function (e) { return e && e.kind === "rec" && validRec(e); });
-      } catch (eP) { rec = null; }
+        var room = await fetchRecoveryRoom(code);
+        if (room && m2.topic && room.topic === m2.topic && validRec(room.rec)) rec = room.rec;
+      } catch (eR) { rec = null; }
+      /* Ancienne copie (avant 1.99.80) : lecture ponctuelle comme avant. */
+      if (!rec && m2.topic) {
+        try {
+          rec = await peekMqttEnv(m2.topic, 20000, "rec", function (e) { return e && e.kind === "rec" && validRec(e); });
+        } catch (eP) { rec = null; }
+      }
       if (!rec) { err.textContent = "Copie de secours introuvable. Vérifiez Internet, puis réessayez."; return; }
     }
     var ckRaw = null;
@@ -5496,9 +5506,9 @@
         var st = document.createElement("span");
         var kindSt = fait ? "done" : (viewDayKind() === "future" ? "future" : "todo");
         st.className = "status-pill " + kindSt;
-        /* 1.99.124-app : jour futur : plus de pastille « ○ Prévu » à côté du créneau, doublon du bouton « Prévu » à droite (demande Fabien). */
+        /* 1.99.125-app : jour futur : plus de pastille « ○ Prévu » à côté du créneau, doublon du bouton « Prévu » à droite (demande Fabien). */
         st.textContent = fait ? "✓ Fait" : (kindSt === "future" ? "○ Prévu" : "○ À faire");
-        /* 1.99.124-app : plus de pastille « ○ À faire » non plus (demande Fabien) : seule « ✓ Fait » reste à côté du créneau. */
+        /* 1.99.125-app : plus de pastille « ○ À faire » non plus (demande Fabien) : seule « ✓ Fait » reste à côté du créneau. */
         if (fait) name.appendChild(st);
       }
       main.appendChild(name);
@@ -5534,7 +5544,7 @@
         fl.textContent = faitLineText(p.id, dayIso);
         main.appendChild(fl);
       }
-      /* 1.99.124-app : ordre demandé sur la carte patient : Nom Prénom, Adresse, Remarques, puis Téléphone sur une ligne avec les deux bulles (Appeler + Transmission rapide). */
+      /* 1.99.125-app : ordre demandé sur la carte patient : Nom Prénom, Adresse, Remarques, puis Téléphone sur une ligne avec les deux bulles (Appeler + Transmission rapide). */
       if (p.adresse) {
         var m = document.createElement("a");
         m.className = "card-line addr";
@@ -5554,7 +5564,7 @@
         so.textContent = String(p.soin).trim();
         main.appendChild(so);
       }
-      /* 1.99.124-app : plus de numéro écrit sur la carte ; bulle 📞 (choix du numéro) + transmission rapide, sous le bouton Fait. */
+      /* 1.99.125-app : plus de numéro écrit sur la carte ; bulle 📞 (choix du numéro) + transmission rapide, sous le bouton Fait. */
       var telA = null;
       var nums = cardPhoneList(p);
       var telBubbles = document.createElement("div");
@@ -5569,7 +5579,7 @@
         callB.addEventListener("click", function (e) { e.stopPropagation(); e.preventDefault(); openTelChoice(p, nums); });
         telBubbles.appendChild(callB);
       }
-      /* 1.99.124-app : numéros de la famille retirés de la carte de tournée ; ils restent dans la fiche patient (bouton 📞 par numéro). */
+      /* 1.99.125-app : numéros de la famille retirés de la carte de tournée ; ils restent dans la fiche patient (bouton 📞 par numéro). */
 
       /* t989u : le médecin n’apparaît plus sur la carte de la tournée (place) ; il reste dans la fiche, champ « Médecin traitant ». */
       ordoMetas(p).forEach(function (ordo) {
@@ -5617,7 +5627,7 @@
         e.stopPropagation();
         openTxRapide(p.id);
       });
-      /* 1.99.124-app : patient fait/barré, carte repliée sur une ligne : la bulle
+      /* 1.99.125-app : patient fait/barré, carte repliée sur une ligne : la bulle
          transmission rapide reste sur la ligne, visible et touchable, pour
          enchaîner toutes les transmissions en fin de tournée sans rouvrir
          chaque fiche (demande Marion). Même transmission rapide du patient,
@@ -6429,8 +6439,8 @@
 
 
   /* —— Créneaux de passage (1.91) ——
-     Plages par pas de 15 min : faciles à changer ici. */
-  var CRENEAU_STEP = 15;
+     Plages par pas de 5 min : faciles à changer ici. */
+  var CRENEAU_STEP = 5;
   var CRENEAU_RANGES = {
     am: { from: "06:00", to: "13:00", label: "Matin", def: "08:00" },
     pm: { from: "13:00", to: "21:00", label: "Après-midi", def: "17:00" }
@@ -6585,7 +6595,7 @@
     var c = crForm[crHalf];
     var R = CRENEAU_RANGES[crHalf];
     $("cr-value").textContent = c ? crLabel(c) : "Sans heure précise";
-    $("cr-range").textContent = hmLabel(R.from) + " à " + hmLabel(R.to) + " · pas de 15 min";
+    $("cr-range").textContent = hmLabel(R.from) + " à " + hmLabel(R.to) + " · pas de 5 min";
     $("cr-none").classList.toggle("on", !c);
     $("cr-none").textContent = "Sans heure précise · " + R.label;
     var il = $("cr-imp-line");
@@ -6950,7 +6960,7 @@
     $("modal-patient").hidden = false;
     syncYallerBtn();
     fillingFiche = false;
-    if (ficheTab === "infos") setTimeout(function () { $("f-nom").focus(); }, 200); /* 1.99.124-app : Nom en premier dans la fiche */
+    if (ficheTab === "infos") setTimeout(function () { $("f-nom").focus(); }, 200); /* 1.99.125-app : Nom en premier dans la fiche */
   }
 
   $("btn-cancel-patient").addEventListener("click", function () {
@@ -6999,7 +7009,7 @@
     if (medecinTel.length > 24) medecinTel = medecinTel.slice(0, 24);
     var adresse = $("f-adresse").value.trim();
     var remarques = $("f-remarques").value.trim();
-    var soin = ($("f-soin") ? $("f-soin").value : "").trim().slice(0, 120); /* 1.99.124-app : soin libre, affiché en gras sur la carte */
+    var soin = ($("f-soin") ? $("f-soin").value : "").trim().slice(0, 120); /* 1.99.125-app : soin libre, affiché en gras sur la carte */
     var ordoExp = ($("f-ordo") && $("f-ordo").value) ? $("f-ordo").value : "";
     var ordoExp2 = ($("f-ordo2") && $("f-ordo2").value) ? $("f-ordo2").value : "";
     var tourSlotVal = ($("f-tour") && $("f-tour").value) || "both";
@@ -7553,6 +7563,17 @@
     var f = foldName(n);
     return f && state && state.roles && state.roles[f] ? state.roles[f] : null;
   }
+  function validatedRoleAccess(n) {
+    var r = roleOf(n);
+    var b = state && state.blocked ? state.blocked[foldName(n)] : null;
+    if (!r || (b && b.on && (Number(b.t) || 0) >= (Number(r.t) || 0))) return false;
+    if (r.role === "remp") return r.st === "ok";
+    if (r.role === "assoc") {
+      var t = state && state.trial;
+      return (Number(r.paidUntil) || 0) > Date.now() || !!(t && (t.offert || (Number(t.end) || 0) > Date.now()));
+    }
+    return false;
+  }
   function myRole() { return state ? roleOf(localDisplayName()) : null; }
   /* 1.99.14 : l’administrateur est l’associé qui a créé le cabinet ; son abonnement est celui du cabinet (state.trial).
      Les autres associés (rôle « assoc ») ont chacun le leur : gratuit pendant l’essai du cabinet, puis 14,99 €/mois.
@@ -7749,7 +7770,7 @@
     if (!r) return false;
     Object.keys(patch).forEach(function (k) { r[k] = patch[k]; });
     r.t = Date.now(); r.by = (localDisplayName() || "").slice(0, 24);
-    /* 1.99.124-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
+    /* 1.99.125-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
        sinon sa ligne Arrivées et le bouton d’envoi du lien restent masqués. */
     if (r.role === "remp" && r.st === "ok") {
       ensureTx();
@@ -8136,7 +8157,11 @@
     var tu = trialTopic(res.h, "use");
     var r = await trialRelay([tu], [{ t: tu, m: rec.text }], 1500);
     if (!r.reached) return { ok: false, err: TRIAL_OFFLINE };
-    var mine = false, L = r.got[tu] || [];
+    /* Le relais ne renvoie pas l’écho d’un message à son expéditeur : on relit voix/use sur une
+       nouvelle connexion pour confirmer la persistance et détecter un usage concurrent. */
+    var r2 = await trialRelay([tu], null, 1500);
+    if (!r2.reached) return { ok: false, err: TRIAL_OFFLINE };
+    var mine = false, L = (r.got[tu] || []).concat(r2.got[tu] || []);
     for (var i = 0; i < L.length; i++) {
       var b = await readUseRecord(res.code, L[i]);
       if (b && b.n !== rec.n) return { ok: false, err: "Cet essai a déjà été utilisé." };
@@ -8690,7 +8715,7 @@ async function createInvite() {
      1.99.49 : un remplaçant refusé (« Refuser », st « no ») ne prend plus de place ; l’administrateur peut aussi
      « Libérer la place » d’une invitation utilisée dans l’historique (elle est marquée révoquée, l’accès de personne ne change). */
   var REMP_MAX = 2;
-  /* 1.99.124-app : compter des personnes distinctes, jamais des lignes d’historique.
+  /* 1.99.125-app : compter des personnes distinctes, jamais des lignes d’historique.
      Validation (activeOnly) : seuls les remplaçants réellement actifs comptent, plus les anciennes
      arrivées identifiées sans entrée de rôle. Refusés, en attente, expirés, révoqués, retirés,
      masqués, doublons et invitations utilisées inconnues ne bloquent jamais une validation.
@@ -8733,7 +8758,7 @@ async function createInvite() {
   /* 1.99.49 : invitation utilisée qui prend encore une place et que l’administrateur peut libérer dans l’historique
      (personne inconnue ou pas encore validée ; un remplaçant validé se retire dans « Personnes du cabinet »). */
   function inviteSeatFreeable(inv) {
-    return false; /* 1.99.124-app : l’historique ne prend plus de place, rien à libérer */
+    return false; /* 1.99.125-app : l’historique ne prend plus de place, rien à libérer */
     if (!inv || !inv.code || !inv.usedAt || inv.revokedAt || isLegacyInvite(inv) || inv.role === "assoc") return false;
     var who = String(inv.usedBy || "");
     var rw = who ? roleOf(who) : null;
@@ -9422,7 +9447,7 @@ async function createInvite() {
     return Object.keys(out).map(function (k) { return out[k]; });
   }
 
-  /* 1.99.124-app : la validation la plus récente gagne sur un ancien retrait ;
+  /* 1.99.125-app : la validation la plus récente gagne sur un ancien retrait ;
      un retrait postérieur à la validation continue de bloquer. */
   function reconcileValidatedBlocked(blocked, roles) {
     Object.keys(roles || {}).forEach(function (k) {
@@ -10884,7 +10909,7 @@ async function createInvite() {
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.124-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.125-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -11139,7 +11164,7 @@ async function createInvite() {
     if (wasRequired) setTimeout(maybeAskTuto, 500);
   }
 
-  /* 1.99.124-app : ouverture Messages en bas du fil, sur les derniers
+  /* 1.99.125-app : ouverture Messages en bas du fil, sur les derniers
      messages (demande Fabien). La page entière défile aussi
      (#screen-app en min-height, la liste grandit avec le contenu) :
      descendre seulement #msg-list laissait l'ouverture sur le
@@ -16331,7 +16356,7 @@ async function createInvite() {
   }
   if ($("btn-plan-prev")) $("btn-plan-prev").addEventListener("click", function () { shiftPlanMonth(-1); });
   if ($("btn-plan-next")) $("btn-plan-next").addEventListener("click", function () { shiftPlanMonth(1); });
-  /* 1.99.124-app : swipe sur le calendrier du planning, comme le calendrier du
+  /* 1.99.125-app : swipe sur le calendrier du planning, comme le calendrier du
      téléphone. Glisser de droite à gauche = mois suivant (décembre -> janvier),
      de gauche à droite = mois précédent. Seuil net pour ne pas confondre avec
      un tap sur un jour ; le clic qui suit un vrai swipe est neutralisé, donc

@@ -75,11 +75,11 @@
     return d;
   }
 
-  /* —— Heures → créneaux (pas de 15 min, 6h–21h, comme la fiche) —— */
+  /* —— Heures → créneaux (pas de 5 min, 6h–21h, comme la fiche) —— */
   function hm(n) { return pad2(Math.floor(n / 60)) + ":" + pad2(n % 60); }
   function mkCr(sMin, eMin, imp) {
-    var s = Math.floor(sMin / 15) * 15;
-    var e = eMin != null ? Math.ceil(eMin / 15) * 15 : s + 30;
+    var s = Math.floor(sMin / 5) * 5;
+    var e = eMin != null ? Math.ceil(eMin / 5) * 5 : s + 30;
     if (s < 360 || s >= 1260) return null;
     if (e <= s) e = s + 30;
     if (e > 1260) e = 1260;

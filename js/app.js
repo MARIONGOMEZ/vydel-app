@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.125-app";
+  var APP_VER = "1.99.126-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -822,7 +822,7 @@
     return ((p.prenom || "") + " " + (p.nom || "")).trim() || "Sans nom";
   }
 
-  /* 1.99.125-app : numéros du patient pour la bulle 📞 de la carte (pas de champ « fixe » dédié : Patient + famille). */
+  /* 1.99.126-app : numéros du patient pour la bulle 📞 de la carte (pas de champ « fixe » dédié : Patient + famille). */
   function cardPhoneList(p) {
     var out = [];
     if (p.tel && String(p.tel).trim()) out.push({ label: "Portable", tel: String(p.tel).trim() });
@@ -2236,7 +2236,7 @@
   }
 
 
-  /* 1.99.125-app : réparation accès remplaçant, parcours réel Marion/Laetitia.
+  /* 1.99.126-app : réparation accès remplaçant, parcours réel Marion/Laetitia.
      L’ancienne beta perdait roles à la fusion et mergeBlocked effaçait en plus
      Marion/Cédric (administrateurs codés en dur de leur propre cabinet) : la
      preuve blocked.on=false de la validation disparaissait aussi. Il ne reste
@@ -3836,7 +3836,7 @@
       stSide.secu = { at: atSide, closedAt: 0, acks: {} };
       stSide.trial = essai.trial; /* 1.99.10 : essai émis par le serveur, aussi pour un cabinet ajouté à côté */
       if (childIss && trialRes) stSide.trialIssuer = { kid: childIss.kid, pub: childIss.pub, jwk: childIss.jwk, chain: null, at: Date.now(), req: trialRes.h };
-      addSideCabinet({ kind: "creation", topic: topicSide, pinLen: NEW_CABINET_PIN_LEN }, {
+      var sideId = addSideCabinet({ kind: "creation", topic: topicSide, pinLen: NEW_CABINET_PIN_LEN }, {
         "tournee.meta": { salt: b64(crypto.getRandomValues(new Uint8Array(16))), pinHash: "", blobId: topicSide, blobUrl: "mqtt:" + topicSide, shareOk: false },
         "tournee.meta2": { v: 2, topic: topicSide, at: atSide, wrap: await wrapWithPin(ckSide, pin), old: null, closed: true },
         "tournee.enc2": JSON.stringify(await encV2(stSide, await importAes(ckSide)))
@@ -3849,6 +3849,19 @@
       emergencyCreate = false;
       pinFirst = "";
       pinBuf = "";
+      /* 1.99.126-app : l’essai du cabinet ajouté est rattaché au serveur dès sa création (g/pg calculés avec SA clé),
+         sans attendre sa première ouverture : sinon le /start suivant était pris pour une reprise (3e cabinet possible).
+         Puis le nouveau cabinet s’ouvre directement, sans repasser par « Mes cabinets » ni redemander son PIN. */
+      await linkSideTrial(essai.trial, ckSide);
+      pinFirst = "";
+      pinBuf = "";
+      var opened = false;
+      try {
+        sessionStorage.setItem(SS_CAB_OPEN_ONCE, JSON.stringify({ id: sideId, pin: String(pin), at: Date.now() }));
+        sessionStorage.setItem(SS_CAB_PICK, sideId);
+        opened = true;
+      } catch (eO) { opened = false; }
+      if (opened) { location.reload(); return; }
       toast(SIDE_CAB_MSG);
       continueAfterCgu();
       return;
@@ -5506,9 +5519,9 @@
         var st = document.createElement("span");
         var kindSt = fait ? "done" : (viewDayKind() === "future" ? "future" : "todo");
         st.className = "status-pill " + kindSt;
-        /* 1.99.125-app : jour futur : plus de pastille « ○ Prévu » à côté du créneau, doublon du bouton « Prévu » à droite (demande Fabien). */
+        /* 1.99.126-app : jour futur : plus de pastille « ○ Prévu » à côté du créneau, doublon du bouton « Prévu » à droite (demande Fabien). */
         st.textContent = fait ? "✓ Fait" : (kindSt === "future" ? "○ Prévu" : "○ À faire");
-        /* 1.99.125-app : plus de pastille « ○ À faire » non plus (demande Fabien) : seule « ✓ Fait » reste à côté du créneau. */
+        /* 1.99.126-app : plus de pastille « ○ À faire » non plus (demande Fabien) : seule « ✓ Fait » reste à côté du créneau. */
         if (fait) name.appendChild(st);
       }
       main.appendChild(name);
@@ -5544,7 +5557,7 @@
         fl.textContent = faitLineText(p.id, dayIso);
         main.appendChild(fl);
       }
-      /* 1.99.125-app : ordre demandé sur la carte patient : Nom Prénom, Adresse, Remarques, puis Téléphone sur une ligne avec les deux bulles (Appeler + Transmission rapide). */
+      /* 1.99.126-app : ordre demandé sur la carte patient : Nom Prénom, Adresse, Remarques, puis Téléphone sur une ligne avec les deux bulles (Appeler + Transmission rapide). */
       if (p.adresse) {
         var m = document.createElement("a");
         m.className = "card-line addr";
@@ -5564,7 +5577,7 @@
         so.textContent = String(p.soin).trim();
         main.appendChild(so);
       }
-      /* 1.99.125-app : plus de numéro écrit sur la carte ; bulle 📞 (choix du numéro) + transmission rapide, sous le bouton Fait. */
+      /* 1.99.126-app : plus de numéro écrit sur la carte ; bulle 📞 (choix du numéro) + transmission rapide, sous le bouton Fait. */
       var telA = null;
       var nums = cardPhoneList(p);
       var telBubbles = document.createElement("div");
@@ -5579,7 +5592,7 @@
         callB.addEventListener("click", function (e) { e.stopPropagation(); e.preventDefault(); openTelChoice(p, nums); });
         telBubbles.appendChild(callB);
       }
-      /* 1.99.125-app : numéros de la famille retirés de la carte de tournée ; ils restent dans la fiche patient (bouton 📞 par numéro). */
+      /* 1.99.126-app : numéros de la famille retirés de la carte de tournée ; ils restent dans la fiche patient (bouton 📞 par numéro). */
 
       /* t989u : le médecin n’apparaît plus sur la carte de la tournée (place) ; il reste dans la fiche, champ « Médecin traitant ». */
       ordoMetas(p).forEach(function (ordo) {
@@ -5627,7 +5640,7 @@
         e.stopPropagation();
         openTxRapide(p.id);
       });
-      /* 1.99.125-app : patient fait/barré, carte repliée sur une ligne : la bulle
+      /* 1.99.126-app : patient fait/barré, carte repliée sur une ligne : la bulle
          transmission rapide reste sur la ligne, visible et touchable, pour
          enchaîner toutes les transmissions en fin de tournée sans rouvrir
          chaque fiche (demande Marion). Même transmission rapide du patient,
@@ -6960,7 +6973,7 @@
     $("modal-patient").hidden = false;
     syncYallerBtn();
     fillingFiche = false;
-    if (ficheTab === "infos") setTimeout(function () { $("f-nom").focus(); }, 200); /* 1.99.125-app : Nom en premier dans la fiche */
+    if (ficheTab === "infos") setTimeout(function () { $("f-nom").focus(); }, 200); /* 1.99.126-app : Nom en premier dans la fiche */
   }
 
   $("btn-cancel-patient").addEventListener("click", function () {
@@ -7009,7 +7022,7 @@
     if (medecinTel.length > 24) medecinTel = medecinTel.slice(0, 24);
     var adresse = $("f-adresse").value.trim();
     var remarques = $("f-remarques").value.trim();
-    var soin = ($("f-soin") ? $("f-soin").value : "").trim().slice(0, 120); /* 1.99.125-app : soin libre, affiché en gras sur la carte */
+    var soin = ($("f-soin") ? $("f-soin").value : "").trim().slice(0, 120); /* 1.99.126-app : soin libre, affiché en gras sur la carte */
     var ordoExp = ($("f-ordo") && $("f-ordo").value) ? $("f-ordo").value : "";
     var ordoExp2 = ($("f-ordo2") && $("f-ordo2").value) ? $("f-ordo2").value : "";
     var tourSlotVal = ($("f-tour") && $("f-tour").value) || "both";
@@ -7390,6 +7403,61 @@
     var j = await essaiPost("/link", { tid: t.tid, tok: t.tok, g: g, pg: pg });
     if (j && j.ok) { state.trial.lk = 1; essaiApplyStatus(j); persist(true); }
   }
+  /* 1.99.126-app : rattachement immédiat de l’essai d’un cabinet créé à côté (mêmes calculs que pushGroupId / phCloudMac,
+     mais avec la clé du nouveau cabinet). En cas d’échec réseau, la demande est gardée et retentée au prochain chargement. */
+  var LS_ESSAI_LINK_TODO = "tournee.essaiLinkTodo";
+  var SS_CAB_OPEN_ONCE = "tournee.cabOpenOnce";
+  async function sideTrialIds(ckRaw) {
+    var raw = ckRaw instanceof Uint8Array ? ckRaw : new Uint8Array(ckRaw);
+    var hk = await crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    var g = phHex(new Uint8Array(await crypto.subtle.sign("HMAC", hk, new TextEncoder().encode("vydel-push-v1"))));
+    var sub = new Uint8Array(await crypto.subtle.sign("HMAC", hk, new TextEncoder().encode("vydel-photos-v1")));
+    var pk = await crypto.subtle.importKey("raw", sub, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    var pg = phHex(new Uint8Array(await crypto.subtle.sign("HMAC", pk, new TextEncoder().encode("grp"))));
+    return { g: g, pg: pg };
+  }
+  function linkTodoLoad() {
+    try { var a = JSON.parse(localStorage.getItem(LS_ESSAI_LINK_TODO) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  }
+  function linkTodoSave(a) {
+    try { if (a.length) localStorage.setItem(LS_ESSAI_LINK_TODO, JSON.stringify(a)); else localStorage.removeItem(LS_ESSAI_LINK_TODO); } catch (e) {}
+  }
+  async function linkTodoSend(item) {
+    try {
+      var j = await essaiPost("/link", { tid: item.tid, tok: item.tok, g: item.g, pg: item.pg });
+      return !!(j && (j.ok || j.httpStatus === 403));
+    } catch (e) { return false; }
+  }
+  async function linkSideTrial(trial, ckRaw) {
+    if (!trial || !trial.tid || !trial.tok || !ckRaw) return;
+    var ids;
+    try { ids = await sideTrialIds(ckRaw); } catch (eI) { return; }
+    if (!ids.g) return;
+    var item = { tid: String(trial.tid), tok: String(trial.tok), g: ids.g, pg: ids.pg, at: Date.now() };
+    var todo = linkTodoLoad().filter(function (x) { return x && x.tid !== item.tid; });
+    todo.push(item);
+    linkTodoSave(todo);
+    if (await linkTodoSend(item)) linkTodoSave(linkTodoLoad().filter(function (x) { return x && x.tid !== item.tid; }));
+  }
+  async function linkTodoRetry() {
+    var todo = linkTodoLoad();
+    if (!todo.length) return;
+    for (var i = 0; i < todo.length; i++) {
+      var it = todo[i];
+      if (!it || !it.tid) continue;
+      if (Date.now() - (Number(it.at) || 0) > 7 * 86400000) { linkTodoSave(linkTodoLoad().filter(function (x) { return x && x.tid !== it.tid; })); continue; }
+      if (await linkTodoSend(it)) linkTodoSave(linkTodoLoad().filter(function (x) { return x && x.tid !== it.tid; }));
+    }
+  }
+  /* 1.99.126-app : ouverture directe du cabinet qui vient d’être créé depuis « Mes cabinets » (une seule fois, moins d’une minute). */
+  function takeCabOpenOnce() {
+    var o = null;
+    try { o = JSON.parse(sessionStorage.getItem(SS_CAB_OPEN_ONCE) || "null"); } catch (e) { o = null; }
+    try { sessionStorage.removeItem(SS_CAB_OPEN_ONCE); } catch (e2) {}
+    if (!o || !o.id || o.id !== CAB_BOUND || !o.pin || Date.now() - (Number(o.at) || 0) > 60000) return null;
+    return o;
+  }
+
   async function essaiSync(force) {
     if (essaiSyncBusy || !unlocked || !state || !essaiActive()) { renderEssai(); return; }
     if (!force && Date.now() - essaiLastCheck < 10 * 60000) { renderEssai(); return; }
@@ -7770,7 +7838,7 @@
     if (!r) return false;
     Object.keys(patch).forEach(function (k) { r[k] = patch[k]; });
     r.t = Date.now(); r.by = (localDisplayName() || "").slice(0, 24);
-    /* 1.99.125-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
+    /* 1.99.126-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
        sinon sa ligne Arrivées et le bouton d’envoi du lien restent masqués. */
     if (r.role === "remp" && r.st === "ok") {
       ensureTx();
@@ -8715,7 +8783,7 @@ async function createInvite() {
      1.99.49 : un remplaçant refusé (« Refuser », st « no ») ne prend plus de place ; l’administrateur peut aussi
      « Libérer la place » d’une invitation utilisée dans l’historique (elle est marquée révoquée, l’accès de personne ne change). */
   var REMP_MAX = 2;
-  /* 1.99.125-app : compter des personnes distinctes, jamais des lignes d’historique.
+  /* 1.99.126-app : compter des personnes distinctes, jamais des lignes d’historique.
      Validation (activeOnly) : seuls les remplaçants réellement actifs comptent, plus les anciennes
      arrivées identifiées sans entrée de rôle. Refusés, en attente, expirés, révoqués, retirés,
      masqués, doublons et invitations utilisées inconnues ne bloquent jamais une validation.
@@ -8758,7 +8826,7 @@ async function createInvite() {
   /* 1.99.49 : invitation utilisée qui prend encore une place et que l’administrateur peut libérer dans l’historique
      (personne inconnue ou pas encore validée ; un remplaçant validé se retire dans « Personnes du cabinet »). */
   function inviteSeatFreeable(inv) {
-    return false; /* 1.99.125-app : l’historique ne prend plus de place, rien à libérer */
+    return false; /* 1.99.126-app : l’historique ne prend plus de place, rien à libérer */
     if (!inv || !inv.code || !inv.usedAt || inv.revokedAt || isLegacyInvite(inv) || inv.role === "assoc") return false;
     var who = String(inv.usedBy || "");
     var rw = who ? roleOf(who) : null;
@@ -9447,7 +9515,7 @@ async function createInvite() {
     return Object.keys(out).map(function (k) { return out[k]; });
   }
 
-  /* 1.99.125-app : la validation la plus récente gagne sur un ancien retrait ;
+  /* 1.99.126-app : la validation la plus récente gagne sur un ancien retrait ;
      un retrait postérieur à la validation continue de bloquer. */
   function reconcileValidatedBlocked(blocked, roles) {
     Object.keys(roles || {}).forEach(function (k) {
@@ -10909,7 +10977,7 @@ async function createInvite() {
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.125-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.126-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -11164,7 +11232,7 @@ async function createInvite() {
     if (wasRequired) setTimeout(maybeAskTuto, 500);
   }
 
-  /* 1.99.125-app : ouverture Messages en bas du fil, sur les derniers
+  /* 1.99.126-app : ouverture Messages en bas du fil, sur les derniers
      messages (demande Fabien). La page entière défile aussi
      (#screen-app en min-height, la liste grandit avec le contenu) :
      descendre seulement #msg-list laissait l'ouverture sur le
@@ -16356,7 +16424,7 @@ async function createInvite() {
   }
   if ($("btn-plan-prev")) $("btn-plan-prev").addEventListener("click", function () { shiftPlanMonth(-1); });
   if ($("btn-plan-next")) $("btn-plan-next").addEventListener("click", function () { shiftPlanMonth(1); });
-  /* 1.99.125-app : swipe sur le calendrier du planning, comme le calendrier du
+  /* 1.99.126-app : swipe sur le calendrier du planning, comme le calendrier du
      téléphone. Glisser de droite à gauche = mois suivant (décembre -> janvier),
      de gauche à droite = mois précédent. Seuil net pour ne pas confondre avec
      un tap sur un jour ; le clic qui suit un vrai swipe est neutralisé, donc
@@ -17314,7 +17382,16 @@ async function createInvite() {
   /* 1.99.25 : sur un téléphone sans cabinet, ni invitation, ni lien d’essai : l’accueil d’abord (« Démarrer l’essai de 14 jours »),
      les CGU s’affichent au toucher du bouton. Dans tous les autres cas, comme avant. */
   var bootMeta = loadMeta();
-  if (!cguAccepted() && !loadMeta2() && !(bootMeta && bootMeta.pinHash) && !pendingInvite && !pendingTrialLink && !essaiOpenedByLink) {
+  var cabOpenOnce = takeCabOpenOnce();
+  setTimeout(function () { linkTodoRetry().catch(function () {}); }, 800);
+  if (cabOpenOnce && loadMeta2()) {
+    unlockV2(String(cabOpenOnce.pin), loadMeta2()).then(function () {
+      if (!unlocked) return;
+      markNewCabinetOnboarding();
+      lsSet(LS_REC_TODO, cabTopic());
+      renderRecTodo();
+    }).catch(function () {});
+  } else if (!cguAccepted() && !loadMeta2() && !(bootMeta && bootMeta.pinHash) && !pendingInvite && !pendingTrialLink && !essaiOpenedByLink) {
     showScreen("screen-welcome");
   } else if (!cguAccepted()) {
     openCgu(false);

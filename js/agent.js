@@ -532,7 +532,7 @@
 
   /* --- Dictée de transmission --- */
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  var reco = null, recoTarget = null, recoBtn = null, recoStatus = null;
+  var reco = null, recoTarget = null, recoBtn = null, recoStatus = null, recoGotFinal = false;
 
   function setStatus(status, text) {
     if (!status) return;
@@ -565,12 +565,60 @@
     target.dispatchEvent(new Event("input", { bubbles: true }));
     target.dispatchEvent(new Event("change", { bubbles: true }));
   }
+  /* 5 améliorations (30/12/2026) : transmission vocale relue avant
+     envoi. Mots importants en gras surligné, rien n'est envoyé sans
+     appui sur « Envoyer la transmission ». */
+  var REL_MOTS = ["douleurs", "douleur", "fièvre", "chute", "saignement", "malaise", "vomissements", "vomissement", "essoufflement"];
+  function relEsc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function relHighlight(text) {
+    var out = relEsc(text);
+    REL_MOTS.forEach(function (mot) {
+      out = out.replace(new RegExp("\\b(" + mot + ")\\b", "gi"), "<mark>$1</mark>");
+    });
+    return out;
+  }
+  function showRelecture(target) {
+    if (!target || target.id !== "tx-rapide-text") return;
+    var text = (target.value || "").trim();
+    if (!text) return;
+    var old = document.getElementById("agent-relecture");
+    if (old) old.remove();
+    var box = document.createElement("div");
+    box.className = "agent-relecture";
+    box.id = "agent-relecture";
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", "Transmission à relire avant envoi");
+    box.innerHTML = "<h3>🎤 Dictée terminée</h3>" +
+      "<p class=\"hint\">Relisez avant d'envoyer. Les mots importants sont surlignés : douleur, fièvre, chute…</p>" +
+      '<div class="rel-texte">' + relHighlight(text) + "</div>" +
+      '<div class="rel-actions">' +
+      '<button type="button" class="rel-envoyer">✅ Envoyer la transmission</button>' +
+      '<button type="button" class="rel-corriger">✏️ Corriger le texte</button></div>' +
+      "<p class=\"hint\">Rien n'est envoyé sans appui sur « Envoyer ».</p>";
+    document.body.appendChild(box);
+    box.querySelector(".rel-corriger").addEventListener("click", function () {
+      box.remove();
+      target.focus();
+      var len = target.value.length;
+      try { target.setSelectionRange(len, len); } catch (e) {}
+    });
+    box.querySelector(".rel-envoyer").addEventListener("click", function () {
+      box.remove();
+      var send = document.getElementById("btn-tx-rapide-send");
+      if (send) send.click();
+    });
+  }
+
   function dicter(target, button, status) {
     if (reco) { stopReco(); return; }
     if (!SR) { fallbackKeyboard(target, status); return; }
     var r;
     try { r = new SR(); } catch (e) { fallbackKeyboard(target, status); return; }
-    reco = r; recoTarget = target; recoBtn = button; recoStatus = status;
+    reco = r; recoTarget = target; recoBtn = button; recoStatus = status; recoGotFinal = false;
     r.lang = "fr-FR";
     r.interimResults = true;
     r.continuous = false;
@@ -584,7 +632,7 @@
         if (ev.results[i].isFinal) finalText += ev.results[i][0].transcript;
         else interim += ev.results[i][0].transcript;
       }
-      if (finalText) appendText(target, finalText);
+      if (finalText) { recoGotFinal = true; appendText(target, finalText); }
       if (interim) setStatus(status, "● J'écoute… " + interim);
     };
     r.onerror = function () {
@@ -593,9 +641,10 @@
       if (t) fallbackKeyboard(t, s);
     };
     r.onend = function () {
-      var s = recoStatus;
+      var s = recoStatus, t = recoTarget, got = recoGotFinal;
       endReco();
       setStatus(s, "Relisez et corrigez si besoin, puis touchez Envoyer. Rien n'est envoyé tout seul.");
+      if (t && got) showRelecture(t);
     };
     try { r.start(); } catch (e) {
       endReco();

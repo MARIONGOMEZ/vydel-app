@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.126-app";
+  var APP_VER = "1.99.127-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -822,7 +822,7 @@
     return ((p.prenom || "") + " " + (p.nom || "")).trim() || "Sans nom";
   }
 
-  /* 1.99.126-app : numéros du patient pour la bulle 📞 de la carte (pas de champ « fixe » dédié : Patient + famille). */
+  /* 1.99.127-app : numéros du patient pour la bulle 📞 de la carte (pas de champ « fixe » dédié : Patient + famille). */
   function cardPhoneList(p) {
     var out = [];
     if (p.tel && String(p.tel).trim()) out.push({ label: "Portable", tel: String(p.tel).trim() });
@@ -2236,7 +2236,7 @@
   }
 
 
-  /* 1.99.126-app : réparation accès remplaçant, parcours réel Marion/Laetitia.
+  /* 1.99.127-app : réparation accès remplaçant, parcours réel Marion/Laetitia.
      L’ancienne beta perdait roles à la fusion et mergeBlocked effaçait en plus
      Marion/Cédric (administrateurs codés en dur de leur propre cabinet) : la
      preuve blocked.on=false de la validation disparaissait aussi. Il ne reste
@@ -3849,7 +3849,7 @@
       emergencyCreate = false;
       pinFirst = "";
       pinBuf = "";
-      /* 1.99.126-app : l’essai du cabinet ajouté est rattaché au serveur dès sa création (g/pg calculés avec SA clé),
+      /* 1.99.127-app : l’essai du cabinet ajouté est rattaché au serveur dès sa création (g/pg calculés avec SA clé),
          sans attendre sa première ouverture : sinon le /start suivant était pris pour une reprise (3e cabinet possible).
          Puis le nouveau cabinet s’ouvre directement, sans repasser par « Mes cabinets » ni redemander son PIN. */
       await linkSideTrial(essai.trial, ckSide);
@@ -4459,6 +4459,45 @@
     return null;
   }
 
+  /* 1.99.127-app : rotation des passages tous les X jours (demande Marion).
+     patient.rotation = { n: intervalle en jours, start: "AAAA-MM-JJ" premier passage }.
+     Sans rotation, les jours fixes (patient.jours) fonctionnent exactement comme avant. */
+  function rotationOf(p) {
+    var r = p && p.rotation;
+    if (!r) return null;
+    var n = Math.floor(Number(r.n));
+    var start = String(r.start || "");
+    if (!(n >= 2 && n <= 31)) return null;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) return null;
+    return { n: n, start: start };
+  }
+  function isoDayNumber(iso) {
+    var a = String(iso || "").split("-");
+    return Math.round(Date.UTC(Number(a[0]), Number(a[1]) - 1, Number(a[2])) / 86400000);
+  }
+  function visitsOnRotation(p, iso) {
+    var r = rotationOf(p);
+    if (!r) return false;
+    var diff = isoDayNumber(iso) - isoDayNumber(r.start);
+    return diff >= 0 && diff % r.n === 0;
+  }
+  function rotationNextDates(r, count) {
+    var out = [];
+    if (!r) return out;
+    var startN = isoDayNumber(r.start), todayN = isoDayNumber(todayISO());
+    var first = startN;
+    if (first < todayN) first = startN + Math.ceil((todayN - startN) / r.n) * r.n;
+    for (var i = 0; i < (count || 6); i++) {
+      var d = new Date((first + i * r.n) * 86400000);
+      out.push(isoFromParts(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+    }
+    return out;
+  }
+  function rotationLabel(p) {
+    var r = rotationOf(p);
+    return r ? ("Tous les " + r.n + " jours") : "";
+  }
+
   function visitsOnDow(p, dow) {
     if (!p) return false;
     if (!p.jours || !p.jours.length) return true;
@@ -4470,10 +4509,11 @@
   }
 
   function visitsToday(p) {
-    return visitsOnDow(p, new Date().getDay());
+    return visitsOnISO(p, todayISO());
   }
 
   function visitsOnISO(p, iso) {
+    if (rotationOf(p)) return visitsOnRotation(p, iso);
     return visitsOnDow(p, parseISODate(iso).getDay());
   }
 
@@ -4601,6 +4641,7 @@
 
   function joursLabel(p) {
     if (!p) return "";
+    if (rotationOf(p)) return "↻ " + rotationLabel(p).toLowerCase();
     // jours vide ou 7 jours = toute la semaine — on affiche quand même les lettres
     var days = (p.jours && p.jours.length && p.jours.length < 7)
       ? p.jours
@@ -4632,6 +4673,64 @@
     });
   });
 
+
+  /* 1.99.127-app : réglage rotation dans la fiche patient. */
+  var rotForm = { mode: "fixed", n: 3, start: "" };
+  function paintRotationForm() {
+    var rot = rotForm.mode === "rot";
+    if ($("rot-mode-fixed")) { $("rot-mode-fixed").classList.toggle("on", !rot); $("rot-mode-fixed").setAttribute("aria-pressed", rot ? "false" : "true"); }
+    if ($("rot-mode-rot")) { $("rot-mode-rot").classList.toggle("on", rot); $("rot-mode-rot").setAttribute("aria-pressed", rot ? "true" : "false"); }
+    if ($("f-jours-fixed")) $("f-jours-fixed").hidden = rot;
+    if ($("f-rot-box")) $("f-rot-box").hidden = !rot;
+    Array.prototype.forEach.call(document.querySelectorAll(".rot-day"), function (b) {
+      var on = Number(b.getAttribute("data-rot-n")) === rotForm.n;
+      b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    if ($("f-rot-n") && document.activeElement !== $("f-rot-n")) $("f-rot-n").value = (rotForm.n === 2 || rotForm.n === 3 || rotForm.n === 4) ? "" : String(rotForm.n);
+    if ($("f-rot-start") && $("f-rot-start").value !== rotForm.start) $("f-rot-start").value = rotForm.start;
+    var prev = $("f-rot-preview");
+    if (prev) {
+      var r = rotationOf({ rotation: { n: rotForm.n, start: rotForm.start } });
+      if (!r) prev.textContent = "Choisissez l’intervalle et la date du premier passage.";
+      else {
+        var dates = rotationNextDates(r, 6).map(function (iso) {
+          var d = parseISODate(iso);
+          return JOUR_SHORT_FR[d.getDay()] + " " + d.getDate() + " " + MONTHS_SHORT_FR[d.getMonth()];
+        });
+        prev.innerHTML = "<b>Tous les " + r.n + " jours</b><br>" + dates.join(" · ");
+      }
+    }
+    if ($("f-jours-sum")) $("f-jours-sum").textContent = joursSumText();
+  }
+  function fillRotation(rotation) {
+    var r = rotationOf({ rotation: rotation });
+    rotForm = r ? { mode: "rot", n: r.n, start: r.start } : { mode: "fixed", n: 3, start: todayISO() };
+    paintRotationForm();
+  }
+  function collectRotation() {
+    if (rotForm.mode !== "rot") return null;
+    return rotationOf({ rotation: { n: rotForm.n, start: rotForm.start } });
+  }
+  function rotationFormValid() {
+    return rotForm.mode !== "rot" || !!collectRotation();
+  }
+  (function wireRotationForm() {
+    if ($("rot-mode-fixed")) $("rot-mode-fixed").addEventListener("click", function () { rotForm.mode = "fixed"; paintRotationForm(); snapshotPatientDraft(); });
+    if ($("rot-mode-rot")) $("rot-mode-rot").addEventListener("click", function () { rotForm.mode = "rot"; if (!rotForm.start) rotForm.start = todayISO(); paintRotationForm(); snapshotPatientDraft(); });
+    Array.prototype.forEach.call(document.querySelectorAll(".rot-day"), function (b) {
+      b.addEventListener("click", function () { rotForm.n = Number(b.getAttribute("data-rot-n")) || 3; paintRotationForm(); snapshotPatientDraft(); });
+    });
+    if ($("f-rot-n")) $("f-rot-n").addEventListener("input", function () {
+      var n = Math.floor(Number($("f-rot-n").value));
+      if (n >= 2 && n <= 31) rotForm.n = n;
+      paintRotationForm(); snapshotPatientDraft();
+    });
+    if ($("f-rot-start")) $("f-rot-start").addEventListener("change", function () {
+      rotForm.start = $("f-rot-start").value || todayISO();
+      paintRotationForm(); snapshotPatientDraft();
+    });
+  })();
+
   function fillJours(jours) {
     var wrap = $("f-jours");
     if (!wrap) return;
@@ -4657,6 +4756,7 @@
 
   /* Piste 4 : famille / médecin et jours de passage repliés sur une ligne ; ouverts d’office s’il y a quelque chose dedans. */
   function joursSumText() {
+    if (rotForm.mode === "rot") return "tous les " + rotForm.n + " jours";
     var j = collectJours();
     if (!j.length) return "tous les jours";
     return JOUR_ORDER.filter(function (d) { return j.indexOf(d) >= 0; }).map(function (d) { return JOUR_NAMES[d].toLowerCase(); }).join(", ");
@@ -4676,7 +4776,7 @@
     if ($("f-medecin") && $("f-medecin").value.trim()) any = true;
     if ($("f-medecin-tel") && $("f-medecin-tel").value.trim()) any = true;
     setFold("btn-f-plus", "f-plus-box", any);
-    setFold("btn-f-jours", "f-jours-box", collectJours().length > 0);
+    setFold("btn-f-jours", "f-jours-box", rotForm.mode === "rot" || collectJours().length > 0);
   }
   ["btn-f-plus", "btn-f-jours"].forEach(function (id) {
     var b = $(id);
@@ -5519,9 +5619,9 @@
         var st = document.createElement("span");
         var kindSt = fait ? "done" : (viewDayKind() === "future" ? "future" : "todo");
         st.className = "status-pill " + kindSt;
-        /* 1.99.126-app : jour futur : plus de pastille « ○ Prévu » à côté du créneau, doublon du bouton « Prévu » à droite (demande Fabien). */
+        /* 1.99.127-app : jour futur : plus de pastille « ○ Prévu » à côté du créneau, doublon du bouton « Prévu » à droite (demande Fabien). */
         st.textContent = fait ? "✓ Fait" : (kindSt === "future" ? "○ Prévu" : "○ À faire");
-        /* 1.99.126-app : plus de pastille « ○ À faire » non plus (demande Fabien) : seule « ✓ Fait » reste à côté du créneau. */
+        /* 1.99.127-app : plus de pastille « ○ À faire » non plus (demande Fabien) : seule « ✓ Fait » reste à côté du créneau. */
         if (fait) name.appendChild(st);
       }
       main.appendChild(name);
@@ -5557,7 +5657,7 @@
         fl.textContent = faitLineText(p.id, dayIso);
         main.appendChild(fl);
       }
-      /* 1.99.126-app : ordre demandé sur la carte patient : Nom Prénom, Adresse, Remarques, puis Téléphone sur une ligne avec les deux bulles (Appeler + Transmission rapide). */
+      /* 1.99.127-app : ordre demandé sur la carte patient : Nom Prénom, Adresse, Remarques, puis Téléphone sur une ligne avec les deux bulles (Appeler + Transmission rapide). */
       if (p.adresse) {
         var m = document.createElement("a");
         m.className = "card-line addr";
@@ -5577,7 +5677,7 @@
         so.textContent = String(p.soin).trim();
         main.appendChild(so);
       }
-      /* 1.99.126-app : plus de numéro écrit sur la carte ; bulle 📞 (choix du numéro) + transmission rapide, sous le bouton Fait. */
+      /* 1.99.127-app : plus de numéro écrit sur la carte ; bulle 📞 (choix du numéro) + transmission rapide, sous le bouton Fait. */
       var telA = null;
       var nums = cardPhoneList(p);
       var telBubbles = document.createElement("div");
@@ -5592,7 +5692,7 @@
         callB.addEventListener("click", function (e) { e.stopPropagation(); e.preventDefault(); openTelChoice(p, nums); });
         telBubbles.appendChild(callB);
       }
-      /* 1.99.126-app : numéros de la famille retirés de la carte de tournée ; ils restent dans la fiche patient (bouton 📞 par numéro). */
+      /* 1.99.127-app : numéros de la famille retirés de la carte de tournée ; ils restent dans la fiche patient (bouton 📞 par numéro). */
 
       /* t989u : le médecin n’apparaît plus sur la carte de la tournée (place) ; il reste dans la fiche, champ « Médecin traitant ». */
       ordoMetas(p).forEach(function (ordo) {
@@ -5640,7 +5740,7 @@
         e.stopPropagation();
         openTxRapide(p.id);
       });
-      /* 1.99.126-app : patient fait/barré, carte repliée sur une ligne : la bulle
+      /* 1.99.127-app : patient fait/barré, carte repliée sur une ligne : la bulle
          transmission rapide reste sur la ligne, visible et touchable, pour
          enchaîner toutes les transmissions en fin de tournée sans rouvrir
          chaque fiche (demande Marion). Même transmission rapide du patient,
@@ -6361,6 +6461,7 @@
       tx: $("f-tx") ? $("f-tx").value : "",
       famille: collectFamille(),
       jours: collectJours(),
+      rotation: collectRotation(),
       ordo: $("f-ordo") ? $("f-ordo").value : "",
       ordo2: $("f-ordo2") ? $("f-ordo2").value : "",
       creneaux: { am: crForm.am, pm: crForm.pm },
@@ -6425,6 +6526,7 @@
     if ($("f-tx")) $("f-tx").value = d.tx || "";
     fillFamille(d.famille && d.famille.length ? d.famille : []);
     fillJours(d.jours || []);
+    fillRotation(d.rotation || null);
     syncFoldInfos(true);
     if ($("f-ordo") && d.ordo != null) $("f-ordo").value = d.ordo;
     if ($("f-ordo2") && d.ordo2 != null) $("f-ordo2").value = d.ordo2;
@@ -6945,6 +7047,7 @@
     if ($("f-medecin-tel")) $("f-medecin-tel").value = p ? p.medecinTel || "" : "";
     fillFamille(p && p.famille ? p.famille : []);
     fillJours(p && p.jours ? p.jours : []);
+    fillRotation(p && p.rotation ? p.rotation : null);
     $("f-adresse").value = p ? p.adresse || "" : "";
     $("f-remarques").value = p ? p.remarques || "" : "";
     if ($("f-soin")) $("f-soin").value = p ? p.soin || "" : "";
@@ -6973,7 +7076,7 @@
     $("modal-patient").hidden = false;
     syncYallerBtn();
     fillingFiche = false;
-    if (ficheTab === "infos") setTimeout(function () { $("f-nom").focus(); }, 200); /* 1.99.126-app : Nom en premier dans la fiche */
+    if (ficheTab === "infos") setTimeout(function () { $("f-nom").focus(); }, 200); /* 1.99.127-app : Nom en premier dans la fiche */
   }
 
   $("btn-cancel-patient").addEventListener("click", function () {
@@ -7022,12 +7125,17 @@
     if (medecinTel.length > 24) medecinTel = medecinTel.slice(0, 24);
     var adresse = $("f-adresse").value.trim();
     var remarques = $("f-remarques").value.trim();
-    var soin = ($("f-soin") ? $("f-soin").value : "").trim().slice(0, 120); /* 1.99.126-app : soin libre, affiché en gras sur la carte */
+    var soin = ($("f-soin") ? $("f-soin").value : "").trim().slice(0, 120); /* 1.99.127-app : soin libre, affiché en gras sur la carte */
     var ordoExp = ($("f-ordo") && $("f-ordo").value) ? $("f-ordo").value : "";
     var ordoExp2 = ($("f-ordo2") && $("f-ordo2").value) ? $("f-ordo2").value : "";
     var tourSlotVal = ($("f-tour") && $("f-tour").value) || "both";
     if (!prenom && !nom) {
       $("patient-error").textContent = "Indiquez au moins un prénom ou un nom.";
+      $("patient-error").hidden = false;
+      return;
+    }
+    if (!rotationFormValid()) {
+      $("patient-error").textContent = "Rotation : choisissez un intervalle de 2 à 31 jours et la date du premier passage.";
       $("patient-error").hidden = false;
       return;
     }
@@ -7045,6 +7153,8 @@
       p.medecinTel = medecinTel;
       p.famille = collectFamille();
       p.jours = collectJours();
+      var rotSave = collectRotation();
+      if (rotSave) p.rotation = rotSave; else delete p.rotation;
       if (normAddr(adresse) !== p.geoQ) {
         p.lat = null;
         p.lng = null;
@@ -7075,6 +7185,7 @@
         medecinTel: medecinTel,
         famille: collectFamille(),
         jours: collectJours(),
+        rotation: collectRotation() || undefined,
         adresse: adresse,
         remarques: remarques,
         soin: soin || undefined,
@@ -7403,7 +7514,7 @@
     var j = await essaiPost("/link", { tid: t.tid, tok: t.tok, g: g, pg: pg });
     if (j && j.ok) { state.trial.lk = 1; essaiApplyStatus(j); persist(true); }
   }
-  /* 1.99.126-app : rattachement immédiat de l’essai d’un cabinet créé à côté (mêmes calculs que pushGroupId / phCloudMac,
+  /* 1.99.127-app : rattachement immédiat de l’essai d’un cabinet créé à côté (mêmes calculs que pushGroupId / phCloudMac,
      mais avec la clé du nouveau cabinet). En cas d’échec réseau, la demande est gardée et retentée au prochain chargement. */
   var LS_ESSAI_LINK_TODO = "tournee.essaiLinkTodo";
   var SS_CAB_OPEN_ONCE = "tournee.cabOpenOnce";
@@ -7449,7 +7560,7 @@
       if (await linkTodoSend(it)) linkTodoSave(linkTodoLoad().filter(function (x) { return x && x.tid !== it.tid; }));
     }
   }
-  /* 1.99.126-app : ouverture directe du cabinet qui vient d’être créé depuis « Mes cabinets » (une seule fois, moins d’une minute). */
+  /* 1.99.127-app : ouverture directe du cabinet qui vient d’être créé depuis « Mes cabinets » (une seule fois, moins d’une minute). */
   function takeCabOpenOnce() {
     var o = null;
     try { o = JSON.parse(sessionStorage.getItem(SS_CAB_OPEN_ONCE) || "null"); } catch (e) { o = null; }
@@ -7838,7 +7949,7 @@
     if (!r) return false;
     Object.keys(patch).forEach(function (k) { r[k] = patch[k]; });
     r.t = Date.now(); r.by = (localDisplayName() || "").slice(0, 24);
-    /* 1.99.126-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
+    /* 1.99.127-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
        sinon sa ligne Arrivées et le bouton d’envoi du lien restent masqués. */
     if (r.role === "remp" && r.st === "ok") {
       ensureTx();
@@ -8783,7 +8894,7 @@ async function createInvite() {
      1.99.49 : un remplaçant refusé (« Refuser », st « no ») ne prend plus de place ; l’administrateur peut aussi
      « Libérer la place » d’une invitation utilisée dans l’historique (elle est marquée révoquée, l’accès de personne ne change). */
   var REMP_MAX = 2;
-  /* 1.99.126-app : compter des personnes distinctes, jamais des lignes d’historique.
+  /* 1.99.127-app : compter des personnes distinctes, jamais des lignes d’historique.
      Validation (activeOnly) : seuls les remplaçants réellement actifs comptent, plus les anciennes
      arrivées identifiées sans entrée de rôle. Refusés, en attente, expirés, révoqués, retirés,
      masqués, doublons et invitations utilisées inconnues ne bloquent jamais une validation.
@@ -8826,7 +8937,7 @@ async function createInvite() {
   /* 1.99.49 : invitation utilisée qui prend encore une place et que l’administrateur peut libérer dans l’historique
      (personne inconnue ou pas encore validée ; un remplaçant validé se retire dans « Personnes du cabinet »). */
   function inviteSeatFreeable(inv) {
-    return false; /* 1.99.126-app : l’historique ne prend plus de place, rien à libérer */
+    return false; /* 1.99.127-app : l’historique ne prend plus de place, rien à libérer */
     if (!inv || !inv.code || !inv.usedAt || inv.revokedAt || isLegacyInvite(inv) || inv.role === "assoc") return false;
     var who = String(inv.usedBy || "");
     var rw = who ? roleOf(who) : null;
@@ -9173,6 +9284,8 @@ async function createInvite() {
   }
 
   function joursLabel(p) {
+    var rot = rotationOf(p);
+    if (rot) return "Tous les " + rot.n + " jours à partir du " + formatDateFr(rot.start);
     var jours = (p && p.jours) || [];
     if (!jours.length) return "Tous les jours";
     var names = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
@@ -9515,7 +9628,7 @@ async function createInvite() {
     return Object.keys(out).map(function (k) { return out[k]; });
   }
 
-  /* 1.99.126-app : la validation la plus récente gagne sur un ancien retrait ;
+  /* 1.99.127-app : la validation la plus récente gagne sur un ancien retrait ;
      un retrait postérieur à la validation continue de bloquer. */
   function reconcileValidatedBlocked(blocked, roles) {
     Object.keys(roles || {}).forEach(function (k) {
@@ -10977,7 +11090,7 @@ async function createInvite() {
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.126-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.127-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -11232,7 +11345,7 @@ async function createInvite() {
     if (wasRequired) setTimeout(maybeAskTuto, 500);
   }
 
-  /* 1.99.126-app : ouverture Messages en bas du fil, sur les derniers
+  /* 1.99.127-app : ouverture Messages en bas du fil, sur les derniers
      messages (demande Fabien). La page entière défile aussi
      (#screen-app en min-height, la liste grandit avec le contenu) :
      descendre seulement #msg-list laissait l'ouverture sur le
@@ -16424,7 +16537,7 @@ async function createInvite() {
   }
   if ($("btn-plan-prev")) $("btn-plan-prev").addEventListener("click", function () { shiftPlanMonth(-1); });
   if ($("btn-plan-next")) $("btn-plan-next").addEventListener("click", function () { shiftPlanMonth(1); });
-  /* 1.99.126-app : swipe sur le calendrier du planning, comme le calendrier du
+  /* 1.99.127-app : swipe sur le calendrier du planning, comme le calendrier du
      téléphone. Glisser de droite à gauche = mois suivant (décembre -> janvier),
      de gauche à droite = mois précédent. Seuil net pour ne pas confondre avec
      un tap sur un jour ; le clic qui suit un vrai swipe est neutralisé, donc

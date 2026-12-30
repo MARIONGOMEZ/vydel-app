@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.129-app";
+  var APP_VER = "1.99.130-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -4664,6 +4664,8 @@
   function syncOrdo2Box(open) {
     var box = $("ordo2-box"), btn = $("btn-ordo2-open"), f2 = $("f-ordo2");
     if (!box || !btn) return;
+    if (open) box.dataset.open = "1";
+    if (typeof ficheTab !== "undefined" && (ficheTab === "ordobsi" || ficheTab === "ordoautre")) { paintOrdoPane(); return; }
     var on = !!open || !!(f2 && f2.value);
     box.hidden = !on;
     btn.hidden = on;
@@ -4678,6 +4680,55 @@
       });
     });
   }
+  /* 1.99.130 : deux onglets fiche « Ordo BSI » / « Ordo autre » (demande Fabien, maquette validée).
+     Même panneau, filtré : BSI = catégorie bsi ; autre = médicaments + non classées.
+     Ajout depuis un onglet = classement automatique, plus de choix de catégorie. */
+  function ordoTabBsi() { return ficheTab !== "ordoautre"; }
+  function ordoSlotVisible(dateVal, cat) {
+    if (!dateVal) return true; /* emplacement libre : sert à ajouter dans l’onglet ouvert */
+    return ordoTabBsi() ? cat === "bsi" : cat !== "bsi";
+  }
+  function paintOrdoPane() {
+    var bsi = ordoTabBsi();
+    if ($("ordo-pane-title")) $("ordo-pane-title").textContent = bsi ? "Ordonnances BSI" : "Autres ordonnances";
+    if ($("ordo-pane-hint")) $("ordo-pane-hint").textContent = bsi
+      ? "Uniquement les ordonnances BSI (prise en charge des soins). Ajoutée ici, une ordonnance est classée BSI automatiquement."
+      : "Médicaments et anciennes ordonnances non classées. Ajoutée ici, une ordonnance reste dans « Ordo autre ».";
+    var d1 = $("f-ordo") ? $("f-ordo").value : "", d2 = $("f-ordo2") ? $("f-ordo2").value : "";
+    var v1 = ordoSlotVisible(d1, ordoCatForm.one), v2 = ordoSlotVisible(d2, ordoCatForm.two);
+    if ($("ordo-slot1")) $("ordo-slot1").hidden = !v1;
+    if ($("lab-ordo")) $("lab-ordo").textContent = d1
+      ? (bsi ? "Ordonnance BSI — date de fin" : (ordoCatForm.one === "med" ? "Ordonnance de médicaments — date de fin" : "Autre ordonnance — date de fin"))
+      : (bsi ? "Ajouter une ordonnance BSI — date de fin" : "Ajouter une autre ordonnance — date de fin");
+    if ($("lab-ordo2")) $("lab-ordo2").textContent = d2
+      ? (bsi ? "Ordonnance BSI — date de fin" : (ordoCatForm.two === "med" ? "Ordonnance de médicaments — date de fin" : "Autre ordonnance — date de fin"))
+      : (bsi ? "Ajouter une ordonnance BSI — date de fin (facultatif)" : "Ajouter une autre ordonnance — date de fin (facultatif)");
+    var box = $("ordo2-box"), btn = $("btn-ordo2-open");
+    if (box && btn) {
+      var open2 = v2 && (!!d2 || !!d1);
+      box.hidden = !open2 || (!d2 && !box.dataset.open);
+      btn.hidden = !v2 || !!d2 || !d1 || box.dataset.open === "1";
+      btn.textContent = bsi ? "+ Deuxième ordonnance BSI" : "+ Deuxième autre ordonnance";
+    }
+    var note = $("ordo-empty-note");
+    if (note) {
+      var none = !v1 && !v2;
+      note.hidden = !none;
+      if (none) note.textContent = bsi
+        ? "Aucune ordonnance BSI : les deux emplacements sont utilisés par d’autres ordonnances (voir « Ordo autre »)."
+        : "Aucune autre ordonnance : les deux emplacements sont utilisés par des BSI (voir « Ordo BSI »).";
+    }
+    ordoCatForm.photo = bsi ? "bsi" : "";
+    if ($("btn-ordo-ph-add")) $("btn-ordo-ph-add").textContent = bsi ? "Ajouter une photo d’ordonnance BSI" : "Ajouter une photo d’autre ordonnance";
+    if (typeof syncFicheDots === "function") syncFicheDots();
+  }
+  function ordoAssignCatOnEdit(slot) {
+    var d = slot === "one" ? ($("f-ordo") && $("f-ordo").value) : ($("f-ordo2") && $("f-ordo2").value);
+    if (!d) return;
+    if (ordoTabBsi()) ordoCatForm[slot] = "bsi";
+    else if (ordoCatForm[slot] === "bsi") ordoCatForm[slot] = "";
+    paintOrdoPane();
+  }
   [["f-ordo-cat", "one"], ["f-ordo2-cat", "two"], ["ordo-ph-cat", "photo"]].forEach(function (pair) {
     var box = $(pair[0]); if (!box) return;
     box.addEventListener("click", function (e) {
@@ -4687,7 +4738,7 @@
       paintOrdoCats(); snapshotPatientDraft();
     });
   });
-  if ($("btn-ordo2-open")) $("btn-ordo2-open").addEventListener("click", function () { syncOrdo2Box(true); if ($("f-ordo2")) try { $("f-ordo2").focus(); } catch (eF) {} });
+  if ($("btn-ordo2-open")) $("btn-ordo2-open").addEventListener("click", function () { if ($("ordo2-box")) $("ordo2-box").dataset.open = "1"; paintOrdoPane(); syncOrdo2Box(true); if ($("f-ordo2")) try { $("f-ordo2").focus(); } catch (eF) {} });
   /* Piste 2 : raccourcis +1 / +3 / +6 mois pour la date de fin (à partir d’aujourd’hui) ; le sélecteur de date reste. */
   Array.prototype.forEach.call(document.querySelectorAll("#ordo-quick [data-mois]"), function (b) {
     b.addEventListener("click", function () {
@@ -5948,26 +5999,15 @@
       return displayName(a.p).localeCompare(displayName(b.p), "fr");
     });
     var isRenew = function (x) { return x.kind === "late" || x.kind === "renew" || x.kind === "soon"; };
-    var counts = {
-      all: rows.length,
-      bsi: rows.filter(function (x) { return x.cat === "bsi"; }).length,
-      med: rows.filter(function (x) { return x.cat === "med"; }).length,
-      unclassified: rows.filter(function (x) { return !x.cat; }).length,
-      renew: rows.filter(isRenew).length
-    };
-    var labels = { all: "Toutes", bsi: "BSI", med: "Médicaments", unclassified: "Non classées", renew: "À renouveler" };
+    var counts = { all: rows.length, renew: rows.filter(isRenew).length };
+    var labels = { all: "Toutes", renew: "À renouveler" };
     Array.prototype.forEach.call(document.querySelectorAll("#ordos-filters [data-of]"), function (b) {
       var f = b.getAttribute("data-of");
       b.textContent = labels[f] + " · " + counts[f];
       b.classList.toggle("on", f === ordosFilter);
       b.setAttribute("aria-pressed", f === ordosFilter ? "true" : "false");
     });
-    var shown = rows.filter(function (x) {
-      if (ordosFilter === "renew") return isRenew(x);
-      if (ordosFilter === "bsi" || ordosFilter === "med") return x.cat === ordosFilter;
-      if (ordosFilter === "unclassified") return !x.cat;
-      return true;
-    });
+    var shown = rows.filter(function (x) { return ordosFilter === "renew" ? isRenew(x) : true; });
     var L = $("ordos-list");
     L.innerHTML = "";
     if (!shown.length) {
@@ -5987,10 +6027,6 @@
       nm.className = "ordos-name";
       nm.textContent = displayName(x.p);
       main.appendChild(nm);
-      var catChip = document.createElement("span");
-      catChip.className = "ordo-cat-chip" + (x.cat === "med" ? " med" : x.cat ? "" : " none");
-      catChip.textContent = ordoCatLabel(x.cat);
-      main.appendChild(catChip);
       var chip = document.createElement("p");
       chip.className = "ordo-chip " + ORDOS_CLS[x.kind];
       chip.textContent = ORDOS_LAB[x.kind];
@@ -5998,10 +6034,10 @@
       var l1 = "", l2 = "";
       if (x.meta) {
         l1 = "Fin le " + ordosPretty(x.meta.date) + " · " + ordosWhen(x.meta.days);
-        l2 = x.ph ? "Photo du " + ordosShort(x.ph.at) : (x.kind === "late" ? "Photo effacée à la fin de l’ordonnance" : "Pas de photo dans cette catégorie");
+        l2 = x.ph ? "Photo du " + ordosShort(x.ph.at) : (x.kind === "late" ? "Photo effacée à la fin de l’ordonnance" : "Pas de photo");
       } else if (x.ph) {
         l1 = "Photo du " + ordosShort(x.ph.at) + " · gardée 90 jours";
-        l2 = x.cat ? "Ajoutez la date de fin dans la fiche" : "À classer dans la fiche : BSI ou médicaments";
+        l2 = "Ajoutez la date de fin dans la fiche";
       } else {
         l1 = "Ni date de fin, ni photo";
       }
@@ -6037,7 +6073,7 @@
       fi.addEventListener("click", function () {
         closeOrdos();
         openPatient(x.p.id);
-        setFicheTab("ordo", false);
+        setFicheTab(x.cat === "bsi" ? "ordobsi" : "ordoautre", false);
       });
       side.appendChild(fi);
       row.appendChild(main);
@@ -6595,7 +6631,9 @@
     if ($("f-ordo2") && d.ordo2 != null) $("f-ordo2").value = d.ordo2;
     ordoCatForm = { one: ordoCatOf(d.ordoCat), two: ordoCatOf(d.ordoCat2), photo: ordoCatOf(d.ordoPhCat) };
     paintOrdoCats();
+    if ($("ordo2-box")) delete $("ordo2-box").dataset.open;
     syncOrdo2Box();
+    paintOrdoPane();
     if (d.creneaux) { crForm = { am: validCr(d.creneaux.am), pm: validCr(d.creneaux.pm) }; paintCreneauForm(); }
     if ($("f-alerte") && d.alerte != null) $("f-alerte").value = d.alerte;
     if ($("f-alerte-jour") && d.alerteJour != null) $("f-alerte-jour").value = d.alerteJour;
@@ -6909,28 +6947,31 @@
 
 
   /* —— Fiche patient à intercalaires verticaux (1.91) —— */
-  var FICHE_TABS = ["infos", "creneau", "ordo", "tx", "photos", "alertes"]; /* 1.99.25 : « Impératif » regroupé dans « Créneau » */
+  var FICHE_TABS = ["infos", "creneau", "ordobsi", "ordoautre", "tx", "photos", "alertes"]; /* 1.99.25 : « Impératif » regroupé dans « Créneau » */
   var ficheTab = "infos";
   var ficheTabSession = "infos";
   var fillingFiche = false;
 
   function setFicheTab(name, focus) {
+    if (name === "ordo") name = "ordobsi"; /* ancien onglet unique / brouillons */
     if (FICHE_TABS.indexOf(name) === -1) name = "infos";
     ficheTab = name;
     ficheTabSession = name;
     FICHE_TABS.forEach(function (t) {
-      var b = $("ft-" + t), pane = $("fp-" + t);
+      var b = $("ft-" + t), pane = $("fp-" + (t === "ordobsi" || t === "ordoautre" ? "ordo" : t));
       var on = t === name;
+      if (pane && (t === "ordobsi" || t === "ordoautre")) pane.hidden = !(name === "ordobsi" || name === "ordoautre");
       if (b) {
         b.setAttribute("aria-selected", on ? "true" : "false");
         b.tabIndex = on ? 0 : -1;
         b.classList.toggle("on", on);
       }
-      if (pane) pane.hidden = !on;
+      if (pane && t !== "ordobsi" && t !== "ordoautre") pane.hidden = !on;
     });
     if ($("fiche-panes")) $("fiche-panes").scrollTop = 0;
     if (focus && $("ft-" + name)) $("ft-" + name).focus();
-    if (name === "photos" || name === "ordo") renderPatientPhotos();
+    if (name === "ordobsi" || name === "ordoautre") paintOrdoPane();
+    if (name === "photos" || name === "ordobsi" || name === "ordoautre") renderPatientPhotos();
   }
   FICHE_TABS.forEach(function (t, i) {
     var b = $("ft-" + t);
@@ -7006,9 +7047,12 @@
       }
       box.appendChild(st);
     }
-    var hasBoth = !!(od && od2);
-    add(od, hasBoth ? "Ordonnance 1" : "");
-    add(od2, hasBoth ? "Ordonnance 2" : "");
+    var bsi = typeof ficheTab === "undefined" || ficheTab !== "ordoautre";
+    var show1 = od && (bsi ? ordoCatForm.one === "bsi" : ordoCatForm.one !== "bsi");
+    var show2 = od2 && (bsi ? ordoCatForm.two === "bsi" : ordoCatForm.two !== "bsi");
+    var hasBoth = !!(show1 && show2);
+    if (show1) add(od, hasBoth ? "Ordonnance 1" : "");
+    if (show2) add(od2, hasBoth ? "Ordonnance 2" : "");
   }
   /* Piste 3 : « À partir de » = Aujourd’hui / Demain / Autre date… ; le champ date (#f-alerte-jour) reste la source (vide = aujourd’hui). */
   var alerteWhenOther = false;
@@ -7029,15 +7073,22 @@
     var od = $("f-ordo") ? $("f-ordo").value : "";
     var od2 = $("f-ordo2") ? $("f-ordo2").value : "";
     if ($("ft-dot-alerte")) $("ft-dot-alerte").hidden = !alerteActive({ t: al, d: aj }, todayISO());
-    if ($("ft-dot-ordo")) $("ft-dot-ordo").hidden = !(ordoInAlertWindow(od) || ordoInAlertWindow(od2));
+    if ($("ft-dot-ordobsi")) $("ft-dot-ordobsi").hidden = !((ordoCatForm.one === "bsi" && ordoInAlertWindow(od)) || (ordoCatForm.two === "bsi" && ordoInAlertWindow(od2)));
+    if ($("ft-dot-ordoautre")) $("ft-dot-ordoautre").hidden = !((ordoCatForm.one !== "bsi" && ordoInAlertWindow(od)) || (ordoCatForm.two !== "bsi" && ordoInAlertWindow(od2)));
     if ($("f-alerte-count")) $("f-alerte-count").textContent = String(al.length);
     if ($("btn-alerte-del")) $("btn-alerte-del").hidden = !al; /* « Supprimer l’alerte » seulement s’il y a une alerte */
     syncAlerteWhen(false);
     fillOrdoStates(od, od2);
   }
   ["f-alerte", "f-alerte-jour", "f-ordo", "f-ordo2"].forEach(function (id) {
-    if ($(id)) $(id).addEventListener("input", syncFicheDots);
-    if ($(id)) $(id).addEventListener("change", syncFicheDots);
+    if (!$(id)) return;
+    var onEdit = function () {
+      if (id === "f-ordo") ordoAssignCatOnEdit("one");
+      if (id === "f-ordo2") ordoAssignCatOnEdit("two");
+      syncFicheDots();
+    };
+    $(id).addEventListener("input", onEdit);
+    $(id).addEventListener("change", onEdit);
   });
   if ($("btn-alerte-del")) $("btn-alerte-del").addEventListener("click", function () {
     $("f-alerte").value = "";
@@ -7120,7 +7171,9 @@
     if ($("f-ordo2")) $("f-ordo2").value = p && p.ordoExp2 ? p.ordoExp2 : "";
     ordoCatForm = { one: ordoCatOf(p && p.ordoCat), two: ordoCatOf(p && p.ordoCat2), photo: ordoCatOf(p && p.ordoCat) };
     paintOrdoCats();
+    if ($("ordo2-box")) delete $("ordo2-box").dataset.open;
     syncOrdo2Box();
+    paintOrdoPane();
     pendingPatientPhotos = [];
     if ($("f-tour")) $("f-tour").value = (p && p.tourSlot) || "both";
     syncTourUi();
@@ -14515,20 +14568,6 @@ async function createInvite() {
       where.textContent = phWhere(it);
       cap.appendChild(where);
       fig.appendChild(cap);
-      if (r.type === "ordo" && gridId === "ordo-ph-grid") {
-        var catRow = document.createElement("div");
-        catRow.className = "ph-cat-row";
-        [["bsi", "BSI"], ["med", "Médicaments"]].forEach(function (pair) {
-          var cb = document.createElement("button");
-          cb.type = "button"; cb.className = "ph-cat-btn" + (ordoCatOf(r.cat || (it.m && it.m.cat)) === pair[0] ? " on" : "");
-          cb.textContent = pair[1];
-          cb.addEventListener("click", (function (k, id, pid, cat) {
-            return function () { phClassifyOrdo(k, id, pid, cat); };
-          })(it.k || "", r.id, r.pid, pair[0]));
-          catRow.appendChild(cb);
-        });
-        fig.appendChild(catRow);
-      }
       var del = document.createElement("button");
       del.type = "button";
       del.className = "ph-del";
@@ -14652,7 +14691,13 @@ async function createInvite() {
     phLastSig = phSigFor(pid);
     if (items.some(function (a) { return !a.local; }) && (pid !== phKickedPid || Date.now() - phKickedAt > 10000)) { phKickedPid = pid; phKickedAt = Date.now(); phCloudKick(pid); }
     items.sort(function (a, b) { return ((a.v || a.m).at || 0) - ((b.v || b.m).at || 0); });
-    var ordoItems = items.filter(function (a) { return (a.v || a.m).type === "ordo"; });
+    var ordoItems = items.filter(function (a) {
+      var r = a.v || a.m;
+      if (r.type !== "ordo") return false;
+      if (ficheTab === "ordobsi") return ordoCatOf(r.cat || (a.m && a.m.cat)) === "bsi";
+      if (ficheTab === "ordoautre") return ordoCatOf(r.cat || (a.m && a.m.cat)) !== "bsi";
+      return true;
+    });
     if (!(await fillPhotoGrid("ph-grid", items, p, seq))) return;
     if (!(await fillPhotoGrid("ordo-ph-grid", ordoItems, p, seq))) return;
     phSetAddState(items.length >= PH_MAX, false);
@@ -14673,7 +14718,7 @@ async function createInvite() {
   if ($("btn-ordo-ph-add")) $("btn-ordo-ph-add").addEventListener("click", function () {
     if (!editingId) return;
     phPendingType = "ordo";
-    phPendingCat = ordoCatForm.photo;
+    phPendingCat = ficheTab === "ordobsi" ? "bsi" : "";
     phShowSource(true);
   });
   Array.prototype.forEach.call(document.querySelectorAll("#ph-types [data-ph]"), function (b) {

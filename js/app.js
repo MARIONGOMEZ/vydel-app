@@ -3563,30 +3563,20 @@
   function renderOrdoBanner() {
     var b = $("ordo-banner");
     if (!b || !unlocked) return;
-    var list = ordoVeillePatients();
-    var hid = "";
-    try { hid = localStorage.getItem(LS_ORDO_BANNER) || ""; } catch (e) {}
-    if (!list.length || hid === todayISO()) { b.hidden = true; return; }
-    /* Piste 3 : une seule ligne, courte (le texte complet reste en infobulle). */
-    var text, longText;
-    if (list.length === 1) {
-      var alertDates = ordoDateList(list[0]).filter(ordoInAlertWindow);
-      if (alertDates.length === 1) {
-        var dl = ordoDaysLeft(alertDates[0]);
-        text = "📄 Ordo à renouveler : " + displayName(list[0]) + " · " + (dl === 0 ? "aujourd’hui" : dl === 1 ? "demain" : dl + " j");
-        longText = "Ordonnance à renouveler : fin " + ordoAlertWhen(alertDates[0]) + " pour " + displayName(list[0]) + ".";
-      } else {
-        text = "📄 Ordo à renouveler : " + displayName(list[0]) + " · cette semaine";
-        longText = "Ordonnances à renouveler cette semaine pour " + displayName(list[0]) + ".";
-      }
-    } else {
-      text = "📄 Ordo à renouveler cette semaine : " + list.map(displayName).join(", ");
-      longText = "Ordonnance à renouveler cette semaine pour " + list.map(displayName).join(", ") + ".";
-    }
+    /* 5 améliorations (30/12/2026) : bandeau tournée « ordonnances qui
+       expirent cette semaine », un appui = écran Ordonnances. Rien
+       n'expire dans les 7 jours = pas de bandeau. */
+    var n = 0;
+    ordoVeillePatients().forEach(function (p) {
+      n += ordoDateList(p).filter(ordoInAlertWindow).length;
+    });
+    if (!n) { b.hidden = true; return; }
+    var text = "⚠️ " + n + " ordonnance" + (n > 1 ? "s expirent" : " expire") +
+      " cette semaine — Touchez ici pour les voir et demander le renouvellement";
     $("ordo-banner-text").textContent = text;
-    $("ordo-banner-text").title = longText;
+    $("ordo-banner-text").title = text;
     b.hidden = false;
-    maybeOrdoNotif(list.length);
+    maybeOrdoNotif(n);
   }
   /* Notification locale seulement si l’appli est ouverte et les notifications déjà autorisées (une fois par jour, sans nom). */
   function maybeOrdoNotif(n) {
@@ -4719,7 +4709,7 @@
         : "Aucune autre ordonnance : les deux emplacements sont utilisés par des BSI (voir « Ordo BSI »).";
     }
     ordoCatForm.photo = bsi ? "bsi" : "";
-    if ($("btn-ordo-ph-add")) $("btn-ordo-ph-add").textContent = bsi ? "Ajouter une photo d’ordonnance BSI" : "Ajouter une photo d’autre ordonnance";
+    if ($("btn-ordo-ph-add")) $("btn-ordo-ph-add").textContent = bsi ? "📷 Photographier une ordonnance BSI" : "📷 Photographier une autre ordonnance";
     if (typeof syncFicheDots === "function") syncFicheDots();
   }
   function ordoAssignCatOnEdit(slot) {
@@ -5208,6 +5198,22 @@
     return "tel:" + String(tel).replace(/[^\d+]/g, "");
   }
 
+  /* 5 améliorations (30/12/2026) : « Appeler le médecin » dans l'onglet
+     Infos, visible seulement si médecin ET numéro sont renseignés. */
+  function syncAppelerMedecin() {
+    var btn = $("btn-appeler-medecin"), hint = $("appeler-medecin-hint");
+    if (!btn) return;
+    var med = $("f-medecin") ? $("f-medecin").value.trim() : "";
+    var tel = $("f-medecin-tel") ? $("f-medecin-tel").value.trim() : "";
+    var on = !!(med && tel.replace(/[^\d+]/g, ""));
+    btn.hidden = !on;
+    if (hint) hint.hidden = !on;
+    if (on) btn.href = telHref(tel);
+  }
+  ["f-medecin", "f-medecin-tel"].forEach(function (id) {
+    if ($(id)) $(id).addEventListener("input", syncAppelerMedecin);
+  });
+
   /* Améliorations validées (Reste à faire, échéances, rappels, bilan,
      appel, planning semaine) : instantané en mémoire pour
      js/ameliorations.js. Données déjà déchiffrées pour l'affichage,
@@ -5495,6 +5501,7 @@
     for (var i = 0; i < entries.length; i++) {
       if (!isFaitOnDay(entries[i].p.id, dayIso)) { next = entries[i]; break; }
     }
+    if (!next) return null; /* tout est fait : pas de barre « Prochain » */
     var total = all.length;
     var pct = total ? Math.round(doneN * 100 / total) : 100;
     var circ = 2 * Math.PI * 32;
@@ -5508,13 +5515,14 @@
     txt.className = "tour-hero-txt";
     var kick = document.createElement("p");
     kick.className = "tour-hero-kicker";
-    kick.textContent = next ? "Prochain passage" : "Tournée terminée";
+    kick.textContent = "➡️ Prochain";
     var name = document.createElement("p");
     name.className = "tour-hero-name";
-    name.textContent = next ? displayName(next.p) : "Tout est fait ✓";
+    name.textContent = displayName(next.p);
     var sub = document.createElement("p");
     sub.className = "tour-hero-sub";
-    sub.textContent = next ? heroWhen(next) : doneN + " / " + total + " faits · rien en attente";
+    var soinNext = next.p.soin && String(next.p.soin).trim() ? String(next.p.soin).trim() : "";
+    sub.textContent = heroWhen(next) + (soinNext ? " · " + soinNext : "");
     txt.appendChild(kick); txt.appendChild(name); txt.appendChild(sub);
     box.appendChild(ring); box.appendChild(txt);
     return box;
@@ -5612,7 +5620,8 @@
     root.innerHTML = "";
     var searchQ = ($("search").value || "").trim();
     if (!searchQ && listMode === "today" && isViewingToday() && all.length) {
-      root.appendChild(tourHero(all, doneN, dayIso));
+      var heroNext = tourHero(all, doneN, dayIso);
+      if (heroNext) root.appendChild(heroNext);
     }
     if (!list.length) {
       var q = searchQ;
@@ -7161,6 +7170,7 @@
     if ($("f-tel-fixe")) $("f-tel-fixe").value = p ? p.telFixe || "" : "";
     if ($("f-medecin")) $("f-medecin").value = p ? p.medecin || "" : "";
     if ($("f-medecin-tel")) $("f-medecin-tel").value = p ? p.medecinTel || "" : "";
+    syncAppelerMedecin();
     fillFamille(p && p.famille ? p.famille : []);
     fillJours(p && p.jours ? p.jours : []);
     fillRotation(p && p.rotation ? p.rotation : null);

@@ -3224,3 +3224,16 @@ html.tab-tournee .app-head .topbar-day .day-nav-btn,
 .ph-cat-row{display:flex;gap:6px;margin-top:6px}
 .ph-cat-btn{flex:1;border:1.5px solid var(--teal);background:#fff;color:var(--teal-d);border-radius:999px;padding:5px 2px;font-weight:700;font-size:12px}
 .ph-cat-btn.on{background:var(--teal);color:#fff}
+
+/* 5 améliorations validées Fabien 30/12/2026 */
+#ordo-banner{background:#fff3e0;color:#7a4a00;border:1.5px solid #e8a33d}
+#ordo-banner-text{white-space:normal;line-height:1.35;font-weight:800;padding:6px 0}
+.tour-hero{position:sticky;top:6px;z-index:30}
+.btn-appeler-medecin{display:block;text-align:center;text-decoration:none;margin-top:10px}
+.agent-relecture{position:fixed;left:10px;right:10px;bottom:calc(70px + env(safe-area-inset-bottom,0px));z-index:95;background:#fff;color:#17352b;border-radius:24px;box-shadow:0 14px 34px rgba(12,74,65,.35);padding:16px;max-height:74vh;overflow:auto}
+.agent-relecture h3{margin:0 0 4px;color:#0c5a4f}
+.agent-relecture .rel-texte{background:#e6f4f1;border-radius:14px;padding:12px;line-height:1.55;font-size:16px;white-space:pre-wrap}
+.agent-relecture mark{background:#ffe08a;color:#5c3d00;font-weight:900;border-radius:4px;padding:0 2px}
+.agent-relecture .rel-actions{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.agent-relecture .rel-envoyer{background:#17705f;color:#fff;border:0;border-radius:14px;min-height:50px;font:inherit;font-weight:900;cursor:pointer}
+.agent-relecture .rel-corriger{background:#fff;color:#14524b;border:2px solid #2c7a73;border-radius:14px;min-height:48px;font:inherit;font-weight:800;cursor:pointer}

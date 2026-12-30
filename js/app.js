@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.127-app";
+  var APP_VER = "1.99.128-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -822,7 +822,7 @@
     return ((p.prenom || "") + " " + (p.nom || "")).trim() || "Sans nom";
   }
 
-  /* 1.99.127-app : numéros du patient pour la bulle 📞 de la carte (pas de champ « fixe » dédié : Patient + famille). */
+  /* 1.99.128-app : numéros du patient pour la bulle 📞 de la carte (pas de champ « fixe » dédié : Patient + famille). */
   function cardPhoneList(p) {
     var out = [];
     if (p.tel && String(p.tel).trim()) out.push({ label: "Portable", tel: String(p.tel).trim() });
@@ -2236,7 +2236,7 @@
   }
 
 
-  /* 1.99.127-app : réparation accès remplaçant, parcours réel Marion/Laetitia.
+  /* 1.99.128-app : réparation accès remplaçant, parcours réel Marion/Laetitia.
      L’ancienne beta perdait roles à la fusion et mergeBlocked effaçait en plus
      Marion/Cédric (administrateurs codés en dur de leur propre cabinet) : la
      preuve blocked.on=false de la validation disparaissait aussi. Il ne reste
@@ -3849,7 +3849,7 @@
       emergencyCreate = false;
       pinFirst = "";
       pinBuf = "";
-      /* 1.99.127-app : l’essai du cabinet ajouté est rattaché au serveur dès sa création (g/pg calculés avec SA clé),
+      /* 1.99.128-app : l’essai du cabinet ajouté est rattaché au serveur dès sa création (g/pg calculés avec SA clé),
          sans attendre sa première ouverture : sinon le /start suivant était pris pour une reprise (3e cabinet possible).
          Puis le nouveau cabinet s’ouvre directement, sans repasser par « Mes cabinets » ni redemander son PIN. */
       await linkSideTrial(essai.trial, ckSide);
@@ -4459,7 +4459,7 @@
     return null;
   }
 
-  /* 1.99.127-app : rotation des passages tous les X jours (demande Marion).
+  /* 1.99.128-app : rotation des passages tous les X jours (demande Marion).
      patient.rotation = { n: intervalle en jours, start: "AAAA-MM-JJ" premier passage }.
      Sans rotation, les jours fixes (patient.jours) fonctionnent exactement comme avant. */
   function rotationOf(p) {
@@ -4570,13 +4570,23 @@
     }
     return { text: text, cls: cls, days: days, date: d };
   }
-  function ordoMetas(p) {
-    var has1 = !!(p && p.ordoExp && /^\d{4}-\d{2}-\d{2}$/.test(p.ordoExp));
-    var has2 = !!(p && p.ordoExp2 && /^\d{4}-\d{2}-\d{2}$/.test(p.ordoExp2));
+  /* Ordonnances BSI / médicaments : catégorie synchronisée sur la fiche (ordoCat / ordoCat2)
+     et sur chaque photo (cat). Absente = ancienne ordonnance « non classée », toujours visible. */
+  function ordoCatOf(v) { return v === "bsi" || v === "med" ? v : ""; }
+  function ordoCatLabel(cat) { return cat === "bsi" ? "BSI" : cat === "med" ? "Médicaments" : "Non classée"; }
+  function ordoEntries(p) {
     var out = [];
-    if (has1) out.push(ordoMetaOne(p.ordoExp, has2 ? "Ordo 1" : ""));
-    if (has2) out.push(ordoMetaOne(p.ordoExp2, has1 ? "Ordo 2" : ""));
-    return out.filter(Boolean);
+    if (p && p.ordoExp && /^\d{4}-\d{2}-\d{2}$/.test(p.ordoExp)) out.push({ date: p.ordoExp, cat: ordoCatOf(p.ordoCat), slot: 1 });
+    if (p && p.ordoExp2 && /^\d{4}-\d{2}-\d{2}$/.test(p.ordoExp2)) out.push({ date: p.ordoExp2, cat: ordoCatOf(p.ordoCat2), slot: 2 });
+    return out;
+  }
+  function ordoMetas(p) {
+    var entries = ordoEntries(p);
+    return entries.map(function (e) {
+      var m = ordoMetaOne(e.date, e.cat ? ordoCatLabel(e.cat) : (entries.length > 1 ? "Ordo " + e.slot : ""));
+      if (m) m.cat = e.cat;
+      return m;
+    }).filter(Boolean);
   }
   function ordoMeta(p) {
     var list = ordoMetas(p);
@@ -4658,6 +4668,25 @@
     box.hidden = !on;
     btn.hidden = on;
   }
+  var ordoCatForm = { one: "", two: "", photo: "" };
+  function paintOrdoCats() {
+    [["f-ordo-cat", ordoCatForm.one], ["f-ordo2-cat", ordoCatForm.two], ["ordo-ph-cat", ordoCatForm.photo]].forEach(function (pair) {
+      var box = $(pair[0]); if (!box) return;
+      Array.prototype.forEach.call(box.querySelectorAll("[data-ordo-cat]"), function (b) {
+        var on = b.getAttribute("data-ordo-cat") === pair[1];
+        b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+    });
+  }
+  [["f-ordo-cat", "one"], ["f-ordo2-cat", "two"], ["ordo-ph-cat", "photo"]].forEach(function (pair) {
+    var box = $(pair[0]); if (!box) return;
+    box.addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest("[data-ordo-cat]") : null;
+      if (!b) return;
+      ordoCatForm[pair[1]] = ordoCatOf(b.getAttribute("data-ordo-cat"));
+      paintOrdoCats(); snapshotPatientDraft();
+    });
+  });
   if ($("btn-ordo2-open")) $("btn-ordo2-open").addEventListener("click", function () { syncOrdo2Box(true); if ($("f-ordo2")) try { $("f-ordo2").focus(); } catch (eF) {} });
   /* Piste 2 : raccourcis +1 / +3 / +6 mois pour la date de fin (à partir d’aujourd’hui) ; le sélecteur de date reste. */
   Array.prototype.forEach.call(document.querySelectorAll("#ordo-quick [data-mois]"), function (b) {
@@ -4674,7 +4703,7 @@
   });
 
 
-  /* 1.99.127-app : réglage rotation dans la fiche patient. */
+  /* 1.99.128-app : réglage rotation dans la fiche patient. */
   var rotForm = { mode: "fixed", n: 3, start: "" };
   function paintRotationForm() {
     var rot = rotForm.mode === "rot";
@@ -5619,9 +5648,9 @@
         var st = document.createElement("span");
         var kindSt = fait ? "done" : (viewDayKind() === "future" ? "future" : "todo");
         st.className = "status-pill " + kindSt;
-        /* 1.99.127-app : jour futur : plus de pastille « ○ Prévu » à côté du créneau, doublon du bouton « Prévu » à droite (demande Fabien). */
+        /* 1.99.128-app : jour futur : plus de pastille « ○ Prévu » à côté du créneau, doublon du bouton « Prévu » à droite (demande Fabien). */
         st.textContent = fait ? "✓ Fait" : (kindSt === "future" ? "○ Prévu" : "○ À faire");
-        /* 1.99.127-app : plus de pastille « ○ À faire » non plus (demande Fabien) : seule « ✓ Fait » reste à côté du créneau. */
+        /* 1.99.128-app : plus de pastille « ○ À faire » non plus (demande Fabien) : seule « ✓ Fait » reste à côté du créneau. */
         if (fait) name.appendChild(st);
       }
       main.appendChild(name);
@@ -5657,7 +5686,7 @@
         fl.textContent = faitLineText(p.id, dayIso);
         main.appendChild(fl);
       }
-      /* 1.99.127-app : ordre demandé sur la carte patient : Nom Prénom, Adresse, Remarques, puis Téléphone sur une ligne avec les deux bulles (Appeler + Transmission rapide). */
+      /* 1.99.128-app : ordre demandé sur la carte patient : Nom Prénom, Adresse, Remarques, puis Téléphone sur une ligne avec les deux bulles (Appeler + Transmission rapide). */
       if (p.adresse) {
         var m = document.createElement("a");
         m.className = "card-line addr";
@@ -5677,7 +5706,7 @@
         so.textContent = String(p.soin).trim();
         main.appendChild(so);
       }
-      /* 1.99.127-app : plus de numéro écrit sur la carte ; bulle 📞 (choix du numéro) + transmission rapide, sous le bouton Fait. */
+      /* 1.99.128-app : plus de numéro écrit sur la carte ; bulle 📞 (choix du numéro) + transmission rapide, sous le bouton Fait. */
       var telA = null;
       var nums = cardPhoneList(p);
       var telBubbles = document.createElement("div");
@@ -5692,7 +5721,7 @@
         callB.addEventListener("click", function (e) { e.stopPropagation(); e.preventDefault(); openTelChoice(p, nums); });
         telBubbles.appendChild(callB);
       }
-      /* 1.99.127-app : numéros de la famille retirés de la carte de tournée ; ils restent dans la fiche patient (bouton 📞 par numéro). */
+      /* 1.99.128-app : numéros de la famille retirés de la carte de tournée ; ils restent dans la fiche patient (bouton 📞 par numéro). */
 
       /* t989u : le médecin n’apparaît plus sur la carte de la tournée (place) ; il reste dans la fiche, champ « Médecin traitant ». */
       ordoMetas(p).forEach(function (ordo) {
@@ -5740,7 +5769,7 @@
         e.stopPropagation();
         openTxRapide(p.id);
       });
-      /* 1.99.127-app : patient fait/barré, carte repliée sur une ligne : la bulle
+      /* 1.99.128-app : patient fait/barré, carte repliée sur une ligne : la bulle
          transmission rapide reste sur la ligne, visible et touchable, pour
          enchaîner toutes les transmissions en fin de tournée sans rouvrir
          chaque fiche (demande Marion). Même transmission rapide du patient,
@@ -5848,7 +5877,9 @@
     var mm = (state && state.phMeta) || {};
     function keep(pid, rec) {
       if (!pid || !rec) return;
-      if (!out[pid] || (rec.at || 0) > (out[pid].at || 0)) out[pid] = rec;
+      if (!out[pid]) out[pid] = [];
+      if (rec.id && out[pid].some(function (x) { return x.id === rec.id; })) return;
+      out[pid].push(rec);
     }
     var local = [];
     try { local = await idbList("ph:"); } catch (e) { local = []; }
@@ -5860,16 +5891,14 @@
       var pid = v.pid || (m && m.pid) || String(x.k || "").split(":")[1] || "";
       var p = patientById(pid);
       if (now > phEffExp(v, p, m)) return;
-      keep(pid, { at: v.at || 0, k: x.k, v: v, id: v.id, local: true });
+      keep(pid, { at: v.at || 0, k: x.k, v: v, id: v.id, local: true, cat: ordoCatOf(v.cat || (m && m.cat)) });
     });
     if (phSyncOn()) {
       Object.keys(mm).forEach(function (id) {
         var m = mm[id];
         if (!m || m.type !== "ordo" || !phAlive(m, now)) return;
-        if (out[m.pid] && out[m.pid].local && out[m.pid].id === id) return;
         if (now > phMetaEff(m, patientById(m.pid))) return;
-        if (out[m.pid] && (out[m.pid].at || 0) >= (m.at || 0)) return;
-        keep(m.pid, { at: m.at || 0, id: id, local: false });
+        keep(m.pid, { at: m.at || 0, id: id, local: false, cat: ordoCatOf(m.cat) });
       });
     }
     return out;
@@ -5889,10 +5918,24 @@
     var seq = ++ordosSeq;
     var photos = await ordosPhotos();
     if (seq !== ordosSeq) return;
-    var rows = ordosPatients().map(function (p) {
-      var meta = ordoMeta(p);
-      var ph = photos[p.id] || null;
-      return { p: p, meta: meta, ph: ph, kind: ordosKind(meta, !!ph) };
+    var rows = [];
+    ordosPatients().forEach(function (p) {
+      var phs = (photos[p.id] || []).slice().sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+      var usedPhoto = {};
+      var entries = ordoEntries(p);
+      entries.forEach(function (e) {
+        var meta = ordoMetaOne(e.date, "");
+        var ph = phs.filter(function (x) { return x.cat === e.cat && !usedPhoto[x.id]; })[0] || null;
+        if (ph) usedPhoto[ph.id] = true;
+        rows.push({ p: p, meta: meta, ph: ph, cat: e.cat, kind: ordosKind(meta, !!ph) });
+      });
+      /* Photos sans date de même catégorie (dont anciennes non classées) : toujours visibles. */
+      phs.forEach(function (ph) {
+        if (usedPhoto[ph.id]) return;
+        if (rows.some(function (r) { return r.p.id === p.id && r.cat === ph.cat && !r.ph; })) return;
+        rows.push({ p: p, meta: null, ph: ph, cat: ph.cat, kind: "nodate" });
+      });
+      if (!entries.length && !phs.length) rows.push({ p: p, meta: null, ph: null, cat: "", kind: "missing" });
     });
     rows.sort(function (a, b) {
       var r = ORDOS_RANK[a.kind] - ORDOS_RANK[b.kind];
@@ -5901,22 +5944,32 @@
       return displayName(a.p).localeCompare(displayName(b.p), "fr");
     });
     var isRenew = function (x) { return x.kind === "late" || x.kind === "renew" || x.kind === "soon"; };
-    var isNone = function (x) { return x.kind === "nodate" || x.kind === "missing"; };
-    var counts = { all: rows.length, renew: rows.filter(isRenew).length, none: rows.filter(isNone).length };
-    var labels = { all: "Toutes", renew: "À renouveler", none: "Sans ordo" };
+    var counts = {
+      all: rows.length,
+      bsi: rows.filter(function (x) { return x.cat === "bsi"; }).length,
+      med: rows.filter(function (x) { return x.cat === "med"; }).length,
+      unclassified: rows.filter(function (x) { return !x.cat; }).length,
+      renew: rows.filter(isRenew).length
+    };
+    var labels = { all: "Toutes", bsi: "BSI", med: "Médicaments", unclassified: "Non classées", renew: "À renouveler" };
     Array.prototype.forEach.call(document.querySelectorAll("#ordos-filters [data-of]"), function (b) {
       var f = b.getAttribute("data-of");
       b.textContent = labels[f] + " · " + counts[f];
       b.classList.toggle("on", f === ordosFilter);
       b.setAttribute("aria-pressed", f === ordosFilter ? "true" : "false");
     });
-    var shown = rows.filter(ordosFilter === "renew" ? isRenew : ordosFilter === "none" ? isNone : function () { return true; });
+    var shown = rows.filter(function (x) {
+      if (ordosFilter === "renew") return isRenew(x);
+      if (ordosFilter === "bsi" || ordosFilter === "med") return x.cat === ordosFilter;
+      if (ordosFilter === "unclassified") return !x.cat;
+      return true;
+    });
     var L = $("ordos-list");
     L.innerHTML = "";
     if (!shown.length) {
       var em = document.createElement("p");
       em.className = "ordos-empty";
-      em.textContent = rows.length ? "Aucune ordonnance dans ce filtre." : "Aucun patient actif.";
+      em.textContent = rows.length ? "Aucune ordonnance dans cette catégorie." : "Aucun patient actif.";
       L.appendChild(em);
       return;
     }
@@ -5930,6 +5983,10 @@
       nm.className = "ordos-name";
       nm.textContent = displayName(x.p);
       main.appendChild(nm);
+      var catChip = document.createElement("span");
+      catChip.className = "ordo-cat-chip" + (x.cat === "med" ? " med" : x.cat ? "" : " none");
+      catChip.textContent = ordoCatLabel(x.cat);
+      main.appendChild(catChip);
       var chip = document.createElement("p");
       chip.className = "ordo-chip " + ORDOS_CLS[x.kind];
       chip.textContent = ORDOS_LAB[x.kind];
@@ -5937,10 +5994,10 @@
       var l1 = "", l2 = "";
       if (x.meta) {
         l1 = "Fin le " + ordosPretty(x.meta.date) + " · " + ordosWhen(x.meta.days);
-        l2 = x.ph ? "Photo du " + ordosShort(x.ph.at) : (x.kind === "late" ? "Photo effacée à la fin de l’ordonnance" : "");
+        l2 = x.ph ? "Photo du " + ordosShort(x.ph.at) : (x.kind === "late" ? "Photo effacée à la fin de l’ordonnance" : "Pas de photo dans cette catégorie");
       } else if (x.ph) {
         l1 = "Photo du " + ordosShort(x.ph.at) + " · gardée 90 jours";
-        l2 = "Ajoutez la date de fin dans la fiche";
+        l2 = x.cat ? "Ajoutez la date de fin dans la fiche" : "À classer dans la fiche : BSI ou médicaments";
       } else {
         l1 = "Ni date de fin, ni photo";
       }
@@ -5961,7 +6018,7 @@
         v.type = "button";
         v.className = "ordos-voir";
         v.textContent = "📷 Voir";
-        v.addEventListener("click", function () { ordosVoir(x.p.id); });
+        v.addEventListener("click", function () { ordosVoir(x.p.id, false, x.ph.id); });
         side.appendChild(v);
       } else {
         var np = document.createElement("span");
@@ -5985,9 +6042,10 @@
     });
   }
   /* « Voir » : déchiffre la photo seulement au toucher ; si elle n’est pas encore sur ce téléphone, on la demande au cabinet. */
-  async function ordosVoir(pid, again) {
+  async function ordosVoir(pid, again, photoId) {
     var photos = await ordosPhotos();
-    var ph = photos[pid];
+    var list = photos[pid] || [];
+    var ph = (photoId && list.filter(function (x) { return x.id === photoId; })[0]) || list[0];
     if (ph && ph.local) {
       var url = "";
       try { url = await phOpen(ph.v); } catch (e) { url = ""; }
@@ -5998,7 +6056,7 @@
     if (ph && !again && phCloudOn()) {
       toast("Téléchargement de la photo…");
       await phCloudKick(pid);
-      return ordosVoir(pid, true);
+      return ordosVoir(pid, true, photoId);
     }
     toast("Photo pas encore sur ce téléphone. Réessayez dans un instant.");
   }
@@ -6464,6 +6522,7 @@
       rotation: collectRotation(),
       ordo: $("f-ordo") ? $("f-ordo").value : "",
       ordo2: $("f-ordo2") ? $("f-ordo2").value : "",
+      ordoCat: ordoCatForm.one, ordoCat2: ordoCatForm.two, ordoPhCat: ordoCatForm.photo,
       creneaux: { am: crForm.am, pm: crForm.pm },
       alerte: $("f-alerte") ? $("f-alerte").value : "",
       alerteJour: $("f-alerte-jour") ? $("f-alerte-jour").value : "",
@@ -6530,6 +6589,8 @@
     syncFoldInfos(true);
     if ($("f-ordo") && d.ordo != null) $("f-ordo").value = d.ordo;
     if ($("f-ordo2") && d.ordo2 != null) $("f-ordo2").value = d.ordo2;
+    ordoCatForm = { one: ordoCatOf(d.ordoCat), two: ordoCatOf(d.ordoCat2), photo: ordoCatOf(d.ordoPhCat) };
+    paintOrdoCats();
     syncOrdo2Box();
     if (d.creneaux) { crForm = { am: validCr(d.creneaux.am), pm: validCr(d.creneaux.pm) }; paintCreneauForm(); }
     if ($("f-alerte") && d.alerte != null) $("f-alerte").value = d.alerte;
@@ -7053,6 +7114,8 @@
     if ($("f-soin")) $("f-soin").value = p ? p.soin || "" : "";
     if ($("f-ordo")) $("f-ordo").value = p && p.ordoExp ? p.ordoExp : "";
     if ($("f-ordo2")) $("f-ordo2").value = p && p.ordoExp2 ? p.ordoExp2 : "";
+    ordoCatForm = { one: ordoCatOf(p && p.ordoCat), two: ordoCatOf(p && p.ordoCat2), photo: ordoCatOf(p && p.ordoCat) };
+    paintOrdoCats();
     syncOrdo2Box();
     pendingPatientPhotos = [];
     if ($("f-tour")) $("f-tour").value = (p && p.tourSlot) || "both";
@@ -7076,7 +7139,7 @@
     $("modal-patient").hidden = false;
     syncYallerBtn();
     fillingFiche = false;
-    if (ficheTab === "infos") setTimeout(function () { $("f-nom").focus(); }, 200); /* 1.99.127-app : Nom en premier dans la fiche */
+    if (ficheTab === "infos") setTimeout(function () { $("f-nom").focus(); }, 200); /* 1.99.128-app : Nom en premier dans la fiche */
   }
 
   $("btn-cancel-patient").addEventListener("click", function () {
@@ -7125,7 +7188,7 @@
     if (medecinTel.length > 24) medecinTel = medecinTel.slice(0, 24);
     var adresse = $("f-adresse").value.trim();
     var remarques = $("f-remarques").value.trim();
-    var soin = ($("f-soin") ? $("f-soin").value : "").trim().slice(0, 120); /* 1.99.127-app : soin libre, affiché en gras sur la carte */
+    var soin = ($("f-soin") ? $("f-soin").value : "").trim().slice(0, 120); /* 1.99.128-app : soin libre, affiché en gras sur la carte */
     var ordoExp = ($("f-ordo") && $("f-ordo").value) ? $("f-ordo").value : "";
     var ordoExp2 = ($("f-ordo2") && $("f-ordo2").value) ? $("f-ordo2").value : "";
     var tourSlotVal = ($("f-tour") && $("f-tour").value) || "both";
@@ -7164,7 +7227,9 @@
       p.remarques = remarques;
       if (soin) p.soin = soin; else delete p.soin;
       p.ordoExp = ordoExp;
+      if (ordoCatForm.one) p.ordoCat = ordoCatForm.one; else delete p.ordoCat;
       if (ordoExp2) p.ordoExp2 = ordoExp2; else delete p.ordoExp2;
+      if (ordoCatForm.two) p.ordoCat2 = ordoCatForm.two; else delete p.ordoCat2;
       var crs = collectCreneaux();
       if (crs) p.creneaux = crs; else delete p.creneaux;
       var alr = collectAlerte();
@@ -7190,7 +7255,9 @@
         remarques: remarques,
         soin: soin || undefined,
         ordoExp: ordoExp,
+        ordoCat: ordoCatForm.one || undefined,
         ordoExp2: ordoExp2 || undefined,
+        ordoCat2: ordoCatForm.two || undefined,
         creneaux: collectCreneaux() || undefined,
         alerte: collectAlerte() || undefined,
         photos: [],
@@ -7514,7 +7581,7 @@
     var j = await essaiPost("/link", { tid: t.tid, tok: t.tok, g: g, pg: pg });
     if (j && j.ok) { state.trial.lk = 1; essaiApplyStatus(j); persist(true); }
   }
-  /* 1.99.127-app : rattachement immédiat de l’essai d’un cabinet créé à côté (mêmes calculs que pushGroupId / phCloudMac,
+  /* 1.99.128-app : rattachement immédiat de l’essai d’un cabinet créé à côté (mêmes calculs que pushGroupId / phCloudMac,
      mais avec la clé du nouveau cabinet). En cas d’échec réseau, la demande est gardée et retentée au prochain chargement. */
   var LS_ESSAI_LINK_TODO = "tournee.essaiLinkTodo";
   var SS_CAB_OPEN_ONCE = "tournee.cabOpenOnce";
@@ -7560,7 +7627,7 @@
       if (await linkTodoSend(it)) linkTodoSave(linkTodoLoad().filter(function (x) { return x && x.tid !== it.tid; }));
     }
   }
-  /* 1.99.127-app : ouverture directe du cabinet qui vient d’être créé depuis « Mes cabinets » (une seule fois, moins d’une minute). */
+  /* 1.99.128-app : ouverture directe du cabinet qui vient d’être créé depuis « Mes cabinets » (une seule fois, moins d’une minute). */
   function takeCabOpenOnce() {
     var o = null;
     try { o = JSON.parse(sessionStorage.getItem(SS_CAB_OPEN_ONCE) || "null"); } catch (e) { o = null; }
@@ -7949,7 +8016,7 @@
     if (!r) return false;
     Object.keys(patch).forEach(function (k) { r[k] = patch[k]; });
     r.t = Date.now(); r.by = (localDisplayName() || "").slice(0, 24);
-    /* 1.99.127-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
+    /* 1.99.128-app : valider un remplaçant retire l’ancien drapeau « Retirer »,
        sinon sa ligne Arrivées et le bouton d’envoi du lien restent masqués. */
     if (r.role === "remp" && r.st === "ok") {
       ensureTx();
@@ -8894,7 +8961,7 @@ async function createInvite() {
      1.99.49 : un remplaçant refusé (« Refuser », st « no ») ne prend plus de place ; l’administrateur peut aussi
      « Libérer la place » d’une invitation utilisée dans l’historique (elle est marquée révoquée, l’accès de personne ne change). */
   var REMP_MAX = 2;
-  /* 1.99.127-app : compter des personnes distinctes, jamais des lignes d’historique.
+  /* 1.99.128-app : compter des personnes distinctes, jamais des lignes d’historique.
      Validation (activeOnly) : seuls les remplaçants réellement actifs comptent, plus les anciennes
      arrivées identifiées sans entrée de rôle. Refusés, en attente, expirés, révoqués, retirés,
      masqués, doublons et invitations utilisées inconnues ne bloquent jamais une validation.
@@ -8937,7 +9004,7 @@ async function createInvite() {
   /* 1.99.49 : invitation utilisée qui prend encore une place et que l’administrateur peut libérer dans l’historique
      (personne inconnue ou pas encore validée ; un remplaçant validé se retire dans « Personnes du cabinet »). */
   function inviteSeatFreeable(inv) {
-    return false; /* 1.99.127-app : l’historique ne prend plus de place, rien à libérer */
+    return false; /* 1.99.128-app : l’historique ne prend plus de place, rien à libérer */
     if (!inv || !inv.code || !inv.usedAt || inv.revokedAt || isLegacyInvite(inv) || inv.role === "assoc") return false;
     var who = String(inv.usedBy || "");
     var rw = who ? roleOf(who) : null;
@@ -9317,8 +9384,8 @@ async function createInvite() {
       if (p.telFixe) parts.push("<p>Fixe " + escHtml(p.telFixe) + "</p>");
       if (p.adresse) parts.push("<p>" + escHtml(p.adresse) + "</p>");
       parts.push("<p>" + escHtml(joursLabel(p)) + "</p>");
-      if (p.ordoExp) parts.push("<p>Fin d’ordonnance" + (p.ordoExp2 ? " 1" : "") + " : " + escHtml(p.ordoExp) + "</p>");
-      if (p.ordoExp2) parts.push("<p>Fin d’ordonnance 2 : " + escHtml(p.ordoExp2) + "</p>");
+      if (p.ordoExp) parts.push("<p>Fin d’ordonnance " + escHtml(ordoCatLabel(ordoCatOf(p.ordoCat))) + " : " + escHtml(p.ordoExp) + "</p>");
+      if (p.ordoExp2) parts.push("<p>Fin d’ordonnance " + escHtml(ordoCatLabel(ordoCatOf(p.ordoCat2))) + " : " + escHtml(p.ordoExp2) + "</p>");
       if (p.medecin || p.medecinTel) parts.push("<p>Médecin : " + escHtml(p.medecin || "") + (p.medecinTel ? " · " + escHtml(p.medecinTel) : "") + "</p>");
       if (p.remarques) parts.push("<p>" + escHtml(p.remarques) + "</p>");
       parts.push("</article>");
@@ -9628,7 +9695,7 @@ async function createInvite() {
     return Object.keys(out).map(function (k) { return out[k]; });
   }
 
-  /* 1.99.127-app : la validation la plus récente gagne sur un ancien retrait ;
+  /* 1.99.128-app : la validation la plus récente gagne sur un ancien retrait ;
      un retrait postérieur à la validation continue de bloquer. */
   function reconcileValidatedBlocked(blocked, roles) {
     Object.keys(roles || {}).forEach(function (k) {
@@ -11090,7 +11157,7 @@ async function createInvite() {
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.127-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.128-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -11345,7 +11412,7 @@ async function createInvite() {
     if (wasRequired) setTimeout(maybeAskTuto, 500);
   }
 
-  /* 1.99.127-app : ouverture Messages en bas du fil, sur les derniers
+  /* 1.99.128-app : ouverture Messages en bas du fil, sur les derniers
      messages (demande Fabien). La page entière défile aussi
      (#screen-app en min-height, la liste grandit avec le contenu) :
      descendre seulement #msg-list laissait l'ouverture sur le
@@ -13673,6 +13740,7 @@ async function createInvite() {
   var PH_CHUNK = 16384;
   var PH_SRC = randHex(6);
   var phPendingType = "";
+  var phPendingCat = "";
   var phRenderSeq = 0;
   var phRx = {};
   var phSending = {};
@@ -13737,6 +13805,8 @@ async function createInvite() {
       id: id,
       pid: pid,
       type: PH_TYPES[m.type] ? m.type : "acces",
+      cat: m.type === "ordo" ? ordoCatOf(m.cat) : "",
+      catAt: Number(m.catAt) || 0,
       at: Number(m.at) || 0,
       exp: exp,
       by: String(m.by || "").slice(0, 24),
@@ -13772,7 +13842,8 @@ async function createInvite() {
         var has = {};
         [prev.has, cur.has].forEach(function (h) { Object.keys(h || {}).forEach(function (n) { has[n] = Math.max(has[n] || 0, h[n] || 0); }); });
         var keep = (cur.at || 0) && (cur.at < (prev.at || Infinity)) ? cur : prev;
-        out[id] = { id: id, pid: keep.pid, type: keep.type, at: keep.at, exp: exp, by: keep.by, h: keep.h || prev.h || cur.h, has: phCleanHas(has) };
+        var catKeep = (cur.catAt || 0) > (prev.catAt || 0) ? cur : prev;
+        out[id] = { id: id, pid: keep.pid, type: keep.type, cat: keep.type === "ordo" ? ordoCatOf(catKeep.cat) : "", catAt: Math.max(prev.catAt || 0, cur.catAt || 0), at: keep.at, exp: exp, by: keep.by, h: keep.h || prev.h || cur.h, has: phCleanHas(has) };
         if (prev.type === "tx" || cur.type === "tx") out[id].type = "tx"; /* une ancienne version a pu la ranger en « accès » */
       });
     });
@@ -13917,7 +13988,7 @@ async function createInvite() {
     m.has[me] = t || Date.now();
     return true;
   }
-  async function phSave(dataUrl, type, pidArg) {
+  async function phSave(dataUrl, type, pidArg, catArg) {
     var pid = pidArg || editingId;
     if (!pid || !key || !dataUrl) return false;
     if (type === "tx") {
@@ -13929,7 +14000,7 @@ async function createInvite() {
     var id = randHex(6);
     var at = Date.now();
     var me = localDisplayName() || "";
-    var rec = { v: 1, pid: pid, id: id, type: type, at: at, iv: b64(iv), ct: ct, by: me };
+    var rec = { v: 1, pid: pid, id: id, type: type, cat: type === "ordo" ? ordoCatOf(catArg) : "", catAt: type === "ordo" && ordoCatOf(catArg) ? at : 0, at: at, iv: b64(iv), ct: ct, by: me };
     rec.exp = phExpiry(rec, patientById(pid));
     var sync = phSyncOn();
     if (sync) rec.h = await phHashHex(phBlobOf(rec));
@@ -13939,7 +14010,7 @@ async function createInvite() {
       if (!state.phMeta) state.phMeta = {};
       var has = {};
       if (me) has[me] = at;
-      state.phMeta[id] = { id: id, pid: pid, type: type, at: at, exp: rec.exp, by: me, h: rec.h, has: has };
+      state.phMeta[id] = { id: id, pid: pid, type: type, cat: rec.cat, catAt: rec.catAt, at: at, exp: rec.exp, by: me, h: rec.h, has: has };
       await persist(true);
       phPush(id);
       phCloudPushAll().catch(function () {});
@@ -13967,7 +14038,7 @@ async function createInvite() {
       var who = r.by || localDisplayName() || "";
       var has = {};
       if (localDisplayName()) has[localDisplayName()] = now;
-      state.phMeta[r.id] = { id: r.id, pid: r.pid, type: r.type, at: r.at, exp: exp, by: who, h: r.h, has: has };
+      state.phMeta[r.id] = { id: r.id, pid: r.pid, type: r.type, cat: r.type === "ordo" ? ordoCatOf(r.cat) : "", catAt: Number(r.catAt) || 0, at: r.at, exp: exp, by: who, h: r.h, has: has };
       changed = true;
     }
     if (changed) persist(true);
@@ -13993,7 +14064,7 @@ async function createInvite() {
     try {
       var blob = phBlobOf(loc.v);
       var n = Math.ceil(blob.length / PH_CHUNK);
-      var hdr = { pid: m.pid, type: m.type, at: m.at, exp: phIsOrdo(m) ? Math.max(Number(m.exp) || 0, phMetaExp(m, p)) : m.exp, by: m.by, h: m.h };
+      var hdr = { pid: m.pid, type: m.type, cat: ordoCatOf(m.cat), catAt: Number(m.catAt) || 0, at: m.at, exp: phIsOrdo(m) ? Math.max(Number(m.exp) || 0, phMetaExp(m, p)) : m.exp, by: m.by, h: m.h };
       for (var i = 0; i < n; i++) {
         if (!phAlive(state.phMeta && state.phMeta[id])) break;
         var ok = await phPublish({ op: "chunk", id: id, i: i, n: n, m: hdr, d: b64(blob.subarray(i * PH_CHUNK, (i + 1) * PH_CHUNK)) });
@@ -14094,6 +14165,8 @@ async function createInvite() {
     var rec = {
       v: 1, pid: pid, id: id,
       type: (m && m.type) || (PH_TYPES[hm.type] ? hm.type : "acces"),
+      cat: ordoCatOf((m && (m.catAt || 0) >= (Number(hm.catAt) || 0) ? m.cat : hm.cat)),
+      catAt: Math.max(Number(m && m.catAt) || 0, Number(hm.catAt) || 0),
       at: (m && m.at) || Number(hm.at) || 0,
       exp: exp, by: String((m && m.by) || hm.by || "").slice(0, 24), h: h,
       iv: b64(blob.subarray(0, 12)), ct: blob.slice(12).buffer
@@ -14103,7 +14176,7 @@ async function createInvite() {
     await idbPut("ph:" + pid + ":" + id, rec);
     if (!state.phMeta) state.phMeta = {};
     if (!state.phMeta[id]) {
-      var mc = phCleanMeta({ id: id, pid: pid, type: rec.type, at: rec.at, exp: exp, by: rec.by, h: h, has: {} });
+      var mc = phCleanMeta({ id: id, pid: pid, type: rec.type, cat: rec.cat, catAt: rec.catAt, at: rec.at, exp: exp, by: rec.by, h: h, has: {} });
       if (mc) state.phMeta[id] = mc;
     }
     phNoteHave(id, Date.now());
@@ -14432,12 +14505,26 @@ async function createInvite() {
       var ex = new Date(it.local ? phEffExp(it.v, p, it.m) : phMetaEff(it.m, p));
       var exOpt = { day: "numeric", month: "short" };
       if (ex.getFullYear() !== new Date().getFullYear()) exOpt.year = "numeric"; /* 1.99 : fin d’ordonnance parfois l’an prochain */
-      cap.textContent = (PH_TYPES[r.type] || "Photo") + " · effacée le " + ex.toLocaleDateString("fr-FR", exOpt);
+      cap.textContent = (r.type === "ordo" ? "Ordonnance " + ordoCatLabel(ordoCatOf(r.cat || (it.m && it.m.cat))) : (PH_TYPES[r.type] || "Photo")) + " · effacée le " + ex.toLocaleDateString("fr-FR", exOpt);
       var where = document.createElement("span");
       where.className = "ph-where";
       where.textContent = phWhere(it);
       cap.appendChild(where);
       fig.appendChild(cap);
+      if (r.type === "ordo" && gridId === "ordo-ph-grid") {
+        var catRow = document.createElement("div");
+        catRow.className = "ph-cat-row";
+        [["bsi", "BSI"], ["med", "Médicaments"]].forEach(function (pair) {
+          var cb = document.createElement("button");
+          cb.type = "button"; cb.className = "ph-cat-btn" + (ordoCatOf(r.cat || (it.m && it.m.cat)) === pair[0] ? " on" : "");
+          cb.textContent = pair[1];
+          cb.addEventListener("click", (function (k, id, pid, cat) {
+            return function () { phClassifyOrdo(k, id, pid, cat); };
+          })(it.k || "", r.id, r.pid, pair[0]));
+          catRow.appendChild(cb);
+        });
+        fig.appendChild(catRow);
+      }
       var del = document.createElement("button");
       del.type = "button";
       del.className = "ph-del";
@@ -14455,6 +14542,22 @@ async function createInvite() {
       g.appendChild(fig);
     }
     return true;
+  }
+  async function phClassifyOrdo(k, id, pid, cat) {
+    cat = ordoCatOf(cat);
+    if (!cat || !id) return;
+    var now = Date.now();
+    if (k) {
+      var list = await idbList("ph:" + pid + ":");
+      var found = list.filter(function (x) { return x.k === k; })[0];
+      if (found && found.v) { found.v.cat = cat; found.v.catAt = now; await idbPut(k, found.v); }
+    }
+    if (phSyncOn() && state.phMeta && state.phMeta[id] && !state.phMeta[id].del) {
+      state.phMeta[id].cat = cat; state.phMeta[id].catAt = now;
+      await persist(true);
+    }
+    toast("Ordonnance classée : " + ordoCatLabel(cat));
+    renderPatientPhotos();
   }
   function phDelete(k, id, pid) {
     var done = k ? idbDel(k) : Promise.resolve();
@@ -14566,11 +14669,13 @@ async function createInvite() {
   if ($("btn-ordo-ph-add")) $("btn-ordo-ph-add").addEventListener("click", function () {
     if (!editingId) return;
     phPendingType = "ordo";
+    phPendingCat = ordoCatForm.photo;
     phShowSource(true);
   });
   Array.prototype.forEach.call(document.querySelectorAll("#ph-types [data-ph]"), function (b) {
     b.addEventListener("click", function () {
       phPendingType = b.getAttribute("data-ph");
+      phPendingCat = phPendingType === "ordo" ? ordoCatForm.photo : "";
       phShowSource(false);
     });
   });
@@ -14586,6 +14691,7 @@ async function createInvite() {
   function phOnChosenFiles(inp) {
     var files = inp && inp.files ? Array.prototype.slice.call(inp.files) : [];
     var type = phPendingType || "acces";
+    var cat = type === "ordo" ? ordoCatOf(phPendingCat) : "";
     if (inp) inp.value = "";
     if (!files.length) return;
     var i = 0;
@@ -14607,7 +14713,7 @@ async function createInvite() {
       var f = files[i++];
       compressImageFile(f, function (url) {
         if (!url) { toast("Photo illisible ou trop lourde."); next(); return; }
-        phSave(url, type).then(function (ok) {
+        phSave(url, type, null, cat).then(function (ok) {
           if (ok) saved++;
           next();
         }).catch(function () { toast("Enregistrement impossible."); next(); });
@@ -16537,7 +16643,7 @@ async function createInvite() {
   }
   if ($("btn-plan-prev")) $("btn-plan-prev").addEventListener("click", function () { shiftPlanMonth(-1); });
   if ($("btn-plan-next")) $("btn-plan-next").addEventListener("click", function () { shiftPlanMonth(1); });
-  /* 1.99.127-app : swipe sur le calendrier du planning, comme le calendrier du
+  /* 1.99.128-app : swipe sur le calendrier du planning, comme le calendrier du
      téléphone. Glisser de droite à gauche = mois suivant (décembre -> janvier),
      de gauche à droite = mois précédent. Seuil net pour ne pas confondre avec
      un tap sur un jour ; le clic qui suit un vrai swipe est neutralisé, donc
@@ -17393,7 +17499,9 @@ async function createInvite() {
       adresse: String(r.adresse || "").trim().slice(0, 200),
       remarques: String(r.remarques || "").trim().slice(0, 400),
       ordoExp: o1,
+      ordoCat: ordoCatOf(r.ordoCat) || undefined,
       ordoExp2: o2 || undefined,
+      ordoCat2: ordoCatOf(r.ordoCat2) || undefined,
       creneaux: cleanCreneaux(r.creneaux),
       alerte: al,
       photos: [],
@@ -17422,6 +17530,8 @@ async function createInvite() {
           var np = makePatientFromRow(r, now);
           ["prenom", "nom", "tel", "adresse", "jours", "remarques", "ordoExp", "tourSlot"].forEach(function (k) { cur[k] = np[k]; });
           if (np.ordoExp2) cur.ordoExp2 = np.ordoExp2; else delete cur.ordoExp2;
+          if (np.ordoCat) cur.ordoCat = np.ordoCat; else delete cur.ordoCat;
+          if (np.ordoCat2) cur.ordoCat2 = np.ordoCat2; else delete cur.ordoCat2;
           if (np.creneaux) cur.creneaux = np.creneaux; else delete cur.creneaux;
           if (np.famille.length) cur.famille = np.famille;
           if (np.medecin) cur.medecin = np.medecin;

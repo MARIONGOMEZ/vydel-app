@@ -96,14 +96,26 @@
       ".amel-bilan-arrow:disabled{opacity:.3;cursor:default}" +
       ".amel-bilan-list{margin:4px 0 10px;padding-left:18px}" +
       ".amel-bilan-list li{padding:3px 0}" +
-      ".amel-bilan-h{margin:12px 0 4px;color:#1f5c56}";
+      ".amel-bilan-h{margin:12px 0 4px;color:#1f5c56}" +
+      ".amel-masques{display:block;width:100%;box-sizing:border-box;margin:6px 0 2px;background:#fff3e0;border:1.5px solid #e8a33d;color:#9a5b00;border-radius:14px;padding:10px 12px;font:inherit;font-weight:800;cursor:pointer;text-align:left}" +
+      ".amel-renouv{display:block;background:#2c7a73;border:0;color:#fff;border-radius:12px;min-height:42px;padding:8px 12px;font-weight:800;cursor:pointer;font:inherit;margin-top:6px}" +
+      ".amel-msg{white-space:pre-wrap;background:#e6f4f1;border-radius:14px;padding:10px 12px;margin:8px 0;color:#17352b;line-height:1.45}" +
+      ".amel-rel-text{width:100%;box-sizing:border-box;min-height:180px;border:1.5px solid #2c7a73;border-radius:14px;padding:10px 12px;font:inherit;line-height:1.45}" +
+      ".amel-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.amel-actions button{flex:1 1 0}";
     (document.head || document.documentElement).appendChild(st);
   }
   injectCss();
 
   /* --- 1. Reste à faire + 4. Bilan (barre au-dessus de la tournée) --- */
-  var resteOn = lsGet(LS_RESTE, false) === true;
-  var bar = null, btnReste = null, btnBilan = null, bilanPanel = null, bilanOffset = 0;
+  /* 30/12 : le filtre repart éteint chaque matin — on ne garde que
+     l'état du jour même (ancien format booléen ignoré). */
+  function resteJour() {
+    var d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  var resteSaved = lsGet(LS_RESTE, null);
+  var resteOn = !!(resteSaved && resteSaved.jour === resteJour() && resteSaved.on);
+  var bar = null, btnReste = null, btnBilan = null, bilanPanel = null, bilanOffset = 0, masquesBtn = null;
 
   function ensureBar() {
     var list = document.getElementById("list");
@@ -119,20 +131,33 @@
       btnReste.setAttribute("aria-pressed", "false");
       btnReste.addEventListener("click", function () {
         resteOn = !resteOn;
-        lsSet(LS_RESTE, resteOn);
+        lsSet(LS_RESTE, { jour: resteJour(), on: resteOn });
         refresh();
       });
       btnBilan = document.createElement("button");
       btnBilan.type = "button";
       btnBilan.className = "amel-btn";
       btnBilan.id = "btn-bilan-jour";
-      btnBilan.textContent = "🌙 Bilan du jour";
+      btnBilan.textContent = "🤝 Relève / Bilan";
       btnBilan.addEventListener("click", function () { bilanOffset = 0; renderBilan(); bilanPanel.hidden = false; });
       bar.appendChild(btnReste);
       bar.appendChild(btnBilan);
+      masquesBtn = document.createElement("button");
+      masquesBtn.type = "button";
+      masquesBtn.className = "amel-masques";
+      masquesBtn.id = "amel-masques";
+      masquesBtn.hidden = true;
+      masquesBtn.addEventListener("click", function () {
+        resteOn = false;
+        lsSet(LS_RESTE, { jour: resteJour(), on: false });
+        refresh();
+      });
     }
     if (bar.parentNode !== list.parentNode || bar.nextSibling !== list) {
       list.parentNode.insertBefore(bar, list);
+    }
+    if (masquesBtn && (masquesBtn.parentNode !== list.parentNode || masquesBtn.nextSibling !== list)) {
+      list.parentNode.insertBefore(masquesBtn, list);
     }
     if (!bilanPanel) {
       bilanPanel = document.createElement("div");
@@ -202,8 +227,27 @@
             }).join("") + "</ul>"
           : "<p>Aucune transmission ce jour-là.</p>";
       }
+      if (isToday) {
+        var relFaits = s.todayPassages.filter(function (p) { return p.done; });
+        var relReste = s.todayPassages.filter(function (p) { return !p.done; });
+        var relOrdos = s.ordos.filter(function (o) { return niveau(o.days) !== ""; });
+        var relDemain = (s.planningWeek && s.planningWeek[1]) || null;
+        var relTx = day ? day.transmissions : [];
+        var relText = "🤝 Relève du jour\n" +
+          "Passages faits : " + relFaits.length + " / " + s.todayPassages.length +
+          (relReste.length ? " · reste : " + relReste.map(function (p) { return p.name; }).join(", ") : "") + "\n" +
+          "Transmissions du jour (" + relTx.length + ") :" + (relTx.length ? "\n" + relTx.map(function (t) { return "• " + (t.patientName ? "[" + t.patientName + "] " : "") + t.text; }).join("\n") : " aucune") + "\n" +
+          "Ordonnances à renouveler (" + relOrdos.length + ") :" + (relOrdos.length ? " " + relOrdos.map(function (o) { return o.name + " (" + quand(o.days) + ")"; }).join(", ") : " aucune") + "\n" +
+          "À surveiller demain :" + (s.alertes.length ? " " + s.alertes.map(function (a) { return a.name + " — " + a.text; }).join(" ; ") : " rien de signalé") +
+          (relDemain ? "\nDemain : " + (relDemain.who || "à définir") + " · " + relDemain.count + " passages prévus" : "");
+        html += '<h3 class="amel-bilan-h">🤝 Relève du jour</h3>' +
+          '<div class="amel-msg" id="amel-rel-apercu">' + esc(relText) + "</div>" +
+          '<textarea class="amel-rel-text" id="amel-rel-text" hidden aria-label="Modifier la relève avant envoi">' + esc(relText) + "</textarea>" +
+          '<div class="amel-actions"><button type="button" class="amel-renouv" id="amel-rel-envoi">📤 Envoyer aux associés</button>' +
+          '<button type="button" class="amel-demande" id="amel-rel-modif">Modifier avant envoi</button></div>';
+      }
       html += isToday
-        ? '<p class="hint">Calculé sur ce téléphone, rien ne sort du cabinet. Flèche ‹ pour les jours précédents.</p>'
+        ? '<p class="hint">Calculé sur ce téléphone, rien ne sort du cabinet sans votre appui. Flèche ‹ pour les jours précédents.</p>'
         : '<p class="hint">Jour passé, lecture seule : uniquement ce qui a été enregistré ce jour-là.</p>';
       bilanPanel.innerHTML = html;
     }
@@ -213,6 +257,22 @@
     if (prev) prev.addEventListener("click", function () { bilanOffset--; renderBilan(); });
     var next = bilanPanel.querySelector("#amel-bilan-next");
     if (next) next.addEventListener("click", function () { if (bilanOffset < 0) bilanOffset++; renderBilan(); });
+    var relModif = bilanPanel.querySelector("#amel-rel-modif");
+    if (relModif) relModif.addEventListener("click", function () {
+      var ta = bilanPanel.querySelector("#amel-rel-text");
+      var ap = bilanPanel.querySelector("#amel-rel-apercu");
+      if (ta) { ta.hidden = false; ta.focus(); }
+      if (ap) ap.hidden = true;
+      relModif.textContent = "✏️ Modifiez le texte ci-dessus";
+    });
+    var relEnvoi = bilanPanel.querySelector("#amel-rel-envoi");
+    if (relEnvoi) relEnvoi.addEventListener("click", function () {
+      var ta = bilanPanel.querySelector("#amel-rel-text");
+      var ap = bilanPanel.querySelector("#amel-rel-apercu");
+      var txt = (ta && !ta.hidden) ? ta.value : (ap ? ap.textContent : "");
+      if (navigator.share) navigator.share({ title: "Relève du jour", text: txt }).catch(function () {});
+      else if (navigator.clipboard) navigator.clipboard.writeText(txt).then(function () { relEnvoi.textContent = "✓ Relève copiée"; }).catch(function () {});
+    });
   }
 
   /* --- 3. Rappels dans le panneau Agent --- */
@@ -280,7 +340,7 @@
   function ensureOrdoRows(s) {
     if (!s || !s.unlocked) return;
     var byId = {};
-    s.ordos.forEach(function (o) { byId[o.id] = o; });
+    s.ordos.forEach(function (o) { if (!byId[o.id]) byId[o.id] = o; });
     var dem = demande();
     Array.prototype.forEach.call(document.querySelectorAll("#ordos-list .ordos-row[data-pid]"), function (row) {
       var pid = row.getAttribute("data-pid");
@@ -290,6 +350,8 @@
       if (!o || niveau(o.days) === "") { if (old) old.remove(); return; }
       var niv = niveau(o.days);
       var html = '<span class="amel-ordo-badge amel-ordo-' + niv + '">' + (niv === "rouge" ? "🔴" : "🟠") + " " + quand(o.days) + "</span>" +
+        '<button type="button" class="amel-renouv" data-pid="' + esc(pid) + '">✉️ Demander le renouvellement</button>' +
+        '<div class="amel-renouv-zone" hidden></div>' +
         '<button type="button" class="amel-demande' + (dem[pid] ? " done" : "") + '" data-pid="' + esc(pid) + '">' +
         (dem[pid] ? "✓ Renouvellement demandé le " + esc(dem[pid]) : "Marquer comme demandé") + "</button>";
       if (old && old.getAttribute("data-html") === html) return;
@@ -311,6 +373,32 @@
         }
         lsSet(LS_DEMANDE, d);
         refresh();
+      });
+      var rb = old.querySelector(".amel-renouv");
+      if (rb) rb.addEventListener("click", function (e) {
+        e.stopPropagation();
+        var zone = old.querySelector(".amel-renouv-zone");
+        if (!zone) return;
+        if (!zone.hidden) { zone.hidden = true; return; }
+        var catLab = o.cat === "bsi" ? "BSI" : o.cat === "med" ? "de médicaments" : "";
+        var dateFr = o.date ? o.date.slice(8, 10) + "/" + o.date.slice(5, 7) + "/" + o.date.slice(0, 4) : "";
+        var msg = "Bonjour" + (o.medecin ? " " + o.medecin : "") + ",\n\n" +
+          "L'ordonnance " + catLab + " de " + o.name + " arrive à échéance le " + dateFr + " (" + quand(o.days) + ").\n" +
+          "Pourriez-vous nous transmettre son renouvellement, s'il vous plaît ?\n\nMerci d'avance.\nLe cabinet infirmier";
+        zone.innerHTML = '<div class="amel-msg">' + esc(msg) + "</div>" +
+          '<div class="amel-actions"><button type="button" class="amel-renouv amel-partager">Partager / envoyer</button>' +
+          '<button type="button" class="amel-demande amel-copier">Copier le message</button></div>';
+        zone.hidden = false;
+        zone.querySelector(".amel-partager").addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          if (navigator.share) navigator.share({ title: "Renouvellement d'ordonnance", text: msg }).catch(function () {});
+          else window.location.href = "mailto:?subject=" + encodeURIComponent("Renouvellement d'ordonnance — " + o.name) + "&body=" + encodeURIComponent(msg);
+        });
+        zone.querySelector(".amel-copier").addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          if (navigator.clipboard) navigator.clipboard.writeText(msg).catch(function () {});
+          ev.target.textContent = "✓ Message copié";
+        });
       });
     });
   }
@@ -338,6 +426,12 @@
     try {
       ensureBar();
       var s = snap();
+      if (resteOn && resteSaved && resteSaved.jour !== resteJour()) resteOn = false;
+      if (masquesBtn) {
+        var faitsN = (s && s.unlocked) ? s.todayPassages.filter(function (p) { return p.done; }).length : 0;
+        masquesBtn.hidden = !(resteOn && faitsN > 0);
+        if (!masquesBtn.hidden) masquesBtn.textContent = "👁 " + faitsN + " patient" + (faitsN > 1 ? "s" : "") + " fait" + (faitsN > 1 ? "s" : "") + " masqué" + (faitsN > 1 ? "s" : "") + " par le filtre. Touchez ici pour les réafficher barrés.";
+      }
       var resteN = (s && s.unlocked) ? s.todayPassages.filter(function (p) { return !p.done; }).length : 0;
       document.body.classList.toggle("amel-reste-on", resteOn);
       if (btnReste) {

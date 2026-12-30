@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.128-app";
+  var APP_VER = "1.99.129-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -5178,10 +5178,14 @@
           tel: p.tel || "", ordoDays: m ? m.days : null, ordoDate: m ? m.date : ""
         };
       });
-      var ordos = actifs.map(function (p) {
-        var m = ordoMeta(p);
-        return m ? { id: String(p.id), name: displayName(p), days: m.days, date: m.date } : null;
-      }).filter(Boolean).sort(function (a, b) { return a.days - b.days; });
+      var ordos = [];
+      actifs.forEach(function (p) {
+        ordoEntries(p).forEach(function (e) {
+          var m = ordoMetaOne(e.date, "");
+          if (m) ordos.push({ id: String(p.id), name: displayName(p), days: m.days, date: m.date, cat: e.cat, medecin: String(p.medecin || ""), medecinTel: String(p.medecinTel || "") });
+        });
+      });
+      ordos.sort(function (a, b) { return a.days - b.days; });
       var alertes = actifs.filter(function (p) { return alerteOn(p, today); }).map(function (p) {
         return { id: String(p.id), name: displayName(p), text: String((p.alerte && p.alerte.t) || "") };
       });

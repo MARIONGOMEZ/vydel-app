@@ -45,7 +45,7 @@
   var PUT_DEBOUNCE = 1400;
   var LOCK_HIDDEN_MS = 900000;
   var PBKDF2_ITERS = 100000;
-  var APP_VER = "1.99.130-app";
+  var APP_VER = "1.99.132-app";
   var CGU_VER = "13"; /* relais Vydel seul, Photon en opt-in, dictée navigateur, chiffrement sans promesse « banque » */ /* 12 (1.99.33) : photos dans la transmission rapide (y compris du patient), relevés, texte « Chiffrement » revu ; */ /* 11 (1.99.17) : chaque associé paie, y compris celui qui a créé le cabinet (abonnement du cabinet) ; essai des associés ; chaque associé paie et résilie lui-même son abonnement (1.99.13–1.99.15) */ /* 10 : « Essai gratuit et abonnement » (1.99.10) ; 9 : photos gardées en ligne, chiffrées (1.99.6) — fait relire les CGU ; 8 : section « Chiffrement de vos données » (1.91) */
 
   var $ = function (id) { return document.getElementById(id); };
@@ -11224,7 +11224,7 @@ async function createInvite() {
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) { return r.update(); }));
     }).then(function () {
-      return navigator.serviceWorker.register("./sw.js?v=1.99.128-app", { updateViaCache: "none" });
+      return navigator.serviceWorker.register("./sw.js?v=1.99.132-app", { updateViaCache: "none" });
     }).catch(function () {});
   }
 
@@ -16046,8 +16046,19 @@ async function createInvite() {
     } catch (e) {}
     return false;
   }
+  /* Correctif 31/12/2026 : ne proposer une mise à jour que si la version
+     distante est strictement plus récente que APP_VER. Si APP_VER a un
+     numéro d'avance ou égal (désalignement meta/APP_VER), aucun rechargement
+     ni fenêtre « Actualiser » en boucle. */
+  function remoteIsNewer(remote) {
+    function num(v) { var m = String(v || "").match(/(\d+)\.(\d+)\.(\d+)/); return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null; }
+    var r = num(remote), c = num(APP_VER);
+    if (!r || !c) return remote !== APP_VER;
+    for (var i = 0; i < 3; i++) { if (r[i] !== c[i]) return r[i] > c[i]; }
+    return false;
+  }
   function autoApplyUpdate(remote) {
-    if (!remote || remote === APP_VER || updateApplying) return;
+    if (!remote || !remoteIsNewer(remote) || updateApplying) return;
     if (updateBusy()) { showUpdateModal(remote); return; }
     if (autoUpdTried(remote)) { showUpdateModal(remote); return; }
     autoUpdMark(remote);

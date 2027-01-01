@@ -268,7 +268,13 @@
   function ensureTemplates() {
     ["tx-rapide-text", "f-tx"].forEach(function (id) {
       var ta = document.getElementById(id);
-      if (!ta || ta.getAttribute("data-a2-tpl")) return;
+      if (!ta) return;
+      /* Correctif 01/01/2027 : la zone doit toujours rester éditable. */
+      if (ta.readOnly) ta.readOnly = false;
+      if (ta.disabled) ta.disabled = false;
+      ta.removeAttribute("readonly");
+      ta.removeAttribute("disabled");
+      if (ta.getAttribute("data-a2-tpl")) return;
       ta.setAttribute("data-a2-tpl", "1");
       var bar = document.createElement("div"); bar.className = "a2-tpl";
       bar.innerHTML = TEMPLATES.map(function (t) { return '<button type="button">' + esc(t) + "</button>"; }).join("");

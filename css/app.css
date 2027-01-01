@@ -925,6 +925,14 @@ textarea#tx-today {
   margin: 0 0 8px;
   resize: vertical;
   white-space: pre-wrap;
+  /* Correctif 01/01/2027 : saisie libre invisible sur téléphone —
+     texte et curseur explicitement visibles, sélection/saisie forcées. */
+  color: #1c2b2a !important;
+  -webkit-text-fill-color: #1c2b2a;
+  caret-color: #1f5a55;
+  opacity: 1;
+  -webkit-user-select: text;
+  user-select: text;
 }
 .tx-area:focus,
 textarea#tx-today:focus {
